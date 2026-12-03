@@ -28,7 +28,7 @@ function curves(): Record<string, string> {
   const derived = (JSON.parse(readFileSync(SUMMARY, "utf8")) as { archetypes: { id: string; derivedFrom?: string }[] }).archetypes
     .flatMap((a) => (a.derivedFrom ? [[a.id, a.derivedFrom] as const] : []));
   for (const file of readdirSync(STATES_DIR).filter((f) => f.endsWith(".json")).sort()) {
-    const json = JSON.parse(readFileSync(resolve(STATES_DIR, file), "utf8")) as { state: string; archetypes: Record<string, { points: { earnings: number; netIncome: number; programs?: { childcare?: number } }[] }> };
+    const json = JSON.parse(readFileSync(resolve(STATES_DIR, file), "utf8")) as { state: string; archetypes: Record<string, { points: { earnings: number; netIncome: number; childcareBill?: number; programs?: { childcare?: number } }[] }> };
     for (const [id, from] of derived) {
       const base = json.archetypes[from];
       if (!json.archetypes[id] && base) json.archetypes[id] = { points: base.points.map((p) => ({ ...p, netIncome: p.netIncome - (p.programs?.childcare ?? 0), programs: { ...p.programs, childcare: 0 } })) };
@@ -37,11 +37,13 @@ function curves(): Record<string, string> {
       if (points.length < 2) continue;
       const c = (out[id] ??= { from: points[0].earnings, step: points[1].earnings - points[0].earnings, states: {}, subsidyAtFirstDollar: {} });
       c.states[json.state] = points.map((p) => Math.round(p.netIncome));
-      /* The child-care subsidy switching on with the first sampled pay, which
-         is the sweep's fixed hours passing the activity test at $1,000 a year
-         (design/TASKS.md, until the re-sweep derives hours from pay): the
-         caption says what the step at the first dollar is. */
-      c.subsidyAtFirstDollar[json.state] = (points[1].programs?.childcare ?? 0) > 0 && (points[0].programs?.childcare ?? 0) === 0;
+      /* Legacy first-dollar artifact guard: only true on pre-resweep files that
+         billed full-time care at $0 (`childcareBill > 0`) while the subsidy
+         switched on at $1,000. Once swept with derived hours, $0 carries a $0
+         bill and the subsidy ramps smoothly with work hours. */
+      c.subsidyAtFirstDollar[json.state] = (points[1].programs?.childcare ?? 0) > 0
+        && (points[0].programs?.childcare ?? 0) === 0
+        && (points[0].childcareBill ?? 0) > 0;
     }
   }
   return Object.fromEntries(Object.entries(out).map(([id, c]) => [id, JSON.stringify(c)]));

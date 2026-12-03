@@ -535,3 +535,74 @@ describe("the LIHEAP probe (Plan 7)", () => {
     }
   });
 });
+
+describe("deriveHours splicing", () => {
+  it("fetches part-time points as one multi-point batch, splices them below full-time minimum wage, and separates cache keys", async () => {
+    const tx = answersWith({ state: "TX", monthlyChildcare: 1000, getsChildcareSubsidy: true });
+    const txAxis = axisSpec(tx);
+    let multiReq: any = null;
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const req = JSON.parse(init!.body as string).household;
+      if ("p0_household" in (req.households ?? {})) {
+        multiReq = req;
+        const count = Object.keys(req.households).length;
+        const households: Record<string, unknown> = {}, spm_units: Record<string, unknown> = {}, tax_units: Record<string, unknown> = {}, people: Record<string, unknown> = {};
+        for (let i = 0; i < count; i++) {
+          const bill = req.spm_units[`p${i}_spm_unit`].spm_unit_pre_subsidy_childcare_expenses["2026"] as number;
+          const members = [`p${i}_you`, `p${i}_child1`];
+          households[`p${i}_household`] = { members, state_name: { "2026": "TX" }, household_net_income: { "2026": 15000 + i * 1000 }, household_benefits: { "2026": 0 } };
+          spm_units[`p${i}_spm_unit`] = {
+            members, snap: { "2026": 0 }, tanf: { "2026": 0 }, spm_unit_capped_housing_subsidy: { "2026": 0 },
+            free_school_meals: { "2026": 0 }, reduced_price_school_meals: { "2026": 0 }, spm_unit_medical_out_of_pocket_expenses: { "2026": 0 },
+            spm_unit_pre_subsidy_childcare_expenses: { "2026": bill }, childcare_expenses: { "2026": bill }, child_care_subsidies: { "2026": 0 },
+          };
+          tax_units[`p${i}_tax_unit`] = { members, eitc: { "2026": 0 }, refundable_ctc: { "2026": 0 }, premium_tax_credit: { "2026": 0 } };
+          people[`p${i}_you`] = { age: { "2026": 30 }, medicaid: { "2026": 0 }, chip: { "2026": 0 }, wic: { "2026": 0 }, ssi: { "2026": 0 } };
+          people[`p${i}_child1`] = { age: { "2026": 5 }, medicaid: { "2026": 0 }, chip: { "2026": 0 }, wic: { "2026": 0 }, ssi: { "2026": 0 } };
+        }
+        return new Response(JSON.stringify({ status: "ok", result: { households, spm_units, tax_units, people } }), { status: 200 });
+      }
+      return new Response(peBody(txAxis), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const curve = await fetchCurve(tx, { fetchImpl, deriveHours: true, childcareSubsidyCounted: true });
+    expect(multiReq).not.toBeNull();
+    expect(Object.keys(multiReq.households)).toHaveLength(16); // TX: $0..$15,000 (< $15,080)
+    expect(curve.points).toHaveLength(txAxis.count);
+    // $0 point came from the part-time batch with $0 bill -> net 15000, childcareBill 0.
+    expect(curve.points[0].childcareBill).toBe(0);
+    expect(curve.points[0].netIncome).toBe(15000);
+    // $16,000 point came from the full-time axis sweep -> net 20000.
+    expect(curve.points[16].earnings).toBe(16000);
+    expect(curve.points[16].netIncome).toBe(20000);
+    // Cache keys differ between fixed-hours and derived-hours curves.
+    expect(await curveCacheKey(tx, {}, true)).not.toBe(await curveCacheKey(tx, {}, false));
+  });
+
+  it("forwards derived hours and care fraction during Massachusetts TAFDC resampling", async () => {
+    const ma = answersWith({ state: "MA", childAges: [3, 7], childDisabled: [false, false], monthlyChildcare: 2000, getsChildcareSubsidy: true });
+    const maFixture = JSON.parse(readFileSync(new URL("../../fixtures/pe-ma-married-3kids-11.json", import.meta.url), "utf8"));
+    const pts = parsePEResponse(maFixture, 11);
+    const seen: any[] = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(init!.body as string);
+      seen.push(body);
+      const axis = body.household.axes[0][0];
+      const two = JSON.parse(JSON.stringify(maFixture));
+      two.result.axes[0][0] = { ...axis, count: 2 };
+      const slice2 = (v: unknown): unknown => Array.isArray(v) ? v.slice(0, 2) : (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, val]) => [k, slice2(val)])) : v);
+      two.result = slice2(two.result);
+      two.result.axes = [[{ ...axis, count: 2 }]];
+      return new Response(JSON.stringify(two), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await resampleMaTafdc(ma, pts, { fetchImpl, deriveHours: true, maTafdcDoubleCounted: false, childcareSubsidyCounted: true });
+    expect(seen.length).toBeGreaterThan(0);
+    // MA full-time min wage is $15 × 2,080 = $31,200; the fixture starts at $24,000.
+    const at24k = seen.find((b) => b.household.axes[0][0].min === 24000);
+    expect(at24k).toBeDefined();
+    expect(at24k.household.people.you.weekly_hours_worked_before_lsr["2026"]).toBeCloseTo(24000 / 15 / 52, 4);
+    expect(at24k.household.spm_units.spm_unit.spm_unit_pre_subsidy_childcare_expenses["2026"]).toBe(Math.round(24000 * (24000 / 31200)));
+    expect(at24k.household.spm_units.spm_unit.meets_ccdf_activity_test).toBeUndefined();
+  });
+});

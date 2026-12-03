@@ -172,15 +172,15 @@ describe("csvFor on the committed sweep", () => {
     expect(level("WI")).toEqual(["41843", "16817"]);
     expect(level("NM")).toEqual(["45682", "54209"]);
     // The boundary sensitivity (road.ts keepRateToLine): 26 states negative on
-    // the road, 17 of them still negative to exactly twice poverty.
+    // the road, 18 of them still negative to exactly twice poverty.
     const bad = rows.filter((r) => (r.m.keepRate ?? 0) < 0);
     expect(bad).toHaveLength(26);
-    expect(bad.filter((r) => (r.m.keepRateToLine ?? 0) < 0)).toHaveLength(17);
-    expect(bad.filter((r) => (r.m.keepRateToLine ?? 0) >= 0).map((r) => r.st).sort()).toEqual(["CO", "DC", "DE", "MA", "NJ", "OR", "PA", "VA", "WI"]);
+    expect(bad.filter((r) => (r.m.keepRateToLine ?? 0) < 0)).toHaveLength(18);
+    expect(bad.filter((r) => (r.m.keepRateToLine ?? 0) >= 0).map((r) => r.st).sort()).toEqual(["CO", "DC", "DE", "MA", "OR", "PA", "VA", "WI"]);
     // Missouri, the plan's worked example, cell by cell.
     const mo = body.find((r) => r[col("state")] === "MO")!;
     expect([mo[col("keep_rate_cents")], mo[col("road_lo")], mo[col("road_hi")], mo[col("road_cliff_count")], mo[col("road_worst_drop")], mo[col("road_worst_at")], mo[col("road_worst_programs")]])
-      .toEqual(["-56", "27000", "55000", "7", "16428", "40000", "CCDF child care subsidy"]);
+      .toEqual(["-59", "27000", "55000", "7", "16428", "40000", "CCDF child care subsidy"]);
     // New Mexico has a road and no cliff on it; its whole-axis worst has no position because it has no worst step.
     const nm = body.find((r) => r[col("state")] === "NM")!;
     expect([nm[col("keep_rate_cents")], nm[col("road_cliff_count")], nm[col("road_worst_drop")], nm[col("biggest_loss_position")]]).toEqual(["30", "0", "", ""]);

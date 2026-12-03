@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { parsePEResponse, PEParseError, PERSON_LEVEL_PROGRAMS } from "./parse.js";
+import { parseMultiPointResponse, parsePEResponse, PEParseError, PERSON_LEVEL_PROGRAMS } from "./parse.js";
 import { CASH_PROGRAMS } from "./types.js";
 
 // Recorded from policyengine-us 2.5.0 (fixtures/README.md). The household is
@@ -385,5 +385,44 @@ describe("the LIHEAP series (Plan 7)", () => {
     expect(counted.netIncome).toBe(45226);
     expect(counted.programs.liheap).toBe(814);
     expect(parsePEResponse(body(null), 2)[0].programs.liheap).toBeUndefined();
+  });
+});
+
+describe("parseMultiPointResponse", () => {
+  it("matches parsePEResponse point-for-point on the CA and MA fixtures, including $0 care bills", () => {
+    const toMulti = (axisBody: any, indices: number[]) => {
+      const r = axisBody.result;
+      const hSrc = Object.values(r.households)[0] as Record<string, Record<string, unknown>>;
+      const sSrc = Object.values(r.spm_units)[0] as Record<string, Record<string, unknown>>;
+      const tSrc = Object.values(r.tax_units)[0] as Record<string, Record<string, unknown>>;
+      const slice = (obj: Record<string, Record<string, unknown>>, idx: number) =>
+        Object.fromEntries(Object.entries(obj).filter(([k]) => k !== "members").map(([k, v]) => {
+          const yr = v["2026"];
+          return [k, { "2026": Array.isArray(yr) ? yr[idx] : yr }];
+        }));
+      const households: Record<string, unknown> = {}, spm_units: Record<string, unknown> = {}, tax_units: Record<string, unknown> = {}, people: Record<string, unknown> = {};
+      indices.forEach((srcIdx, i) => {
+        const members = Object.keys(r.people).map((pKey) => `p${i}_${pKey}`);
+        households[`p${i}_household`] = { ...slice(hSrc, srcIdx), members };
+        spm_units[`p${i}_spm_unit`] = { ...slice(sSrc, srcIdx), members };
+        tax_units[`p${i}_tax_unit`] = { ...slice(tSrc, srcIdx), members };
+        for (const [pKey, pVal] of Object.entries(r.people as Record<string, Record<string, Record<string, unknown>>>)) {
+          people[`p${i}_${pKey}`] = slice(pVal, srcIdx);
+        }
+      });
+      return { status: "ok", result: { households, spm_units, tax_units, people } };
+    };
+
+    const axisPts = parsePEResponse(fixture, 101);
+    const idxs = [0, 1, 15, 30];
+    const multiPts = parseMultiPointResponse(toMulti(fixture, idxs), idxs.map((i) => i * 1000));
+    expect(multiPts).toEqual(idxs.map((i) => axisPts[i]));
+
+    const maFixture = loadMa("pe-ma-married-3kids-11.json");
+    const maAxis = parsePEResponse(maFixture, 11);
+    const maMulti = parseMultiPointResponse(toMulti(maFixture, [0, 2, 3]), [0, 2, 3].map((i) => maAxis[i].earnings));
+    expect(maMulti).toEqual([maAxis[0], maAxis[2], maAxis[3]]);
+
+    expect(parseMultiPointResponse({ status: "ok", result: {} }, [])).toEqual([]);
   });
 });

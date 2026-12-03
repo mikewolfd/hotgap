@@ -120,10 +120,15 @@ file below says where it comes from and how to rebuild it.
 
 ## The weekly sweep
 
-`pipeline/` sweeps 51 states × 11 household archetypes (single with 0–3
-children, married with 0–3, and married with 1–3 where **both** parents work)
-through the same PolicyEngine endpoint and `@hotgap/core` math as a live
-call, producing `summary.json` and the per-state curve files above.
+`pipeline/` sweeps 51 states × 12 household archetypes (single with 0–3
+children, married with 0–3, married with 1–3 where **both** parents work, and
+the default family's no-subsidy twin `single-2-nosub`) through the same
+PolicyEngine endpoint and `@hotgap/core` math as a live call, producing
+`summary.json` and the per-state curve files above. Below full-time earnings at
+each state's minimum wage, the sweep derives the axis earner's weekly hours
+from earnings (capped at 40) and scales the child-care bill and attendance days
+by `hours / 40` in a single multi-household batch per curve, splicing onto the
+full-time axis sweep once earnings reach 40 hours at minimum wage.
 
 The two married families differ in more than a second wage: a single-earner
 couple has a parent at home, so it buys no child care and cannot claim the

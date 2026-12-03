@@ -496,12 +496,11 @@ describe("the committed sweep", () => {
     const g = group(rowsFor(summary, single2, keep), keep);
     // Rank 1 is the lowest rate, not the highest: a state that takes back more
     // than the raise is more regressive than one that takes back less.
-    expect(g.ranked.slice(0, 5).map((r) => r.st)).toEqual(["CO", "NJ", "WI", "OR", "NV"]);
+    expect(g.ranked.slice(0, 5).map((r) => r.st)).toEqual(["NJ", "CO", "WI", "OR", "NV"]);
     /* Ordered by the figure the page PRINTS, so two states a reader sees as
-       equal are equal here and keep postal order between them — Colorado and
-       New Jersey both print "loses 90¢", and Ohio and North Carolina both print
-       "loses 42¢", and the ranking may not claim otherwise (the cold read's B2).
-       Whole cents, ascending, ties intact. */
+       equal are equal here and keep postal order between them — Ohio and North
+       Carolina both print "loses 42¢", and the ranking may not claim otherwise
+       (the cold read's B2). Whole cents, ascending, ties intact. */
     const cents = g.ranked.map((r) => Math.round((r.value as number) * 100));
     expect(cents).toEqual([...cents].sort((a, z) => a - z));
     const tied = g.ranked.filter((r) => Math.round((r.value as number) * 100) === -42).map((r) => r.st);
@@ -558,9 +557,9 @@ describe("the committed sweep", () => {
   });
   it("says a rate the way core words it, in the room each place has", () => {
     const mo = summary.states.MO[single2.id].keepRate!;
-    expect(keepShort(mo)).toBe("loses 56¢");
-    expect(keepPhrase(mo)).toBe("loses 56¢ of each extra dollar on average");
-    expect(keepTick(mo)).toBe("−56¢");
+    expect(keepShort(mo)).toBe("loses 59¢");
+    expect(keepPhrase(mo)).toBe("loses 59¢ of each extra dollar on average");
+    expect(keepTick(mo)).toBe("−59¢");
     const nm = summary.states.NM[single2.id].keepRate!;
     expect(keepShort(nm)).toBe("keeps 30¢");
     expect(keepPhrase(nm)).toBe("keeps 30¢ of each extra dollar on average");

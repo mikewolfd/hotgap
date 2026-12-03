@@ -15,8 +15,11 @@ part of it: PolicyEngine's net income does not deduct child care, so a line
 that counted the subsidy without charging the bill showed a family richer by
 the price of its care (policy-data review R1, 2026-09-26). Rent is not
 subtracted: no benefit is taken away against it, and a raise does not change
-it. The bill is the same at every pay, so it moves every level and no cliff,
-keep rate or ranking. It also subtracts what the
+it. For a personal evaluation the bill is the same at every pay, so it moves
+every level and no cliff, keep rate or ranking; in the archetype sweep below
+full-time minimum-wage pay, weekly work hours (`derivedHoursPerWeek`) and the
+care bill scale down with earnings so an unemployed or part-time parent is not
+billed for full-time care. It also subtracts what the
 household actually pays for health coverage: the ACA premium net of its
 subsidy, or the employee's share of an employer plan when one is modeled. An
 adult stuck in a non-expansion state's coverage gap (too much for Medicaid,
@@ -110,8 +113,13 @@ a plan, and the 2026 Medicare Part B standard premium ($202.90/month, CMS,
   of that shape — every parent working, each child priced for care by age
   band with the state subsidy claimed — and ignore age, disability, Head
   Start, housing, employer coverage, SSDI, immigration status, savings and
-  self-employment. They're the honest baseline for a household shaped like
-  this in this state, not this family's own numbers. Rent and county are no longer part
+  self-employment. Below full-time pay at the state's minimum wage, the sweep
+  derives weekly work hours from earnings (capped at 40), scales the
+  child-care bill and attendance days proportionally (`hours / 40`), and lets
+  PolicyEngine evaluate each state's CCDF activity test instead of firing
+  full-time care and subsidy at $0 or $1,000. They're the honest baseline for
+  a household shaped like this in this state, not this family's own numbers.
+  Rent and county are no longer part
   of that ignore list: since 2026-09-15 every archetype uses the state's
   own typical renter (HUD FY2026 two-bedroom Fair Market Rent, Census
   Vintage 2024 most populous county — see `state-defaults.json`), not a

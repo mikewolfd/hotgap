@@ -165,10 +165,10 @@ describe("keepNext", () => {
 // They are what the journalist map will print, so they are read here from the
 // data rather than typed anywhere a page can reach.
 describe("the road on the committed sweep, single parent of two", () => {
-  it("Missouri: 56 cents poorer per extra dollar, and the road collapses where child-care help ends", () => {
+  it("Missouri: 59 cents poorer per extra dollar, and the road collapses where child-care help ends", () => {
     const { road } = roadFor("MO");
     expect(road).toMatchObject({ lo: 27_000, hiStart: 54_000, hi: 55_000 });
-    expect(road!.keepRate!.toFixed(2)).toBe("-0.56");
+    expect(road!.keepRate!.toFixed(2)).toBe("-0.59");
     expect(road!.worst!.drop).toBe(16_428);
     expect(road!.worst!.startEarnings).toBe(40_000);
     expect(road!.worst!.programsLost).toEqual(["childcare"]);
@@ -213,6 +213,6 @@ describe("the road on the committed sweep, single parent of two", () => {
     const rates = STATE_CODES.map((state) => roadFor(state).road?.keepRate ?? null);
     expect(rates.filter((r) => r === null)).toEqual([]); // every state's road is on its axis
     const mean = rates.reduce<number>((sum, r) => sum + r!, 0) / rates.length;
-    expect(mean.toFixed(2)).toBe("-0.16");
+    expect(mean.toFixed(2)).toBe("-0.17");
   });
 });

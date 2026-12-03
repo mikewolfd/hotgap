@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FULL_TIME_HOURS_PER_YEAR, fullTimeEarningsAt, hoursPerWeekAt, minWageContext, minWageFor } from "./minWage.js";
+import { derivedHoursPerWeek, FULL_TIME_HOURS_PER_YEAR, fullTimeEarningsAt, hoursPerWeekAt, minWageContext, minWageFor } from "./minWage.js";
 
 describe("minWage helpers", () => {
   it("uses a 2,080-hour full-time year", () => {
@@ -16,6 +16,16 @@ describe("minWage helpers", () => {
   it("computes hours per week to reach an annual figure", () => {
     expect(hoursPerWeekAt(15080, 7.25)).toBeCloseTo(40, 5);
     expect(hoursPerWeekAt(6000, 7.25)).toBeCloseTo(15.9, 1);
+  });
+
+  it("derives weekly hours from pay at the state minimum wage, capped at 40 and 0 at $0", () => {
+    expect(derivedHoursPerWeek("CA", 0)).toBe(0);
+    expect(derivedHoursPerWeek("CA", -500)).toBe(0);
+    expect(derivedHoursPerWeek("CA", 17576)).toBeCloseTo(20, 5);
+    expect(derivedHoursPerWeek("CA", 35152)).toBe(40);
+    expect(derivedHoursPerWeek("CA", 60000)).toBe(40);
+    expect(derivedHoursPerWeek("TX", 7540)).toBeCloseTo(20, 5);
+    expect(derivedHoursPerWeek("ZZ", 5000)).toBe(40);
   });
 });
 

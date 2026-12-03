@@ -169,4 +169,28 @@ describe("answersFor", () => {
     }
     expect(FEDERAL_MIN_WAGE_FULL_TIME_ANNUAL).toBe(15_080); // $7.25 x 2,080 hours
   });
+
+  it("derives hours from pay at the state minimum wage and scales the care bill proportionally when earnings are given", () => {
+    const single2 = archetypeById("single-2");
+    const full = answersFor("CA", single2);
+    const zero = answersFor("CA", single2, 0);
+    expect(zero.annualEarnings).toBe(0);
+    expect(zero.hoursPerWeek).toBe(0);
+    expect(zero.monthlyChildcare).toBe(0);
+
+    // Half of full-time CA minimum wage ($35,152 / 2 = $17,576) -> 20 hours/week, half the care bill.
+    const half = answersFor("CA", single2, 17_576);
+    expect(half.hoursPerWeek).toBeCloseTo(20, 5);
+    expect(half.monthlyChildcare).toBeCloseTo((full.monthlyChildcare ?? 0) / 2, 5);
+
+    // Above full-time minimum wage -> capped at 40 hours and full care bill.
+    const fullTime = answersFor("CA", single2, 40_000);
+    expect(fullTime.hoursPerWeek).toBe(40);
+    expect(fullTime.monthlyChildcare).toBe(full.monthlyChildcare);
+
+    // Dual-earner couple: care bill scales with the axis earner's hours while the spouse stays full-time (40h).
+    const dual = answersFor("CA", archetypeById("married-dual-2"), 17_576);
+    expect(dual.hoursPerWeek).toBe(40);
+    expect(dual.monthlyChildcare).toBeCloseTo((full.monthlyChildcare ?? 0) / 2, 5);
+  });
 });

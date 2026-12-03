@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildPEPayload, axisSpec } from "./translate.js";
+import { buildMultiPointPayload, buildPEPayload, axisSpec, partTimePointsFor } from "./translate.js";
 import { ESI_EMPLOYEE_CONTRIBUTION } from "./policyYear.js";
 import type { HouseholdAnswers } from "./index.js";
 
@@ -392,5 +392,52 @@ describe("the energy-assistance take-up toggle (Plan 7)", () => {
     expect(spmOf(base).heat_expense_included_in_rent).toBeUndefined();
     expect(spmOf({ ...base, heatInRent: true }).heat_expense_included_in_rent).toEqual({ "2026": true });
     expect(JSON.stringify(buildPEPayload({ ...base, getsEnergyAssistance: false, heatInRent: false }))).toBe(JSON.stringify(buildPEPayload(base)));
+  });
+});
+
+describe("derived hours and multi-point part-time payloads", () => {
+  it("lists every axis step below full-time minimum-wage pay with proportional hours and care fraction", () => {
+    const tx = partTimePointsFor({ ...base, state: "TX" }, { max: 150_000, step: 1000, count: 151 });
+    expect(tx[0]).toEqual({ earnings: 0, youHoursPerWeek: 0, childcareFraction: 0 });
+    expect(tx[tx.length - 1].earnings).toBe(15_000); // TX full-time min wage is $15,080
+    expect(tx).toHaveLength(16);
+
+    const ca = partTimePointsFor({ ...base, state: "CA" }, { max: 150_000, step: 1000, count: 151 });
+    expect(ca[ca.length - 1].earnings).toBe(35_000); // CA full-time min wage is $35,152
+    expect(ca).toHaveLength(36);
+  });
+
+  it("packs multiple part-time households into one non-axis request, keeping spouse full-time and scaling care bill/days", () => {
+    const dual: HouseholdAnswers = {
+      ...base, married: true, spouseAge: 30, spouseAnnualEarnings: 15_080, hoursPerWeek: 40,
+      childAges: [3, 7], childDisabled: [false, false], monthlyChildcare: 2000, getsChildcareSubsidy: true,
+    };
+    const pts = [
+      { earnings: 0, youHoursPerWeek: 0, childcareFraction: 0 },
+      { earnings: 17_576, youHoursPerWeek: 20, childcareFraction: 0.5 },
+    ];
+    const h = buildMultiPointPayload(dual, pts).household;
+    expect("axes" in h).toBe(false);
+    // Point 0 ($0): 0h for you, spouse still 40h, $0 pre-subsidy care bill, 0 attendance, activity flag omitted.
+    expect(h.people.p0_you.employment_income).toEqual({ "2026": 0 });
+    expect(h.people.p0_you.weekly_hours_worked_before_lsr).toEqual({ "2026": 0 });
+    expect(h.people.p0_spouse.weekly_hours_worked_before_lsr).toEqual({ "2026": 40 });
+    expect(h.spm_units.p0_spm_unit.spm_unit_pre_subsidy_childcare_expenses).toEqual({ "2026": 0 });
+    expect(h.spm_units.p0_spm_unit.meets_ccdf_activity_test).toBeUndefined();
+    expect(h.people.p0_child1.childcare_hours_per_day).toEqual({ "2026": 0 });
+    expect(h.people.p0_child1.childcare_days_per_week).toEqual({ "2026": 0 });
+    expect(h.people.p0_child1.childcare_attending_days_per_month).toEqual({ "2026": 0 });
+    expect(h.people.p0_you.childcare_days_per_week).toBeUndefined();
+    expect(h.people.p0_spouse.childcare_days_per_week).toBeUndefined();
+
+    // Point 1 (20h, fraction 0.5): half bill ($12,000), full 8h days on half the days/week & days/month, activity flag omitted.
+    expect(h.people.p1_you.employment_income).toEqual({ "2026": 17_576 });
+    expect(h.people.p1_you.weekly_hours_worked_before_lsr).toEqual({ "2026": 20 });
+    expect(h.people.p1_spouse.weekly_hours_worked_before_lsr).toEqual({ "2026": 40 });
+    expect(h.spm_units.p1_spm_unit.spm_unit_pre_subsidy_childcare_expenses).toEqual({ "2026": 12_000 });
+    expect(h.spm_units.p1_spm_unit.meets_ccdf_activity_test).toBeUndefined();
+    expect(h.people.p1_child2.childcare_hours_per_day).toEqual({ "2026": 8 });
+    expect(h.people.p1_child2.childcare_days_per_week).toEqual({ "2026": 2.5 });
+    expect(h.people.p1_child2.childcare_attending_days_per_month).toEqual({ "2026": 10 });
   });
 });

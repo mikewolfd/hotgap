@@ -62,6 +62,13 @@ const isNumber = (x: unknown): x is number => typeof x === "number";
 const isBoolean = (x: unknown): x is boolean => typeof x === "boolean";
 const series = (entity: Record<string, unknown>, variable: string, count: number): number[] => seriesOf(entity, variable, count, isNumber);
 
+function scalarOf<T>(entity: Record<string, unknown>, variable: string, isValue: (x: unknown) => x is T): T {
+  const v = (entity[variable] as Record<string, unknown> | undefined)?.[YEAR];
+  if (!isValue(v)) throw new PEParseError(`bad scalar for ${variable}`);
+  return v;
+}
+const scalar = (entity: Record<string, unknown>, variable: string): number => scalarOf(entity, variable, isNumber);
+
 export interface ParseOptions {
   /**
    * Whether the model that produced `body` counts Massachusetts TAFDC twice
@@ -93,10 +100,136 @@ export interface ParseOptions {
   liheapCounted?: boolean;
 }
 
-export function parsePEResponse(body: unknown, expectedCount: number, opts: ParseOptions = {}): CurvePoint[] {
-  const maTafdcDoubleCounted = opts.maTafdcDoubleCounted ?? false;
+interface ExtractedSeries {
+  earnings: number[];
+  stateOf: () => string;
+  rawNet: number[];
+  ptcInForce: number[] | null;
+  moop: number[];
+  programSeries: Map<ProgramId, number[]>;
+  childSeries: Map<ProgramId, number[]>;
+  benefits: number[] | null;
+  careBill: number[] | null;
+  refundable: number[] | null;
+  totalCtc: number[] | null;
+  stateAssistance: number[] | null;
+  maTafdc: MaTafdcInputs[] | undefined;
+}
+
+function assembleCurvePoints(data: ExtractedSeries, opts: ParseOptions): CurvePoint[] {
   const childcareSubsidyCounted = opts.childcareSubsidyCounted ?? false;
   const liheapCounted = opts.liheapCounted ?? false;
+  const { earnings, rawNet, ptcInForce, moop, programSeries, childSeries, benefits, careBill, refundable, totalCtc, stateAssistance, maTafdc } = data;
+  // Count the real cost of health coverage the household bears: SPM medical
+  // out-of-pocket = health-insurance premiums NET of the used ACA premium tax
+  // credit (`used_aca_ptc`). Before policyengine-us #10773, `household_net_income`
+  // excluded both health costs and the PTC, so money left after paying for
+  // health was simply `rawNet - moop`. From #10773 on, `household_net_income`
+  // adds `premium_tax_credit_in_force` (`used_aca_ptc`) via
+  // `household_refundable_tax_credits` while leaving `household_health_costs`
+  // at $0 (behind `include_health_benefits_in_net_income`) and keeping `moop`
+  // net of `used_aca_ptc` — so `rawNet - moop` would count `used_aca_ptc`
+  // twice unless `ptcInForce` is taken back out first. Pre-#10773 fixtures
+  // lack `premium_tax_credit_in_force`, leaving `ptcInForce` null.
+  const net = rawNet.map((n, i) => n - (ptcInForce?.[i] ?? 0) - moop[i]);
+
+  // WORKAROUND — remove when every endpoint HotGap calls carries
+  // policyengine-us #9503 (then `childcareSubsidyCounted` is always true;
+  // delete it, the probe, and `stateChildcareSubsidies.ts`).
+  //
+  // Before #9503 the child-care subsidy is inside household_benefits — and so
+  // inside household_net_income — only in the 23 states whose variable
+  // `gov.household.household_state_benefits` lists (policyengine-us #9405).
+  // Everywhere else PolicyEngine computes it and drops it, and the household
+  // is left looking POORER for having it: net-of-subsidy `childcare_expenses`
+  // shrinks SNAP's dependent-care deduction and the CDCC, so the deduction
+  // leaves and the benefit never arrives. Verified live 2026-09-15 on a
+  // Connecticut single parent with a 3-year-old and a $9,600 bill: at $25,000
+  // of pay the subsidy is $8,850 and net income is $34,121, against $38,102
+  // with `ct_child_care_subsidies` forced to 0 — $3,981 WORSE off for holding
+  // an $8,850 benefit. Colorado's same household shows household_state_benefits
+  // $8,913 = the subsidy to the dollar (docs/upstream/evidence/childcare-*).
+  //
+  // So where the model dropped it, the subsidy is added to net income here,
+  // once, and held out of the `otherBenefits` remainder: taking it out of
+  // household_benefits where it never went in would eat an equal amount of
+  // some OTHER untracked benefit, or floor the remainder at 0 and hide it.
+  // The stored sweep therefore carries net income WITH the subsidy in every
+  // state, whichever model produced it.
+  // `stateOf` is only consulted when there IS a subsidy to place, so a body
+  // that never asked for one — every synthetic fixture, every curve swept
+  // before this — does not have to carry a state to parse.
+  const subsidyIsCounted = programSeries.has("childcare") && (childcareSubsidyCounted || childcareSubsidyInNetIncome(data.stateOf()));
+  // WORKAROUND — remove when upstream lists its LIHEAP variables on
+  // gov.household.household_state_benefits (docs/upstream/2026-09-16-liheap-
+  // net-income-issue.md); then `liheapCounted` is always true and this, the
+  // option and client.ts probeLiheapCounted go. The same shape as the
+  // child-care subsidy before #9503: computed, served, and never counted.
+  // Verified on the droplet (2.6.2) 2026-09-16: net income is $63,168.04 for
+  // a Massachusetts single parent of two at $30,000 whether ma_liheap is
+  // $814 or forced to $0.
+  const liheapIsCounted = !programSeries.has("liheap") || liheapCounted;
+  // The programs the model computed and dropped on the floor, per point:
+  // added to net income here, once, and held out of the remainder.
+  const dropped = (i: number) => (subsidyIsCounted ? 0 : (programSeries.get("childcare")?.[i] ?? 0)) + (liheapIsCounted ? 0 : (programSeries.get("liheap")?.[i] ?? 0));
+  const trackedCash = (i: number) =>
+    CASH_PROGRAMS.reduce(
+      (sum, id) => ((id === "childcare" && !subsidyIsCounted) || (id === "liheap" && !liheapIsCounted) ? sum : sum + (programSeries.get(id)?.[i] ?? 0)),
+      0,
+    );
+
+  // Refundable STATE credits — Colorado's child tax credit and family
+  // affordability credit, California's CalEITC, and their kin. They sit inside
+  // household_refundable_tax_credits, which sits inside household_net_income,
+  // so they were real money falling out of a cliff with nothing to explain it:
+  // before 2026-09-15 every dollar of them landed in the breakdown's
+  // unattributed `other`.
+  //
+  // Verified live 2026-09-15 on a Colorado single parent of three (ages 3, 7,
+  // 10): at $25,000, household_refundable_tax_credits $21,648 less eitc $7,997
+  // and refundable_ctc $3,375 leaves $10,276, and the federal pair matches
+  // PolicyEngine's own income_tax_refundable_credits ($11,372) to the cent —
+  // so the remainder is exactly the state's share. It drops $1,215 over the
+  // single step from $26,000 to $27,000.
+  //
+  // From policyengine-us #10773 on, `household_refundable_tax_credits` also
+  // carries `premium_tax_credit_in_force` (`used_aca_ptc`) alongside the EITC,
+  // refundable CTC and state credits, so `ptcInForce` is taken out with the
+  // federal pair when present (null on pre-#10773 fixtures, where the PTC was
+  // never inside `household_refundable_tax_credits`). `household_benefits` is a
+  // separate term of the net-income identity, so `otherBenefits` cannot contain
+  // state credits either.
+  const stateCredits = (i: number) => {
+    if (!refundable) return 0;
+    const federal = (programSeries.get("eitc")?.[i] ?? 0) + (programSeries.get("ctc")?.[i] ?? 0) + (ptcInForce?.[i] ?? 0);
+    // Float noise around a difference that is zero in most states can only go
+    // negative by fractions of a cent; floor it rather than report a negative.
+    return Math.max(0, refundable[i] - federal);
+  };
+
+  const at = (source: Map<ProgramId, number[]>, i: number) =>
+    Object.fromEntries([...source.entries()].map(([id, values]) => [id, values[i]]));
+
+  return net.map((n, i) => ({
+    ...(maTafdc ? { maTafdc: maTafdc[i] } : {}),
+    earnings: earnings[i],
+    netIncome: n + dropped(i) - (careBill?.[i] ?? 0),
+    medicalOOP: moop[i],
+    ...(careBill ? { childcareBill: careBill[i] } : {}),
+    ...(stateAssistance ? { statePremiumAssistance: stateAssistance[i] } : {}),
+    programs: at(programSeries, i) as Record<ProgramId, number>,
+    childPrograms: at(childSeries, i) as Partial<Record<ProgramId, number>>,
+    // Float noise around an identity that holds exactly can only go negative
+    // by fractions of a cent, so floor it rather than report a negative benefit.
+    otherBenefits: benefits ? Math.max(0, benefits[i] - trackedCash(i)) : 0,
+    stateCredits: stateCredits(i),
+    totalCtc: totalCtc ? totalCtc[i] : (programSeries.get("ctc")?.[i] ?? 0),
+    coverageGap: false,
+  }));
+}
+
+export function parsePEResponse(body: unknown, expectedCount: number, opts: ParseOptions = {}): CurvePoint[] {
+  const maTafdcDoubleCounted = opts.maTafdcDoubleCounted ?? false;
   const b = body as { status?: string; result?: Record<string, unknown> };
   if (b?.status !== "ok" || !b.result) {
     throw new PEParseError(`PolicyEngine error: ${(b as { message?: string })?.message ?? "unknown"}`);
@@ -115,22 +248,10 @@ export function parsePEResponse(body: unknown, expectedCount: number, opts: Pars
   if (!people) throw new PEParseError("missing people");
 
   const rawNet = series(household, "household_net_income", expectedCount);
-  // Count the real cost of health coverage the household bears: SPM medical
-  // out-of-pocket = health-insurance premiums NET of the used ACA premium tax
-  // credit (`used_aca_ptc`). Before policyengine-us #10773, `household_net_income`
-  // excluded both health costs and the PTC, so money left after paying for
-  // health was simply `rawNet - moop`. From #10773 on, `household_net_income`
-  // adds `premium_tax_credit_in_force` (`used_aca_ptc`) via
-  // `household_refundable_tax_credits` while leaving `household_health_costs`
-  // at $0 (behind `include_health_benefits_in_net_income`) and keeping `moop`
-  // net of `used_aca_ptc` — so `rawNet - moop` would count `used_aca_ptc`
-  // twice unless `ptcInForce` is taken back out first. Pre-#10773 fixtures
-  // lack `premium_tax_credit_in_force`, leaving `ptcInForce` null.
   const ptcInForce = "premium_tax_credit_in_force" in tax
     ? series(tax, "premium_tax_credit_in_force", expectedCount)
     : null;
   const moop = series(spm, "spm_unit_medical_out_of_pocket_expenses", expectedCount);
-  const net = rawNet.map((n, i) => n - (ptcInForce?.[i] ?? 0) - moop[i]);
 
   const programSeries = new Map<ProgramId, number[]>();
   const childSeries = new Map<ProgramId, number[]>();
@@ -175,65 +296,9 @@ export function parsePEResponse(body: unknown, expectedCount: number, opts: Pars
   const benefits = "household_benefits" in household
     ? series(household, "household_benefits", expectedCount)
     : null;
-  // WORKAROUND — remove when every endpoint HotGap calls carries
-  // policyengine-us #9503 (then `childcareSubsidyCounted` is always true;
-  // delete it, the probe, and `stateChildcareSubsidies.ts`).
-  //
-  // Before #9503 the child-care subsidy is inside household_benefits — and so
-  // inside household_net_income — only in the 23 states whose variable
-  // `gov.household.household_state_benefits` lists (policyengine-us #9405).
-  // Everywhere else PolicyEngine computes it and drops it, and the household
-  // is left looking POORER for having it: net-of-subsidy `childcare_expenses`
-  // shrinks SNAP's dependent-care deduction and the CDCC, so the deduction
-  // leaves and the benefit never arrives. Verified live 2026-09-15 on a
-  // Connecticut single parent with a 3-year-old and a $9,600 bill: at $25,000
-  // of pay the subsidy is $8,850 and net income is $34,121, against $38,102
-  // with `ct_child_care_subsidies` forced to 0 — $3,981 WORSE off for holding
-  // an $8,850 benefit. Colorado's same household shows household_state_benefits
-  // $8,913 = the subsidy to the dollar (docs/upstream/evidence/childcare-*).
-  //
-  // So where the model dropped it, the subsidy is added to net income here,
-  // once, and held out of the `otherBenefits` remainder: taking it out of
-  // household_benefits where it never went in would eat an equal amount of
-  // some OTHER untracked benefit, or floor the remainder at 0 and hide it.
-  // The stored sweep therefore carries net income WITH the subsidy in every
-  // state, whichever model produced it.
-  // `stateOf` is only consulted when there IS a subsidy to place, so a body
-  // that never asked for one — every synthetic fixture, every curve swept
-  // before this — does not have to carry a state to parse.
-  const subsidyIsCounted = programSeries.has("childcare") && (childcareSubsidyCounted || childcareSubsidyInNetIncome(stateOf(household)));
-  // WORKAROUND — remove when upstream lists its LIHEAP variables on
-  // gov.household.household_state_benefits (docs/upstream/2026-09-16-liheap-
-  // net-income-issue.md); then `liheapCounted` is always true and this, the
-  // option and client.ts probeLiheapCounted go. The same shape as the
-  // child-care subsidy before #9503: computed, served, and never counted.
-  // Verified on the droplet (2.6.2) 2026-09-16: net income is $63,168.04 for
-  // a Massachusetts single parent of two at $30,000 whether ma_liheap is
-  // $814 or forced to $0.
-  const liheapIsCounted = !programSeries.has("liheap") || liheapCounted;
-  // The programs the model computed and dropped on the floor, per point:
-  // added to net income here, once, and held out of the remainder.
-  const dropped = (i: number) => (subsidyIsCounted ? 0 : (programSeries.get("childcare")?.[i] ?? 0)) + (liheapIsCounted ? 0 : (programSeries.get("liheap")?.[i] ?? 0));
-  // The child-care bill, charged here, once, against the same net income the
-  // subsidy was just placed in (R1, policy-data review 2026-09-26).
-  //
-  // household_net_income never deducts child care: the bill is an input
-  // PolicyEngine reads for SNAP's dependent-care deduction and the CDCC, not
-  // an expense it takes out. So a household charged $29,880 of care and paid
-  // $29,880 of subsidy came out $29,880 RICHER — the help counted, the bill it
-  // pays never charged — and a caseworker what-if that added a care bill made
-  // the client better off. The line HotGap draws is cash after taxes, premiums
-  // and care: what the family can spend on everything else.
-  //
-  // The GROSS bill is charged, not the engine's net-of-subsidy
-  // `childcare_expenses`, because the subsidy is already inside net income
-  // (counted by the model or added by `dropped` above): subsidy in, whole
-  // bill out is the family's out-of-pocket care, and charging the net figure
-  // as well would count the subsidy twice. Rent stays in the line: it is
-  // spending the family chooses and no benefit is means-tested away against
-  // it, while the care bill is the one the subsidy exists to pay.
-  //
-  // The bill is read off the response, where the engine echoes what it was
+  // The child-care bill, charged in assembleCurvePoints, once, against the
+  // same net income the subsidy was just placed in (R1, policy-data review
+  // 2026-09-26). Read off the response, where the engine echoes what it was
   // sent: `spm_unit_pre_subsidy_childcare_expenses` when the household claims
   // the subsidy, `childcare_expenses` (then the whole bill) when it does not
   // (translate.ts). A body that carries neither — a synthetic fixture — says
@@ -244,44 +309,10 @@ export function parsePEResponse(body: unknown, expectedCount: number, opts: Pars
     : "childcare_expenses" in spm
       ? series(spm, "childcare_expenses", expectedCount).map((net, i) => net + (programSeries.get("childcare")?.[i] ?? 0))
       : null;
-  const trackedCash = (i: number) =>
-    CASH_PROGRAMS.reduce(
-      (sum, id) => ((id === "childcare" && !subsidyIsCounted) || (id === "liheap" && !liheapIsCounted) ? sum : sum + (programSeries.get(id)?.[i] ?? 0)),
-      0,
-    );
 
-  // Refundable STATE credits — Colorado's child tax credit and family
-  // affordability credit, California's CalEITC, and their kin. They sit inside
-  // household_refundable_tax_credits, which sits inside household_net_income,
-  // so they were real money falling out of a cliff with nothing to explain it:
-  // before 2026-09-15 every dollar of them landed in the breakdown's
-  // unattributed `other`.
-  //
-  // Verified live 2026-09-15 on a Colorado single parent of three (ages 3, 7,
-  // 10): at $25,000, household_refundable_tax_credits $21,648 less eitc $7,997
-  // and refundable_ctc $3,375 leaves $10,276, and the federal pair matches
-  // PolicyEngine's own income_tax_refundable_credits ($11,372) to the cent —
-  // so the remainder is exactly the state's share. It drops $1,215 over the
-  // single step from $26,000 to $27,000.
-  //
-  // From policyengine-us #10773 on, `household_refundable_tax_credits` also
-  // carries `premium_tax_credit_in_force` (`used_aca_ptc`) alongside the EITC,
-  // refundable CTC and state credits, so `ptcInForce` is taken out with the
-  // federal pair when present (null on pre-#10773 fixtures, where the PTC was
-  // never inside `household_refundable_tax_credits`). `household_benefits` is a
-  // separate term of the net-income identity, so `otherBenefits` cannot contain
-  // state credits either.
   const refundable = "household_refundable_tax_credits" in household
     ? series(household, "household_refundable_tax_credits", expectedCount)
     : null;
-  const stateCredits = (i: number) => {
-    if (!refundable) return 0;
-    const federal = (programSeries.get("eitc")?.[i] ?? 0) + (programSeries.get("ctc")?.[i] ?? 0) + (ptcInForce?.[i] ?? 0);
-    // Float noise around a difference that is zero in most states can only go
-    // negative by fractions of a cent; floor it rather than report a negative.
-    return Math.max(0, refundable[i] - federal);
-  };
-
   // The whole child tax credit, kept apart from programs.ctc (the refundable
   // part). Absent from curves fetched before we asked for it, where the
   // refundable series is all we know.
@@ -290,9 +321,6 @@ export function parsePEResponse(body: unknown, expectedCount: number, opts: Pars
   // client's probe); `stateOf` is consulted only if the state has one.
   const assistance = STATE_PREMIUM_ASSISTANCE.find((s) => s.variable in tax) ?? null;
   const stateAssistance = assistance && assistance.state === stateOf(household) ? series(tax, assistance.variable, expectedCount) : null;
-
-  const at = (source: Map<ProgramId, number[]>, i: number) =>
-    Object.fromEntries([...source.entries()].map(([id, values]) => [id, values[i]]));
 
   let maTafdc: MaTafdcInputs[] | undefined;
   if ("ma_tafdc_payment_standard" in spm) {
@@ -324,20 +352,161 @@ export function parsePEResponse(body: unknown, expectedCount: number, opts: Pars
     }
   }
 
-  return net.map((n, i) => ({
-    ...(maTafdc ? { maTafdc: maTafdc[i] } : {}),
-    earnings: axis.min + step * i,
-    netIncome: n + dropped(i) - (careBill?.[i] ?? 0),
-    medicalOOP: moop[i],
-    ...(careBill ? { childcareBill: careBill[i] } : {}),
-    ...(stateAssistance ? { statePremiumAssistance: stateAssistance[i] } : {}),
-    programs: at(programSeries, i) as Record<ProgramId, number>,
-    childPrograms: at(childSeries, i) as Partial<Record<ProgramId, number>>,
-    // Float noise around an identity that holds exactly can only go negative
-    // by fractions of a cent, so floor it rather than report a negative benefit.
-    otherBenefits: benefits ? Math.max(0, benefits[i] - trackedCash(i)) : 0,
-    stateCredits: stateCredits(i),
-    totalCtc: totalCtc ? totalCtc[i] : (programSeries.get("ctc")?.[i] ?? 0),
-    coverageGap: false,
-  }));
+  return assembleCurvePoints({
+    earnings: Array.from({ length: expectedCount }, (_, i) => axis.min + step * i),
+    stateOf: () => stateOf(household),
+    rawNet,
+    ptcInForce,
+    moop,
+    programSeries,
+    childSeries,
+    benefits,
+    careBill,
+    refundable,
+    totalCtc,
+    stateAssistance,
+    maTafdc,
+  }, opts);
+}
+
+/**
+ * Parse a non-axis multi-household response built by `buildMultiPointPayload`
+ * (`p0_* .. p{N-1}_*`) through the exact same accounting pipeline as
+ * `parsePEResponse`, so spliced part-time points share every invariant.
+ */
+export function parseMultiPointResponse(body: unknown, earnings: readonly number[], opts: ParseOptions = {}): CurvePoint[] {
+  if (earnings.length === 0) return [];
+  const maTafdcDoubleCounted = opts.maTafdcDoubleCounted ?? false;
+  const b = body as { status?: string; result?: Record<string, unknown> };
+  if (b?.status !== "ok" || !b.result) {
+    throw new PEParseError(`PolicyEngine error: ${(b as { message?: string })?.message ?? "unknown"}`);
+  }
+  const r = b.result;
+  const allHouseholds = r.households as Entity | undefined;
+  const allSpms = r.spm_units as Entity | undefined;
+  const allTaxes = r.tax_units as Entity | undefined;
+  const allPeople = r.people as Entity | undefined;
+  if (!allHouseholds || !allSpms || !allTaxes || !allPeople) throw new PEParseError("missing entity group");
+
+  const households = earnings.map((_, i) => {
+    const h = allHouseholds[`p${i}_household`];
+    if (!h) throw new PEParseError(`missing p${i}_household`);
+    return h;
+  });
+  const spms = earnings.map((_, i) => {
+    const s = allSpms[`p${i}_spm_unit`];
+    if (!s) throw new PEParseError(`missing p${i}_spm_unit`);
+    return s;
+  });
+  const taxes = earnings.map((_, i) => {
+    const t = allTaxes[`p${i}_tax_unit`];
+    if (!t) throw new PEParseError(`missing p${i}_tax_unit`);
+    return t;
+  });
+  const membersPerPoint = households.map((h, i) => {
+    const ids = (h as unknown as { members?: unknown }).members;
+    if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === "string")) throw new PEParseError(`missing members on p${i}_household`);
+    return ids.map((id) => {
+      const person = allPeople[id];
+      if (!person) throw new PEParseError(`missing person ${id}`);
+      return person;
+    });
+  });
+
+  const firstHousehold = households[0];
+  const firstSpm = spms[0];
+  const firstTax = taxes[0];
+
+  const rawNet = households.map((h) => scalar(h, "household_net_income"));
+  const ptcInForce = "premium_tax_credit_in_force" in firstTax
+    ? taxes.map((t) => scalar(t, "premium_tax_credit_in_force"))
+    : null;
+  const moop = spms.map((s) => scalar(s, "spm_unit_medical_out_of_pocket_expenses"));
+
+  const programSeries = new Map<ProgramId, number[]>();
+  const childSeries = new Map<ProgramId, number[]>();
+  const add = (into: Map<ProgramId, number[]>, id: ProgramId, values: number[]) => {
+    const existing = into.get(id);
+    into.set(id, existing ? existing.map((x, i) => x + values[i]) : [...values]);
+  };
+  for (const [variable, id] of Object.entries(SPM_PROGRAMS)) add(programSeries, id, spms.map((s) => scalar(s, variable)));
+  if ("child_care_subsidies" in firstSpm) add(programSeries, "childcare", spms.map((s) => scalar(s, "child_care_subsidies")));
+  for (const variable of LIHEAP_UPSTREAM_VARIABLES) if (variable in firstSpm) add(programSeries, "liheap", spms.map((s) => scalar(s, variable)));
+  for (const [variable, id] of Object.entries(TAX_PROGRAMS)) add(programSeries, id, taxes.map((t) => scalar(t, variable)));
+
+  const firstMembers = membersPerPoint[0];
+  for (const [variable, id] of Object.entries(PERSON_PROGRAMS)) {
+    if (!firstMembers.some((p) => variable in p)) continue;
+    const totals = new Array<number>(earnings.length).fill(0);
+    const childTotals = new Array<number>(earnings.length).fill(0);
+    let hasChild = false;
+    membersPerPoint.forEach((members, i) => {
+      for (const person of members) {
+        if (!(variable in person)) continue;
+        const v = scalar(person, variable);
+        totals[i] += v;
+        if (scalar(person, "age") < 18) {
+          childTotals[i] += v;
+          hasChild = true;
+        }
+      }
+    });
+    add(programSeries, id, totals);
+    if (hasChild) add(childSeries, id, childTotals);
+  }
+
+  const benefits = "household_benefits" in firstHousehold
+    ? households.map((h) => scalar(h, "household_benefits"))
+    : null;
+  const careBill = "spm_unit_pre_subsidy_childcare_expenses" in firstSpm
+    ? spms.map((s) => scalar(s, "spm_unit_pre_subsidy_childcare_expenses"))
+    : "childcare_expenses" in firstSpm
+      ? spms.map((s, i) => scalar(s, "childcare_expenses") + (programSeries.get("childcare")?.[i] ?? 0))
+      : null;
+  const refundable = "household_refundable_tax_credits" in firstHousehold
+    ? households.map((h) => scalar(h, "household_refundable_tax_credits"))
+    : null;
+  const totalCtc = "ctc" in firstTax ? taxes.map((t) => scalar(t, "ctc")) : null;
+  const assistance = STATE_PREMIUM_ASSISTANCE.find((s) => s.variable in firstTax) ?? null;
+  const stateAssistance = assistance && assistance.state === stateOf(firstHousehold)
+    ? taxes.map((t) => scalar(t, assistance.variable))
+    : null;
+
+  let maTafdc: MaTafdcInputs[] | undefined;
+  if ("ma_tafdc_payment_standard" in firstSpm) {
+    const standard = spms.map((s) => scalar(s, "ma_tafdc_payment_standard"));
+    const unearned = spms.map((s) => scalar(s, "ma_tafdc_countable_unearned_income"));
+    const care = spms.map((s) => scalar(s, "ma_tafdc_dependent_care_deduction"));
+    const tafdc = spms.map((s) => scalar(s, "ma_tafdc"));
+    const stateBenefits = households.map((h) => scalar(h, "household_state_benefits"));
+    const flags = spms.map((s) => scalarOf(s, "ma_tafdc_non_financial_eligible", isBoolean));
+    const sumPeople = (variable: string) => membersPerPoint.map((members) => members.reduce((sum, p) => sum + scalar(p, variable), 0));
+    const clothing = sumPeople("ma_tafdc_clothing_allowance");
+    const infant = sumPeople("ma_tafdc_infant_benefit");
+    maTafdc = standard.map((paymentStandard, i) => ({
+      paymentStandard, nonFinancialEligible: flags[i], unearnedIncome: unearned[i],
+      dependentCareDeduction: care[i], clothingAllowance: clothing[i], infantBenefit: infant[i],
+      duplicatedTanf: maTafdcDoubleCounted ? Math.min(tafdc[i], programSeries.get("tanf")![i], stateBenefits[i]) : 0,
+      engineUsedCorrectedGrant: false,
+    }));
+    if (maTafdc.some((inputs) => Object.values(inputs).some((v) => typeof v === "number" && (!Number.isFinite(v) || v < 0)))) {
+      throw new PEParseError("invalid Massachusetts TAFDC inputs");
+    }
+  }
+
+  return assembleCurvePoints({
+    earnings: [...earnings],
+    stateOf: () => stateOf(firstHousehold),
+    rawNet,
+    ptcInForce,
+    moop,
+    programSeries,
+    childSeries,
+    benefits,
+    careBill,
+    refundable,
+    totalCtc,
+    stateAssistance,
+    maTafdc,
+  }, opts);
 }

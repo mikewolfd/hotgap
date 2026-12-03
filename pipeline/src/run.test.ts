@@ -43,9 +43,49 @@ function fixtureForRequest(init?: RequestInit): string {
   const axis = JSON.parse(init!.body as string).household.axes[0][0] as { max: number; count: number };
   return fixtureFor(axis.count, axis.max);
 }
-/** A payload with no axes is a capability probe; the hosted API answers 400 for a variable it lacks. */
+/** A payload with p0_household is a multi-point part-time batch (buildMultiPointPayload). */
+function isMultiPoint(init?: RequestInit): boolean {
+  return "p0_household" in (JSON.parse(init!.body as string).household.households ?? {});
+}
+/** A payload with neither axes nor multi-point households is a capability probe; the hosted API answers 400 for a variable it lacks. */
 function isProbe(init?: RequestInit): boolean {
-  return !JSON.parse(init!.body as string).household.axes;
+  const h = JSON.parse(init!.body as string).household;
+  return !h.axes && !("p0_household" in (h.households ?? {}));
+}
+/** Slice the first N points of the fixture into a multi-point scalar response matching `init`'s `p{i}_*` keys. */
+function multiPointFixtureForRequest(init?: RequestInit): string {
+  const req = JSON.parse(init!.body as string).household as {
+    households: Record<string, { members: string[] }>;
+    spm_units: Record<string, Record<string, unknown>>;
+    tax_units: Record<string, Record<string, unknown>>;
+    people: Record<string, Record<string, unknown>>;
+  };
+  const src = JSON.parse(rawFixture).result as {
+    households: { household: Record<string, Record<string, unknown>> };
+    spm_units: { spm_unit: Record<string, Record<string, unknown>> };
+    tax_units: { tax_unit: Record<string, Record<string, unknown>> };
+    people: { you: Record<string, Record<string, unknown>>; child1: Record<string, Record<string, unknown>> };
+  };
+  const at = (obj: Record<string, Record<string, unknown>>, i: number) =>
+    Object.fromEntries(Object.entries(obj).map(([k, v]) => {
+      if (k === "members") return [k, v];
+      const yr = (v as Record<string, unknown>)["2026"];
+      return [k, { "2026": Array.isArray(yr) ? yr[Math.min(i, yr.length - 1)] : yr }];
+    }));
+  const count = Object.keys(req.households).length;
+  const households: Record<string, unknown> = {};
+  const spm_units: Record<string, unknown> = {};
+  const tax_units: Record<string, unknown> = {};
+  const people: Record<string, unknown> = {};
+  for (let i = 0; i < count; i++) {
+    const members = [`p${i}_you`, `p${i}_child1`];
+    households[`p${i}_household`] = { ...at(src.households.household, i), members };
+    spm_units[`p${i}_spm_unit`] = { ...at(src.spm_units.spm_unit, i), members };
+    tax_units[`p${i}_tax_unit`] = { ...at(src.tax_units.tax_unit, i), members };
+    people[`p${i}_you`] = at(src.people.you, i);
+    people[`p${i}_child1`] = at(src.people.child1, i);
+  }
+  return JSON.stringify({ status: "ok", message: null, result: { households, spm_units, tax_units, people } });
 }
 const probeRejected = () => new Response(JSON.stringify({ status: "error", message: "Unrecognized calculate input(s): Unrecognized household variable" }), { status: 400 });
 /** The #9503 probe forces the aggregate subsidy; a model from before the fix reads it back and counts none of it. */
@@ -101,21 +141,32 @@ describe("runPipeline", () => {
 
   it("fetches 2 fake states × every archetype from an injected fetch and builds correct summary + state files, with zero real network", async () => {
     let callCount = 0;
+    let partTimeCount = 0;
     let healthChecks = 0;
     let probes = 0;
     let childcareProbes = 0;
+    const partTimePayloads: unknown[] = [];
     const fetchImpl = (async (url: unknown, init?: RequestInit) => {
       // The one GET is the engine's /healthz, which names the model; the public API has no such route.
       if (!init?.body) { healthChecks++; return new Response(JSON.stringify({ status: "ok", model: "policyengine-us", version: "2.5.0" }), { status: 200 }); }
       if (isChildcareProbe(init)) { childcareProbes++; return childcareProbeOld(); }
       if (isProbe(init)) { probes++; return probeRejected(); } // Vermont's premium assistance
+      if (isMultiPoint(init)) {
+        partTimeCount++;
+        partTimePayloads.push(JSON.parse(init.body as string));
+        return new Response(multiPointFixtureForRequest(init), { status: 200 });
+      }
       callCount++;
       return new Response(fixtureForRequest(init), { status: 200 });
     }) as unknown as typeof fetch;
 
     const result = await runPipeline({ states: ["WY", "VT"], concurrency: 3, dryRun: false, fromData: false }, fetchImpl, noopSleep);
 
-    expect(callCount).toBe(2 * ARCHETYPES.length); // 2 states × every archetype, no retries needed
+    expect(callCount).toBe(2 * ARCHETYPES.length); // 2 states × every archetype, full-time axis
+    expect(partTimeCount).toBe(2 * ARCHETYPES.length); // 2 states × every archetype, part-time batch
+    // Verify the part-time batch actually derives 0h and $0 care bill at $0 earnings.
+    const pt = partTimePayloads[0] as { household: { people: Record<string, { weekly_hours_worked_before_lsr: { "2026": number } }> } };
+    expect(pt.household.people.p0_you.weekly_hours_worked_before_lsr["2026"]).toBe(0);
     expect(healthChecks).toBe(1);
     expect(probes).toBe(1); // once per endpoint and variable, however many Vermont curves follow
     expect(childcareProbes).toBe(1); // once per endpoint, however many households buy care
@@ -193,13 +244,15 @@ describe("runPipeline", () => {
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       if (isProbe(init)) return probeRejected(); // California's premium assistance
       const payload = JSON.parse(init!.body as string);
-      const peopleCount = Object.keys(payload.household.people).length;
+      const peopleCount = isMultiPoint(init)
+        ? payload.household.households.p0_household.members.length
+        : Object.keys(payload.household.people).length;
       // The 5-person households (you, spouse, 3 kids) — married-3 and its
       // dual-earner twin — fail every time, simulating an upstream that never
       // recovers. The payload is the only thing this fake fetch can tell them
       // apart by, and both shapes have the same five people.
       if (peopleCount === 5) return new Response("", { status: 500 });
-      return new Response(fixtureForRequest(init), { status: 200 });
+      return new Response(isMultiPoint(init) ? multiPointFixtureForRequest(init) : fixtureForRequest(init), { status: 200 });
     }) as unknown as typeof fetch;
 
     const result = await runPipeline({ states: ["CA"], concurrency: 3, dryRun: false, fromData: false }, fetchImpl, noopSleep);

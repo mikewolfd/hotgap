@@ -1,3 +1,5 @@
+import { DEFAULT_HOURS } from "./income.js";
+import { derivedHoursPerWeek } from "./minWage.js";
 import { FEDERAL_MIN_WAGE_FULL_TIME_ANNUAL } from "./policyYear.js";
 import { childcareMonthlyFor, stateDefaults } from "./stateDefaults.js";
 import type { HouseholdAnswers } from "./types.js";
@@ -94,14 +96,28 @@ const SPOUSE_HOURS_PER_WEEK = 40;
  * to pay. Neither is "a couple's household income rising", which would need
  * both pays to move together and is not what any curve here shows.
  */
+/**
+ * The swept household: a typical renter in the state's largest county.
+ *
+ * When `earnings` is supplied, weekly hours for the axis earner are derived
+ * from that pay at the state's minimum wage (capped at 40) and the monthly
+ * child-care bill scales by the same hours fraction (`hours / 40`), so a
+ * parent at $0 or working 10 hours/week is not billed for full-time care.
+ * When `earnings` is omitted, returns the full-time archetype baseline.
+ */
 // WORKAROUND (partly) — the county below sidesteps PolicyEngine's default
 // rating area, which is identical for CT/IL and CO/IN (policyengine-us #9480);
 // sending a real county stays right even after that is fixed.
-export function answersFor(state: string, a: Archetype): HouseholdAnswers {
+export function answersFor(state: string, a: Archetype, earnings?: number): HouseholdAnswers {
   const defaults = stateDefaults(state);
   // Every parent in this household works, which is both what makes the
   // childcare bill real and what the subsidy's activity test requires.
   const everyParentWorks = !a.married || a.spouseWorks;
+  const fullMonthlyChildcare = everyParentWorks
+    ? a.childAges.reduce((sum, age) => sum + childcareMonthlyFor(defaults, age), 0)
+    : 0;
+  const derivedHours = earnings === undefined ? null : derivedHoursPerWeek(state, earnings);
+  const careFraction = derivedHours === null ? 1 : derivedHours / DEFAULT_HOURS;
   return {
     state,
     countyFips: defaults.countyFips,
@@ -121,12 +137,10 @@ export function answersFor(state: string, a: Archetype): HouseholdAnswers {
     // them the subsidy — which every state conditions on all parents working —
     // is the one combination wrong both ways, and it was costing them up to
     // $34,000 a year of expense with nothing against it.
-    monthlyChildcare: everyParentWorks
-      ? a.childAges.reduce((sum, age) => sum + childcareMonthlyFor(defaults, age), 0)
-      : 0,
-    annualEarnings: 0,          // the axis varies earnings; this only sets the axis floor
+    monthlyChildcare: fullMonthlyChildcare * careFraction,
+    annualEarnings: earnings ?? 0,          // the axis varies earnings; this only sets the axis floor when omitted
     spouseAnnualEarnings: archetypeSpousePay(a),
-    hoursPerWeek: a.spouseWorks ? SPOUSE_HOURS_PER_WEEK : null,
+    hoursPerWeek: a.spouseWorks ? SPOUSE_HOURS_PER_WEEK : derivedHours,
     age: 30,
     spouseAge: a.married ? 30 : null,
     youDisabled: false,

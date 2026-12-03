@@ -227,12 +227,12 @@ describe("buildStateFile", () => {
     expect("childcareBill" in roundPoint(p)).toBe(false);
   });
 
-  it("the committed sweep is charged: every stored point carries the bill of the archetype it models", () => {
+  it("the committed sweep is charged: every stored point carries the archetype's hours-scaled bill", () => {
     for (const state of ["CA", "WI", "WY"]) {
       const file = loadStateFile(state)!;
       for (const [id, { points }] of Object.entries(file.archetypes)) {
-        const bill = 12 * (answersFor(state, archetypeById(id)).monthlyChildcare ?? 0);
-        expect(points.every((pt) => pt.childcareBill === bill)).toBe(true);
+        const arch = archetypeById(id);
+        expect(points.every((pt) => pt.childcareBill === Math.round(12 * (answersFor(state, arch, pt.earnings).monthlyChildcare ?? 0)))).toBe(true);
       }
     }
   });

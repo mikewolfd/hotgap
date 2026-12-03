@@ -6,9 +6,12 @@ import {
   ARCHETYPES,
   STATE_CODES,
   answersFor,
+  axisSpec,
   buildCurvePayload,
+  buildMultiPointCurvePayload,
   fetchCurve,
   modelRecord,
+  partTimePointsFor,
   runQueue,
   sleep,
   type CurvePoint,
@@ -85,7 +88,11 @@ export async function runPipeline(
   const tasks = opts.states.flatMap((state) => ARCHETYPES.map((archetype) => ({ state, archetype })));
 
   if (opts.dryRun) {
-    for (const { state, archetype } of tasks) buildCurvePayload(answersFor(state, archetype));
+    for (const { state, archetype } of tasks) {
+      const answers = answersFor(state, archetype);
+      buildCurvePayload(answers);
+      buildMultiPointCurvePayload(answers, partTimePointsFor(answers, axisSpec(answers)));
+    }
     return { ok: true, dryRun: true, gaps: [] };
   }
 
@@ -97,7 +104,17 @@ export async function runPipeline(
       // do not send parameter overrides.
       // opts.concurrency households run at once; keep the Massachusetts point
       // loop small so the API is never asked for more than ~9 things at a time.
-      const curve = await fetchCurve(answers, { fetchImpl, timeoutMs: BATCH_TIMEOUT_MS, retryDelaysMs: RETRY_DELAYS_MS, sleep: sleepImpl, resampleConcurrency: 3 });
+      // Derive weekly hours from earnings at the state's minimum wage (capped
+      // at 40) and scale the child-care bill and attendance proportionally so
+      // neither the bill nor the subsidy fires full-time at $0 or $1,000.
+      const curve = await fetchCurve(answers, {
+        fetchImpl,
+        timeoutMs: BATCH_TIMEOUT_MS,
+        retryDelaysMs: RETRY_DELAYS_MS,
+        sleep: sleepImpl,
+        resampleConcurrency: 3,
+        deriveHours: true,
+      });
       results[state] ??= {};
       results[state][archetype.id] = curve.points.map(roundPoint);
     } catch (e) {

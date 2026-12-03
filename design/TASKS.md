@@ -138,7 +138,7 @@ the file, the change, and the words. Figures below are the committed sweep of
       StateMetrics, summary.json rebuilt offline (`npm run pipeline --
       --from-data`; 26 negative, 20 strict), the rank strip's lighter "to the
       line" figure, a table column and `keep_rate_to_line_cents` in the CSV.*
-- [ ] **Make the subsidy start when the parent actually works.** The sweep
+- [x] **Make the subsidy start when the parent actually works.** The sweep
       sends `hoursPerWeek: 40` at every pay, so PolicyEngine's activity test
       passes at $1,000 a year and the subsidy switches on with the first
       dollar (CA: net $26,684 at $0 → $57,512 at $1,000). In
@@ -149,9 +149,14 @@ the file, the change, and the words. Figures below are the committed sweep of
       `places.curves.cap` gains *"The step at the first dollar is the
       child-care subsidy starting when the parent works."* when
       `points[1].programs.childcare > 0 && points[0].programs.childcare === 0`.
-      *Caption interim done (`places.curves.firstDollar`, flagged per state by
-      the vite curves plugin: CA, DC, IL, IN, WA for a single parent of two);
-      the hours change needs a re-sweep.*
+      *Done (2026-12-03): `derivedHoursPerWeek` in core/src/minWage.ts,
+      earnings-aware `answersFor(state, a, earnings)` in archetypes.ts,
+      single-request part-time multi-household batching (`partTimePointsFor`,
+      `buildMultiPointPayload`, `parseMultiPointResponse`, `fetchCurve`
+      `deriveHours: true`, plus `resampleMaTafdc`), and full 51-state ×
+      12-archetype re-sweep on policyengine-us 2.145.7 / core 3.37.2. All 51
+      states now start at $0 bill / $0 subsidy at $0 pay with zero first-dollar
+      jumps, and `single-2-nosub` is swept directly across every state.*
 - [x] **A "no child-care help" twin for the default household.** Add
       `single-2-nosub` (subsidy off, same care bill — the family that pays and
       is not served, which is most of them) to ARCHETYPES for the sweep only:

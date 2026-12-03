@@ -1,5 +1,6 @@
 import { DEFAULT_HOURS } from "./income.js";
 import { liheapUpstreamVariable } from "./liheap.js";
+import { derivedHoursPerWeek } from "./minWage.js";
 import { ESI_EMPLOYEE_CONTRIBUTION, fpl2025 } from "./policyYear.js";
 import { CHILDCARE_MAX_AGE } from "./stateDefaults.js";
 import { statePremiumAssistanceFor } from "./statePremiumAssistance.js";
@@ -91,6 +92,26 @@ export interface PayloadOptions {
    * is capped at or keyed on a fuel and heating bill HotGap never asks for.
    */
   liheap?: boolean;
+  /**
+   * Override `you`'s `weekly_hours_worked_before_lsr` independently of any
+   * earning spouse. Used by derived-hours sweep points so a two-earner couple's
+   * fixed full-time spouse keeps 40 hours while the axis earner ramps 0 → 40.
+   */
+  youHoursPerWeek?: number;
+  /**
+   * Fraction of full-time care (`0..1`) to send for this point: scales the
+   * annual child-care bill and attendance days proportionally, and when `< 1`
+   * omits `meets_ccdf_activity_test` so PolicyEngine evaluates each state's own
+   * work-hours activity test rather than bypassing it at low hours.
+   */
+  childcareFraction?: number;
+}
+
+/** Per-point overrides for a non-axis multi-household request (buildMultiPointPayload). */
+export interface PointOverride {
+  earnings: number;
+  youHoursPerWeek?: number;
+  childcareFraction?: number;
 }
 
 // `is_disabled: true` alone does not unlock SSI in PolicyEngine — only
@@ -137,8 +158,15 @@ function applyDisability(person: Vars, disabled: boolean, ssiPathway: boolean): 
  * states gate on one or the other, so both are sent (below, and in
  * buildPEPayload).
  */
-function applyChildcareSubsidy(spmVars: Vars, people: Record<string, Vars>, a: HouseholdAnswers): void {
-  const annual = (a.monthlyChildcare ?? 0) * 12;
+function applyChildcareSubsidy(
+  spmVars: Vars,
+  people: Record<string, Vars>,
+  a: HouseholdAnswers,
+  adultKeys: ReadonlySet<string>,
+  childcareFraction = 1,
+): void {
+  const fullAnnual = (a.monthlyChildcare ?? 0) * 12;
+  const annual = childcareFraction < 1 ? Math.round(fullAnnual * childcareFraction) : fullAnnual;
   if (!a.getsChildcareSubsidy) {
     spmVars.childcare_expenses = y(annual);
     return;
@@ -153,28 +181,28 @@ function applyChildcareSubsidy(spmVars: Vars, people: Record<string, Vars>, a: H
   // asking for `ny_child_care_subsidies` is a 400 (childcare-ny-base.json).
   spmVars.child_care_subsidies = y(null);
   // Upstream's own switch for "the parents are in an approved activity"
-  // (its docstring: use it for activities not individually modeled). Most
-  // states also read the work hours sent above; Nevada reads only this, so
-  // without it a working parent's $12,000 bill drew $0 there on 2.5.0.
-  // Claiming the subsidy is claiming the activity. Verified 2026-09-15 that
-  // it changes nothing in CO, TX, CA, MA, MD, NY, IL, WA or OH.
-  spmVars.meets_ccdf_activity_test = y(true);
+  // (its docstring: use it for activities not individually modeled). Sent at
+  // full time (`childcareFraction >= 1`) so older models where Nevada reads
+  // only this switch stay covered; omitted on part-time derived-hours points
+  // (`< 1`) so PolicyEngine enforces each state's actual minimum-hours rule
+  // (verified across all 51 states on 2.145.7: 0 states need it at 40h, while
+  // forcing it true overrides real 15–32h thresholds in 15 states).
+  if (childcareFraction >= 1) spmVars.meets_ccdf_activity_test = y(true);
+  const hoursPerDay = childcareFraction > 0 ? 8 : 0;
+  const daysPerWeek = 5 * childcareFraction;
+  const daysPerMonth = 20 * childcareFraction;
   for (const [name, person] of Object.entries(people)) {
-    if (name === "you" || name === "spouse") continue;
+    if (adultKeys.has(name)) continue;
     const age = (person.age as Record<string, number>)[YEAR];
     // A child past CCDF's age limit is in no care. Every younger child,
-    // schoolchildren included, is sent full-time attendance: the NDCP price
-    // stateDefaults charges for a school-age child is its FULL-TIME weekly
-    // rate (it publishes no part-day one), and the states' formulas pay
-    // part-day rates below about five or six hours a day — CA, IL, MA, OH and
-    // NY paid $5,000–7,000 a year less for a 7-year-old at three hours than
-    // at eight (2.5.0, 2026-09-16) — so a part-day schedule against a
-    // full-time bill would understate the subsidy against the very bill it
-    // offsets. Bill and attendance are kept on the same footing.
+    // schoolchildren included, is sent full-day care scaled by days worked
+    // (`5 × fraction` days/week, `20 × fraction` days/month): keeping bill and
+    // attendance days on the same footing avoids hitting part-day hourly rate
+    // drops or letting a full-time monthly cap over-subsidize a part-time bill.
     if (age > CHILDCARE_MAX_AGE) continue;
-    person.childcare_hours_per_day = y(8);
-    person.childcare_days_per_week = y(5);
-    person.childcare_attending_days_per_month = y(20);
+    person.childcare_hours_per_day = y(hoursPerDay);
+    person.childcare_days_per_week = y(daysPerWeek);
+    person.childcare_attending_days_per_month = y(daysPerMonth);
   }
 }
 
@@ -211,16 +239,34 @@ const person = (vars: Vars): Vars => {
   return vars;
 };
 
-export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): { household: object } {
+export interface HouseholdEntities {
+  people: Record<string, Vars>;
+  families: Record<string, { members: string[] }>;
+  marital_units: Record<string, { members: string[] }>;
+  tax_units: Record<string, Record<string, unknown>>;
+  spm_units: Record<string, Record<string, unknown>>;
+  households: Record<string, Record<string, unknown>>;
+}
+
+function buildHouseholdEntities(
+  a: HouseholdAnswers,
+  opts: PayloadOptions,
+  prefix: string,
+  fixedEarnings?: number,
+): HouseholdEntities {
+  const key = (id: string) => (prefix ? `${prefix}${id}` : id);
+  const youKey = key("you");
+  const spouseKey = key("spouse");
   const ssiPathway = opts.ssiPathway ?? true;
   const you = person({ age: y(a.age) });
   applyImmigration(you, a.youStatus, a.youYearsInUs);
   // Liquid assets on the householder; SNAP sums them over the unit. Omitted
   // when zero so the payload, and the cache key built from it, stay canonical.
   if (a.savings > 0) you.bank_account_assets = y(a.savings);
-  // A self-employed earner's wages are zero by construction; the axis below
-  // then varies self_employment_income instead.
+  // A self-employed earner's wages are zero by construction; the axis (or fixed
+  // point) varies self_employment_income instead.
   if (a.selfEmployed) you.employment_income = y(0);
+  if (fixedEarnings !== undefined) you[earningsVariable(a)] = y(fixedEarnings);
   if (a.monthlyRent !== null) you.rent = y(a.monthlyRent * 12);
   // Hours are an ASSUMPTION when unasked: full time. `weekly_hours_worked_before_lsr`
   // defaults to 0 when unsent, and from policyengine-us 2.5.0 that zero is
@@ -233,7 +279,7 @@ export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): 
   // from work, so its earner works; the $0-pay point carries the same
   // boundary assumption rent and the child-care bill already do. Massachusetts
   // also scales its TAFDC dependent-care deduction by these hours.
-  you.weekly_hours_worked_before_lsr = y(a.hoursPerWeek ?? DEFAULT_HOURS);
+  you.weekly_hours_worked_before_lsr = y(opts.youHoursPerWeek ?? a.hoursPerWeek ?? DEFAULT_HOURS);
   applyDisability(you, a.youDisabled, ssiPathway);
   // Non-wage income, annualized onto the householder. All three names verified
   // live 2026-09-14; all three land inside household_benefits, so they also
@@ -262,14 +308,16 @@ export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): 
   const esiFlags: Vars = a.hasEmployerCoverage ? { has_esi: y(true), offered_aca_disqualifying_esi: y(true) } : {};
   if (a.hasEmployerCoverage) Object.assign(you, esiFlags, { employer_sponsored_insurance_premiums: y(ESI_EMPLOYEE_CONTRIBUTION.single) });
 
-  const people: Record<string, Vars> = { you };
+  const people: Record<string, Vars> = { [youKey]: you };
+  const adultKeys = new Set<string>([youKey]);
   if (a.married) {
-    people.spouse = person({ age: y(a.spouseAge), employment_income: y(a.spouseAnnualEarnings), ...esiFlags });
-    applyImmigration(people.spouse, a.spouseStatus, a.spouseYearsInUs);
+    adultKeys.add(spouseKey);
+    people[spouseKey] = person({ age: y(a.spouseAge), employment_income: y(a.spouseAnnualEarnings), ...esiFlags });
+    applyImmigration(people[spouseKey], a.spouseStatus, a.spouseYearsInUs);
     // Only a spouse with earnings works the hours; a stay-at-home spouse at 40
     // hours a week would be a different household.
-    if (a.spouseAnnualEarnings > 0) people.spouse.weekly_hours_worked_before_lsr = y(a.hoursPerWeek ?? DEFAULT_HOURS);
-    applyDisability(people.spouse, a.spouseDisabled, ssiPathway);
+    if (a.spouseAnnualEarnings > 0) people[spouseKey].weekly_hours_worked_before_lsr = y(a.hoursPerWeek ?? DEFAULT_HOURS);
+    applyDisability(people[spouseKey], a.spouseDisabled, ssiPathway);
   }
   // Enrollment flags like `is_enrolled_in_head_start` do NOT work in
   // PolicyEngine. Take-up "off" instead forces the program's dollar value to
@@ -281,25 +329,25 @@ export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): 
     // WIC has no take-up switch upstream; like Head Start, "off" forces the value.
     if (!a.getsWic) child.wic = y(0);
     applyDisability(child, a.childDisabled[i] ?? false, ssiPathway);
-    people[`child${i + 1}`] = child;
+    people[key(`child${i + 1}`)] = child;
   });
   // The entitlements a household says it does not get. PolicyEngine's own
   // take-up switches, so everything downstream — SNAP's dependent-care
   // deduction, the premium credit a Medicaid-eligible adult cannot have —
   // follows. Omitted when on (the default) so nothing changes for anyone
   // else; verified on both endpoints 2026-09-16.
-  if (!a.getsMedicaid) for (const person of Object.values(people)) person.takes_up_medicaid_if_eligible = y(false);
+  if (!a.getsMedicaid) for (const member of Object.values(people)) member.takes_up_medicaid_if_eligible = y(false);
 
   const members = Object.keys(people);
   const spmVars: Vars = {};
   if (!a.getsSnap) spmVars.takes_up_snap_if_eligible = y(false);
   if (!a.getsTanf) spmVars.takes_up_tanf_if_eligible = y(false);
-  applyChildcareSubsidy(spmVars, people, a);
+  applyChildcareSubsidy(spmVars, people, a, adultKeys, opts.childcareFraction ?? 1);
   if (a.state === "MA" && a.childAges.length > 0) {
     for (const v of ["ma_tafdc", "ma_tafdc_payment_standard", "ma_tafdc_non_financial_eligible", "ma_tafdc_countable_unearned_income", "ma_tafdc_dependent_care_deduction"]) spmVars[v] = y(null);
-    for (const person of Object.values(people)) {
-      person.ma_tafdc_clothing_allowance = y(null);
-      person.ma_tafdc_infant_benefit = y(null);
+    for (const member of Object.values(people)) {
+      member.ma_tafdc_clothing_allowance = y(null);
+      member.ma_tafdc_infant_benefit = y(null);
     }
   }
   for (const v of SPM_VARS) spmVars[v] = y(null);
@@ -365,18 +413,70 @@ export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): 
   };
   if (a.countyFips) householdVars.county_fips = y(a.countyFips);
 
+  return {
+    people,
+    families: { [key("family")]: { members } },
+    marital_units: { [key("marital_unit")]: { members: a.married ? [youKey, spouseKey] : [youKey] } },
+    tax_units: { [key("tax_unit")]: { members, ...taxVars } },
+    spm_units: { [key("spm_unit")]: { members, ...spmVars } },
+    households: { [key("household")]: householdVars },
+  };
+}
+
+export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): { household: object } {
+  const entities = buildHouseholdEntities(a, opts, "");
   const axis = axisSpec(a);
   return {
     household: {
-      people,
-      families: { family: { members } },
-      marital_units: { marital_unit: { members: a.married ? ["you", "spouse"] : ["you"] } },
-      tax_units: { tax_unit: { members, ...taxVars } },
-      spm_units: { spm_unit: { members, ...spmVars } },
-      households: {
-        household: householdVars,
-      },
+      ...entities,
       axes: [[{ name: earningsVariable(a), min: 0, max: axis.max, count: axis.count, period: YEAR }]],
     },
   };
+}
+
+/**
+ * Every axis earnings point below full-time minimum-wage pay for `a.state`,
+ * paired with its derived weekly hours and proportional care fraction (`hours / 40`).
+ */
+export function partTimePointsFor(a: HouseholdAnswers, axis: AxisSpec): PointOverride[] {
+  const out: PointOverride[] = [];
+  for (let e = 0; e <= axis.max; e += axis.step) {
+    const hours = derivedHoursPerWeek(a.state, e);
+    if (hours >= DEFAULT_HOURS) break;
+    out.push({ earnings: e, youHoursPerWeek: hours, childcareFraction: hours / DEFAULT_HOURS });
+  }
+  return out;
+}
+
+/**
+ * A single non-axis PolicyEngine payload packing `points.length` independent
+ * households (`p0_* .. p{N-1}_*`), each with its own fixed earnings, work
+ * hours and scaled child-care bill/attendance. Lets the sweep evaluate an
+ * entire state's part-time earnings band in one vectorized request.
+ */
+export function buildMultiPointPayload(
+  a: HouseholdAnswers,
+  points: readonly PointOverride[],
+  opts: PayloadOptions = {},
+): { household: HouseholdEntities } {
+  const merged: HouseholdEntities = { people: {}, families: {}, marital_units: {}, tax_units: {}, spm_units: {}, households: {} };
+  points.forEach((pt, i) => {
+    const e = buildHouseholdEntities(
+      a,
+      {
+        ...opts,
+        ...(pt.youHoursPerWeek !== undefined ? { youHoursPerWeek: pt.youHoursPerWeek } : {}),
+        ...(pt.childcareFraction !== undefined ? { childcareFraction: pt.childcareFraction } : {}),
+      },
+      `p${i}_`,
+      pt.earnings,
+    );
+    Object.assign(merged.people, e.people);
+    Object.assign(merged.families, e.families);
+    Object.assign(merged.marital_units, e.marital_units);
+    Object.assign(merged.tax_units, e.tax_units);
+    Object.assign(merged.spm_units, e.spm_units);
+    Object.assign(merged.households, e.households);
+  });
+  return { household: merged };
 }

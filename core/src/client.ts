@@ -6,13 +6,15 @@
 // Nothing here imports a Node builtin: the hash is Web Crypto and the
 // endpoint comes from configurePolicyEngine or, on Node, the environment, so
 // the same module runs in a Worker and could run in a page.
+import { DEFAULT_HOURS } from "./income.js";
 import { liheapUpstreamVariable } from "./liheap.js";
 import { maTafdcGrant, maTafdcResampleIndices } from "./maTafdc.js";
-import { parsePEResponse, PEParseError } from "./parse.js";
+import { derivedHoursPerWeek } from "./minWage.js";
+import { parseMultiPointResponse, parsePEResponse, PEParseError } from "./parse.js";
 import { SGA_ANNUAL } from "./policyYear.js";
 import { statePremiumAssistanceFor } from "./statePremiumAssistance.js";
 import { PARENT_LIMITS_UPSTREAM_SINCE, parentMedicaidLimit, policyOverridesFor, releaseAtLeast, type PolicyOverrides } from "./policyOverrides.js";
-import { axisSpec, buildPEPayload, earningsVariable, type AxisSpec, type PayloadOptions } from "./translate.js";
+import { axisSpec, buildMultiPointPayload, buildPEPayload, earningsVariable, partTimePointsFor, type AxisSpec, type PayloadOptions, type PointOverride } from "./translate.js";
 import type { ModelRecord } from "./data.js";
 import { YEAR, type CurvePoint, type CurveResponse, type HouseholdAnswers } from "./types.js";
 
@@ -136,6 +138,14 @@ export interface FetchCurveOptions extends RequestOptions {
    * already runs several households at once should pass less.
    */
   resampleConcurrency?: number;
+  /**
+   * Derive weekly work hours from each earnings point at the state's minimum
+   * wage (capped at 40) and scale the child-care bill and attendance by the
+   * same hours fraction for every point below full-time minimum-wage pay.
+   * Used by the archetype sweep (pipeline/src/run.ts); defaults to false so
+   * live household evaluations keep the caller's own hours and care bill.
+   */
+  deriveHours?: boolean;
 }
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -221,8 +231,8 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 /** Stable key including the exact request, year, axis and effective overrides. */
-export function curveCacheKey(answers: HouseholdAnswers, policy: PolicyOverrides = policyOverridesFor(answers)): Promise<string> {
-  return sha256Hex(canonical({ answers, payload: buildPEPayload(answers), policy }));
+export function curveCacheKey(answers: HouseholdAnswers, policy: PolicyOverrides = policyOverridesFor(answers), deriveHours = false): Promise<string> {
+  return sha256Hex(canonical(deriveHours ? { answers, payload: buildPEPayload(answers), policy, deriveHours: true } : { answers, payload: buildPEPayload(answers), policy }));
 }
 
 /** Household request with HotGap's sourced parameter corrections. */
@@ -231,9 +241,24 @@ export function buildCurvePayload(answers: HouseholdAnswers, opts: PayloadOption
   return { ...buildPEPayload(answers, opts), ...(Object.keys(policy).length ? { policy } : {}) };
 }
 
+/** Multi-point non-axis household request with HotGap's sourced parameter corrections. */
+export function buildMultiPointCurvePayload(answers: HouseholdAnswers, points: readonly PointOverride[], opts: PayloadOptions = {}) {
+  const policy = policyOverridesFor(answers, { parentLimitsUpstream: opts.parentLimitsUpstream });
+  return { ...buildMultiPointPayload(answers, points, opts), ...(Object.keys(policy).length ? { policy } : {}) };
+}
+
 function parseOrThrow(body: unknown, count: number, opts: FetchCurveOptions): CurvePoint[] {
   try {
     return parsePEResponse(body, count, opts);
+  } catch (e) {
+    if (e instanceof PEParseError) throw new PolicyEngineError("parse", e.message);
+    throw e;
+  }
+}
+
+function parseMultiPointOrThrow(body: unknown, earnings: readonly number[], opts: FetchCurveOptions): CurvePoint[] {
+  try {
+    return parseMultiPointResponse(body, earnings, opts);
   } catch (e) {
     if (e instanceof PEParseError) throw new PolicyEngineError("parse", e.message);
     throw e;
@@ -528,6 +553,28 @@ export async function modelRecord(opts: RequestOptions = {}): Promise<ModelRecor
  * re-requested (about thirty for a household with children), one at a time.
  * A no-op once upstream's formula matches the state's rules.
  */
+async function fetchPartTimePoints(
+  answers: HouseholdAnswers,
+  partTime: readonly PointOverride[],
+  opts: FetchCurveOptions,
+): Promise<CurvePoint[]> {
+  if (partTime.length === 0) return [];
+  const payloadOpts = payloadOptionsOf(opts);
+  const runBatch = async (batchAnswers: HouseholdAnswers, batchPoints: readonly PointOverride[], extraOpts: PayloadOptions = {}) => {
+    if (batchPoints.length === 0) return [];
+    const body = await requestPE(buildMultiPointCurvePayload(batchAnswers, batchPoints, { ...payloadOpts, ...extraOpts }), opts);
+    return parseMultiPointOrThrow(body, batchPoints.map((p) => p.earnings), opts);
+  };
+  if (answers.ssdiMonthly <= 0) return runBatch(answers, partTime);
+  const below = partTime.filter((p) => p.earnings <= SGA_ANNUAL);
+  const above = partTime.filter((p) => p.earnings > SGA_ANNUAL);
+  const [belowPts, abovePts] = await Promise.all([
+    runBatch(answers, below),
+    runBatch({ ...answers, ssdiMonthly: 0 }, above, ABOVE_SGA),
+  ]);
+  return [...belowPts, ...abovePts];
+}
+
 export async function resampleMaTafdc(answers: HouseholdAnswers, points: CurvePoint[], opts: FetchCurveOptions): Promise<CurvePoint[]> {
   const indices = maTafdcResampleIndices(answers, points);
   if (indices.length === 0) return points;
@@ -539,7 +586,11 @@ export async function resampleMaTafdc(answers: HouseholdAnswers, points: CurvePo
     const aboveSga = answers.ssdiMonthly > 0 && p.earnings > SGA_ANNUAL;
     const base = aboveSga ? { ...answers, ssdiMonthly: 0 } : answers;
     const grant = maTafdcGrant(p.earnings, answers.spouseAnnualEarnings, p.maTafdc!);
-    const pointOpts: PayloadOptions = { ...payloadOptionsOf(opts), ...(aboveSga ? ABOVE_SGA : {}) };
+    const hours = opts.deriveHours ? derivedHoursPerWeek(answers.state, p.earnings) : null;
+    const partTimeOpts: PayloadOptions = hours !== null && hours < DEFAULT_HOURS
+      ? { youHoursPerWeek: hours, childcareFraction: hours / DEFAULT_HOURS }
+      : {};
+    const pointOpts: PayloadOptions = { ...payloadOptionsOf(opts), ...partTimeOpts, ...(aboveSga ? ABOVE_SGA : {}) };
     const [point] = parseOrThrow(await requestPE(pointPayload(base, p.earnings, { ma_tafdc: grant }, pointOpts), opts), 2, opts);
     out[i] = { ...point, earnings: p.earnings, maTafdc: { ...point.maTafdc!, engineUsedCorrectedGrant: true } };
   });
@@ -554,7 +605,7 @@ export async function fetchCurve(answers: HouseholdAnswers, opts: FetchCurveOpti
   const parentLimitsUpstream = opts.parentLimitsUpstream
     ?? (parentMedicaidLimit(answers) !== null && releaseAtLeast(await modelVersion(opts), PARENT_LIMITS_UPSTREAM_SINCE));
   const policy = policyOverridesFor(answers, { parentLimitsUpstream });
-  const key = await curveCacheKey(answers, policy);
+  const key = await curveCacheKey(answers, policy, opts.deriveHours === true);
   const hit = await opts.cache?.get(key);
   if (hit) return hit;
 
@@ -582,9 +633,17 @@ export async function fetchCurve(answers: HouseholdAnswers, opts: FetchCurveOpti
   if (liheap && requestOpts.liheap === undefined) requestOpts.liheap = await endpointHasVariable("spm_units", liheap, requestOpts);
   if (liheap && requestOpts.liheap && requestOpts.liheapCounted === undefined) requestOpts.liheapCounted = await probeLiheapCounted(requestOpts);
   requestOpts.parentLimitsUpstream = parentLimitsUpstream;
-  const swept = answers.ssdiMonthly > 0
-    ? await fetchSplicedForSSDI(answers, axis, requestOpts)
-    : parseOrThrow(await requestPE(buildCurvePayload(answers, payloadOptionsOf(requestOpts)), requestOpts), axis.count, requestOpts);
+  const partTime = requestOpts.deriveHours ? partTimePointsFor(answers, axis) : [];
+  const fetchFullTime = () => answers.ssdiMonthly > 0
+    ? fetchSplicedForSSDI(answers, axis, requestOpts)
+    : requestPE(buildCurvePayload(answers, payloadOptionsOf(requestOpts)), requestOpts).then((body) => parseOrThrow(body, axis.count, requestOpts));
+  const [fullPoints, partTimePoints] = await Promise.all([
+    fetchFullTime(),
+    fetchPartTimePoints(answers, partTime, requestOpts),
+  ]);
+  const swept = partTimePoints.length > 0
+    ? [...partTimePoints, ...fullPoints.slice(partTimePoints.length)]
+    : fullPoints;
   const points = await resampleMaTafdc(answers, swept, requestOpts);
 
   const curve: CurveResponse = { year: YEAR, currentEarnings: answers.annualEarnings, points };

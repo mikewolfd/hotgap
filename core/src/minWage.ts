@@ -1,9 +1,11 @@
 import { STATE_MIN_WAGE } from "./states.js";
 
-// Standard full-time work year: 40 hours × 52 weeks. Minimum wage is used ONLY
-// to contextualize where a cliff falls in real-world terms — never as a model
-// input, and never to filter or dim a cliff.
+// Standard full-time work year: 40 hours × 52 weeks. Minimum wage contextualizes
+// where cliffs fall in real-world terms (never filtering or dimming a cliff),
+// and gives the archetype sweep a principled hours-worked ramp below full-time
+// minimum-wage pay so child care and work-activity rules do not fire at $0/1h.
 export const FULL_TIME_HOURS_PER_YEAR = 2080;
+const FULL_TIME_HOURS_PER_WEEK = FULL_TIME_HOURS_PER_YEAR / 52;
 
 /** The state's July-2026 minimum wage in $/hour, or null when we don't have it. */
 export function minWageFor(state: string): number | null {
@@ -18,6 +20,17 @@ export function fullTimeEarningsAt(wage: number): number {
 /** Hours per week needed to earn `annualEarnings` at `wage` $/hour. */
 export function hoursPerWeekAt(annualEarnings: number, wage: number): number {
   return annualEarnings / wage / 52;
+}
+
+/**
+ * Weekly hours worked to earn `annualEarnings` at `state`'s minimum wage,
+ * capped at 40 hours/week (0 at or below $0; 40 if the state has no listed wage).
+ */
+export function derivedHoursPerWeek(state: string, annualEarnings: number): number {
+  if (annualEarnings <= 0) return 0;
+  const wage = minWageFor(state);
+  if (wage === null) return FULL_TIME_HOURS_PER_WEEK;
+  return Math.min(FULL_TIME_HOURS_PER_WEEK, hoursPerWeekAt(annualEarnings, wage));
 }
 
 export interface MinWageContext {

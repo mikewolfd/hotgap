@@ -322,6 +322,10 @@ def calculate(household: dict[str, Any], policy: dict[str, Any] | None = None) -
 
         result = copy.deepcopy(household)
         has_axes = bool(household.get("axes"))
+        # Within one simulation every instance of an entity shares the same
+        # calculated array, so memoize `(name, period)` across instances in a
+        # multi-household batch instead of re-entering PolicyEngine per entity.
+        computed: dict[tuple[str, str], Any] = {}
         for plural, instances in household.items():
             if plural == "axes" or not isinstance(instances, dict):
                 continue
@@ -338,12 +342,15 @@ def calculate(household: dict[str, Any], policy: dict[str, Any] | None = None) -
                         # for (a null) and echoes every input untouched.
                         if value is not None and not has_axes:
                             continue
-                        try:
-                            values = simulation.calculate(name, period)
-                        except Exception as e:
-                            raise CalculateError(
-                                f"Could not calculate `{name}` for `{period}`: {e}"
-                            ) from e
+                        cache_key = (name, period)
+                        if cache_key not in computed:
+                            try:
+                                computed[cache_key] = simulation.calculate(name, period)
+                            except Exception as e:
+                                raise CalculateError(
+                                    f"Could not calculate `{name}` for `{period}`: {e}"
+                                ) from e
+                        values = computed[cache_key]
                         result[plural][instance_id][name][period] = (
                             _series(values, index, count)
                             if has_axes
