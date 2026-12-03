@@ -12,6 +12,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build -w app
+      - run: npm run build -w worker
   # The live contract suite against the engine at the pinned release: the
   # gate a Dependabot bump of engine/requirements.txt has to pass, and the
   # proof that the sweep's model still honours every assumption core/ makes.
