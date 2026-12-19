@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HotGap — Pay and benefits (Refined Design Demo)</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">HotGap</span>
+        <span class="brand-tag">Pay and benefits</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary views">
+        <button class="nav-tab active" data-view="calc">Compare pay</button>
+        <button class="nav-tab" data-view="places">Compare states</button>
+      </nav>
+
+      <div class="topbar-controls">
+        <div class="segmented" role="group" aria-label="Display period">
+          <button id="period-mo" class="active">Monthly</button>
+          <button id="period-yr">Annual</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Detail mode">
+          <button id="mode-plain" class="active">Household view</button>
+          <button id="mode-cw">Caseworker view</button>
+        </div>
+        <button class="btn btn-sm cw-only-flex" id="btn-print">Print Handout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section id="view-calc" class="calc-view active">
+      <div class="calc-grid">
+        <section class="comparison-panel" id="pay-comparison" tabindex="-1" aria-labelledby="comparison-title">
+          <h1 class="comparison-intro">What would you keep from a raise?</h1>
+          <p class="comparison-purpose">Try two pay amounts to see how taxes, benefits, and costs change what’s left.</p>
+          <div class="comparison-top"><p id="comparison-context" class="comparison-context"></p><a href="#starting-point">Review starting point</a></div>
+          <h2 id="comparison-title" aria-live="polite"></h2>
+          <p id="comparison-pay">Resources include modeled benefits and credits, after taxes, premiums and child care.</p>
+          <div class="comparison-bottom">
+            <div><span id="comparison-now-label">At current pay</span><strong class="num" id="comparison-now"></strong></div>
+            <div><span id="comparison-target-label">At proposed pay</span><strong class="num" id="comparison-target"></strong></div>
+            <div class="proposed-control"><label for="in-target">Try a different yearly pay</label><input id="in-target" class="input num" type="number" min="0" max="150000" step="1000" aria-describedby="pay-grid-note"></div>
+          </div>
+          <p class="comparison-note" id="pay-grid-note">We round annual pay to the nearest $1,000 for this estimate.</p>
+          <p id="comparison-driver" hidden></p>
+          <p id="comparison-timing" hidden></p>
+          <a href="#pay-chart" class="comparison-link">Explore the pay curve ↓</a> <a href="#receipt" class="comparison-link">See the dollar breakdown ↓</a>
+        </section>
+
+        <div class="canvas">
+          <div id="cw-coverage-banner" class="cw-banner cw-only"></div>
+
+          <div class="card" id="pay-chart">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" id="chart-title">What if the pay is different?</h3>
+                <p class="card-sub" id="chart-sub">Choose a pay amount on the chart to update the breakdown.</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Chart view mode">
+                <button id="chart-mode-net" class="active">Amount left</button>
+                <button id="chart-mode-stack">Income and benefits</button>
+              </div>
+            </div>
+
+            <div class="raise-bar">
+              <span class="raise-bar-label">Try a raise</span>
+              <div class="raise-pills" id="raise-pills">
+                <button class="pill-btn" data-delta="4000">+$4k/yr</button>
+                <button class="pill-btn" data-delta="10000">+$10k/yr</button>
+                <button class="pill-btn" data-delta="17000">+$17k/yr</button>
+                <button class="pill-btn" data-action="next-cliff">See the next drop</button>
+                <button class="pill-btn" data-action="safe-exit">See where it recovers</button>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <div class="chart-wrap" id="chart-wrap">
+                <svg id="main-svg" class="chart-svg" viewBox="0 0 860 350" role="img" aria-label="Household net income curve"></svg>
+              </div>
+              <div class="chart-legend" id="chart-legend"></div>
+              <div class="kpi-strip">
+            <div class="kpi-card highlight-plum">
+              <div class="kpi-label">Next major drop ahead</div>
+              <div class="kpi-value plum num" id="kpi-cliff-val">—</div>
+              <div class="kpi-sub" id="kpi-cliff-sub">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Pay where the loss is made up</div>
+              <div class="kpi-value teal num" id="kpi-exit-val">—</div>
+              <div class="kpi-sub" id="kpi-exit-sub">—</div>
+            </div>
+          </div>
+            </div>
+          </div>
+
+          <div class="card" id="receipt">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">What changes, dollar by dollar</h3>
+                <p class="card-sub" id="receipt-sub">Comparing the resources included in each estimate.</p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn btn-sm cw-only-flex" id="btn-pin-scenario">+ Pin as What-If</button>
+              </div>
+            </div>
+            <div class="card-body" style="padding-top:6px;">
+              <div style="overflow-x:auto;">
+                <table class="receipt-table" id="receipt-table"></table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card cw-only" id="cw-compare-card" hidden>
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Pinned What-If Scenarios</h3>
+                <p class="card-sub">Side-by-side comparison for client counseling.</p>
+              </div>
+              <button class="btn btn-sm" id="btn-clear-pins">Clear pins</button>
+            </div>
+            <div class="card-body" style="padding-top:6px;overflow-x:auto;">
+              <table class="receipt-table" id="cw-compare-table"></table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Where the amount left drops</h3>
+                <p class="card-sub">Choose a row to compare that pay amount with your starting pay.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="cliff-list" id="cliff-list"></div>
+            </div>
+          </div>
+        </div>
+        <aside class="profile-rail" id="starting-point" tabindex="-1" aria-label="Household starting point">
+          <div class="rail-header">
+            <h2>Your starting point</h2>
+            <a class="comparison-link mobile-comparison-link" href="#pay-comparison">Back to comparison ↑</a>
+            <p>Pick the example closest to your household. Check the costs and benefits it starts with.</p>
+          </div>
+
+          <div class="profile-section">
+            <div class="section-title">
+              <span>Location and household</span>
+              <span id="county-badge" class="badge-county">El Paso County</span>
+            </div>
+            <div class="field">
+              <label for="in-state">State</label>
+              <select id="in-state" class="select">
+                <option value="CO">Colorado (CO)</option>
+                <option value="CA">California (CA)</option>
+                <option value="DC">District of Columbia (DC)</option>
+                <option value="TX">Texas (TX)</option>
+                <option value="NY">New York (NY)</option>
+                <option value="VA">Virginia (VA)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="in-arch">Who lives in the household?</label>
+              <select id="in-arch" class="select">
+                <option value="single-2">Single parent, 2 kids (ages 3 &amp; 7)</option>
+                <option value="single-1">Single parent, 1 kid (age 3)</option>
+                <option value="married-2">Married couple, 2 kids (ages 3 &amp; 7)</option>
+                <option value="single-0">Single adult, no kids</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="profile-section">
+            <div class="section-title">
+              <span>Pay before taxes</span>
+              <span id="pay-equiv" class="field-hint num">$18.27/hr</span>
+            </div>
+            <div class="field">
+              <label for="in-pay">Current earnings</label>
+              <div class="pay-row">
+                <input id="in-pay" type="number" class="input num" value="38000" min="0" max="150000" step="1000" />
+                <select id="in-unit" class="select">
+                  <option value="year">/ year</option>
+                  <option value="month">/ month</option>
+                  <option value="hour">/ hour</option>
+                </select>
+              </div>
+              <input id="in-pay-slider" type="range" class="range-slider" min="0" max="150000" step="1000" value="38000" aria-label="Adjust annual earnings" />
+            </div>
+
+            <details class="extra-factors">
+              <summary>More about this example</summary>
+              <div class="extra-grid">
+                <div class="extra-pill"><span>Hours per week</span><strong class="num">40</strong></div>
+                <div class="extra-pill"><span>Self-employed</span><strong>No</strong></div>
+                <div class="extra-pill"><span>Disability or unemployment income</span><strong class="num">$0/mo</strong></div>
+                <div class="extra-pill"><span>Child support</span><strong class="num">$0/mo</strong></div>
+                <div class="extra-pill"><span>Cash savings</span><strong class="num">$0</strong></div>
+                <div class="extra-pill"><span>Status</span><strong>Citizen</strong></div>
+              </div>
+              <p style="margin:8px 0 0;font-size:11.5px;color:var(--ink-3);">Hourly pay assumes 40 hours a week, 52 weeks a year.</p>
+            </details>
+          </div>
+
+          <div class="profile-section">
+            <div class="section-title">
+              <span>Benefits included</span>
+              
+            </div>
+
+            <div class="prog-group-label">Food, cash and health coverage</div>
+            <div class="check-list" id="checklist-entitlements"></div>
+
+            <div class="prog-group-label">Child care and employer coverage</div>
+            <div class="check-list" id="checklist-optional"></div>
+
+            <div id="unclaimed-banner" class="unclaimed-box" hidden></div>
+          </div>
+
+          <div class="profile-section">
+            <div class="section-title">
+              <span>Rent and child care</span>
+              
+            </div>
+            <div class="field">
+              <label>Monthly childcare bill <span id="cc-bill-display" class="num">$2,773/mo</span></label>
+              <label style="font-weight:500;font-size:12.5px;color:var(--ink-2);justify-content:flex-start;gap:7px;cursor:pointer;margin-top:4px;">
+                <input type="checkbox" id="in-has-cc-bill" checked style="accent-color:var(--cobalt);" />
+                <span>Include the example child-care bill</span>
+              </label>
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <label>Rent used by the model <span id="rent-display" class="num">$1,735/mo</span></label>
+              <span class="field-hint">The model uses rent to estimate food benefits. The amount left shown above is before rent.</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="view-places" class="places-view">
+      <div class="places-toolbar">
+        <div>
+          <h2 style="margin:0;font-size:17px;font-weight:800;">What a Raise Costs Across All 51 Jurisdictions</h2>
+          <p style="margin:2px 0 0;font-size:13px;color:var(--ink-2);">Click any state tile or row to inspect its real 2026 PolicyEngine sweep metrics.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <select id="places-arch" class="select" style="width:auto;">
+            <option value="single-2">Single parent, 2 kids (3 &amp; 7)</option>
+            <option value="single-1">Single parent, 1 kid (3)</option>
+            <option value="married-2">Married, 2 kids (3 &amp; 7)</option>
+            <option value="single-0">Single adult, no kids</option>
+          </select>
+          <select id="places-metric" class="select" style="width:auto;">
+            <option value="biggestLoss">Largest single-step drop ($)</option>
+            <option value="leap">Raise needed to clear danger zone ($)</option>
+            <option value="keepRate">Keep rate (100%–200% poverty)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="places-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title" id="places-map-title">51-State Tile Map</h3>
+              <p class="card-sub">Equal-size tiles treat every state rulebook equally. Hatched = incomplete childcare model.</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="tile-map" id="tile-map"></div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card" id="state-detail-card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" id="sd-name">Colorado (CO)</h3>
+                <p class="card-sub" id="sd-sub">2026 PolicyEngine archetype sweep</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="sd-open-btn">Open in Calculator →</button>
+            </div>
+            <div class="card-body" id="sd-body"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Ranked States</h3>
+              <span class="card-sub" id="rank-count">51 jurisdictions</span>
+            </div>
+            <div class="card-body" style="padding:10px;">
+              <div class="rank-list" id="rank-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      <span><strong>Estimates only.</strong> Estimates use saved 2026 PolicyEngine results for example households. The program office can confirm eligibility and timing.</span>
+      <span id="meta-line"></span>
+    </footer>
+  </main>
+
+  <script src="./data.js"></script>
+  <script src="./helpers.js"></script>
+  <script src="./states.js"></script>
+  <script src="./programs.js"></script>
+  <script src="./analysis.js"></script>
+  <script src="./chart.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

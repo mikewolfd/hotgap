@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotGap · Pay and benefits</title>
+<style>
+:root{color-scheme:light;--ink:#192a26;--muted:#51655e;--green:#14664f;--line:#d8e4de;--wash:#edf6f0;--paper:#fbfcf9;--loss:#9c4029;--serif:Georgia,serif;--sans:system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--sans)}button,input,select{font:inherit}button,summary{cursor:pointer}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #23856b;outline-offset:3px}button{color:inherit}header{border-bottom:1px solid var(--line);background:#fff}.mast{max-width:1320px;margin:auto;padding:15px 36px;display:flex;align-items:center;gap:14px}.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:23px;letter-spacing:-.05em}.mark{background:var(--green);width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:#fff;font-size:17px;letter-spacing:0}.mast p{margin:0 0 0 auto;color:var(--muted);font-size:13px}.mast a{color:var(--green)}
+main{max-width:1320px;margin:auto;padding:34px 36px 48px}.intro{margin-bottom:28px}.intro h1{font:clamp(36px,5vw,59px)/1.02 var(--serif);letter-spacing:-.048em;margin:0 0 10px}.intro p{margin:0;color:var(--muted);font-size:16px}.layout{display:grid;grid-template-columns:minmax(268px,340px) minmax(0,1fr);gap:26px;align-items:start}.setup,.results{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}.panel-head{padding:20px 22px 16px}.panel-head h2,.figure h3,.explain h3{margin:0;font-size:18px;letter-spacing:-.025em}.panel-head p,.figure p,.explain p{margin:4px 0 0;color:var(--muted);font-size:13px}.fields{padding:0 22px 16px;display:grid;gap:12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{display:grid;gap:5px;font-size:13px;font-weight:650}input,select{min-width:0;width:100%;min-height:42px;background:#fff;color:var(--ink);border:1px solid #b6c8bf;border-radius:6px;padding:8px 9px}input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--green)}.check{display:flex;align-items:center;gap:9px;min-height:38px}.check input{margin:0}.sub{color:var(--muted);font-size:12px;font-weight:400}
+details{border-top:1px solid var(--line)}summary{padding:11px 22px;min-height:61px;list-style:none;display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px;font-weight:700}summary::-webkit-details-marker{display:none}summary::after{content:'+';grid-column:2;grid-row:1/span 2;font-size:19px;color:var(--green)}details[open]>summary::after{content:'−'}summary .sub{grid-column:1}details[open]>summary{background:#f6faf7;margin-bottom:12px}.actions{border-top:1px solid var(--line);padding:15px 22px 18px;display:grid;gap:7px}.primary{min-height:44px;border:0;border-radius:6px;background:var(--green);color:white;font-weight:700;padding:9px 14px}.primary:hover{background:#0b513e}.reset{background:none;border:0;color:var(--green);text-decoration:underline;padding:7px}.pending{font-size:13px;margin:0;color:var(--loss)}
+.answer{background:var(--wash);padding:23px 25px 18px;border-bottom:1px solid var(--line)}.context{color:var(--muted);font-size:13px;margin:0 0 8px}.answer h2{font:clamp(30px,4vw,47px)/1.07 var(--serif);letter-spacing:-.045em;margin:0}.answer h2 .loss{color:var(--loss)}.answer>p:last-of-type{margin:7px 0 17px}.comparison,.breakdown{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}.comparison caption,.breakdown caption{text-align:left;font-weight:750;padding-bottom:6px}.comparison th,.comparison td,.breakdown th,.breakdown td{text-align:right;padding:7px 0 7px 9px;border-top:1px solid #cbded3;white-space:nowrap}.comparison th:first-child,.breakdown th:first-child{text-align:left;padding-left:0;white-space:normal}.comparison thead th,.breakdown thead th{font-size:12px;color:var(--muted)}.comparison tbody th,.breakdown tbody th{font-weight:550}.comparison tr:last-child,.breakdown tr:last-child{font-weight:750}.figure,.explain{padding:19px 25px}.figure{border-bottom:1px solid var(--line)}.chart{position:relative;margin-top:15px}.chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{font:12px var(--sans);fill:var(--muted)}.chart .grid{stroke:#e1e9e4}.chart .guide{stroke:#809a8d;stroke-dasharray:3 4}.chart .moneyline{stroke:var(--green);stroke-width:3;fill:none;stroke-linejoin:round}.chart .area{fill:#edf6f0}.chart .drop{stroke:var(--loss);stroke-width:4}.chartbutton{position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;display:grid;place-items:center}.dot{width:14px;height:14px;display:grid;place-items:center;background:white;border:3px solid var(--green);border-radius:50%;transition:box-shadow .18s}.chartbutton[data-pick=cliff] .dot{background:var(--loss);border-color:white;width:23px;height:23px;color:white;font-size:11px;font-weight:800}.chartbutton[aria-pressed=true] .dot,.chartbutton:hover .dot{box-shadow:0 0 0 4px #b7d9c9}.chartbutton[data-pick=cliff][aria-pressed=true] .dot{box-shadow:0 0 0 4px #f2d6cb}.legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.legend button{background:white;border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:12px;min-height:36px}.legend button[aria-pressed=true]{border-color:var(--green);background:var(--wash);font-weight:750}.explain p{margin-bottom:13px}.breakdown td,.breakdown th{border-color:var(--line)}footer{margin-top:16px;color:var(--muted);font-size:13px}.flash{animation:enter .24s ease-out}@keyframes enter{from{transform:translateY(3px);opacity:.65}to{transform:none;opacity:1}}
+@media(max-width:760px){main{padding:26px 16px}.mast{padding:12px 16px;gap:8px}.mast p{font-size:11px}.layout{grid-template-columns:1fr;gap:16px}.intro{margin-bottom:20px}.answer,.figure,.explain{padding-left:15px;padding-right:15px}.comparison,.breakdown{font-size:13px}.comparison th,.comparison td{padding-left:5px}.chart text{font-size:16px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true">↗</span>HotGap</div><p>Interactive demo · <a href="#demo-notes">Example rules</a></p></div></header>
+<main>
+<div class="intro"><h1>What if your pay changes?</h1><p>Compare two pay amounts and see what changes after taxes, benefits, and costs.</p></div>
+<div class="layout">
+<form class="setup" id="setup">
+<div class="panel-head"><h2>Your starting point</h2><p>Edit the example household, then update the comparison.</p></div>
+<div class="fields">
+<div class="pair"><label>Current pay<input name="current" type="number" required min="0" step=".01" value="34000"></label><label>Proposed pay<input name="proposed" type="number" required min="0" step=".01" value="36000"></label></div>
+<label>Pay period<select name="period"><option value="year">Per year</option><option value="month">Per month</option><option value="hour">Per hour</option></select></label>
+<label id="hours-row" hidden>Hours per week<input name="hours" type="number" required min="1" max="80" value="40"><span class="sub">Hourly pay is annualized over 52 weeks.</span></label>
+</div>
+<details><summary>Household and other pay<span class="sub" id="household-summary"></span></summary><div class="fields">
+<div class="pair"><label>Adults<select name="adults"><option>1</option><option>2</option></select></label><label>Children<select name="children"><option>0</option><option>1</option><option selected>2</option><option>3</option></select></label></div>
+<label id="spouse-row" hidden>Second adult’s annual pay<input name="spouse" type="number" required min="0" max="1000000" value="0"></label>
+<label>Other income per month<input name="other" type="number" required min="0" max="100000" value="0"><span class="sub">For example, child support or disability income.</span></label>
+</div></details>
+<details open><summary>Benefits and costs<span class="sub" id="benefits-summary"></span></summary><div class="fields">
+<label class="check"><input name="careHelp" type="checkbox" checked>Receives child-care help</label>
+<label class="check"><input name="foodHelp" type="checkbox" checked>Receives food assistance</label>
+<label>Child-care bill per month<input name="care" type="number" required min="0" max="10000" value="650"><span class="sub">Full price before any help.</span></label>
+<label>Health premiums per month<input name="health" type="number" required min="0" max="10000" value="100"></label>
+</div></details>
+<details><summary>Assumptions used<span class="sub">Example benefit rules · no location lookup</span></summary><div class="fields"><div class="sub">The demo uses a flat 15% tax rate. Food help starts at $1,200 per year and tapers as earnings rise. Child-care help ends at an example income limit. The limit rises with household size.</div></div></details>
+<div class="actions"><p class="pending" id="pending" role="status" hidden>Changes are ready to apply.</p><button class="primary">Update comparison</button><button class="reset" type="reset">Reset example</button></div>
+</form>
+<section class="results" aria-label="Comparison results">
+<div class="answer" id="answer"></div>
+<section class="figure" aria-labelledby="figure-title"><h3 id="figure-title">How resources change as pay rises</h3><p>Choose a point to see the numbers behind it.</p><div class="chart" id="chart"></div><div class="legend" id="legend" aria-label="Chart points"></div></section>
+<section class="explain" id="explain" aria-label="Dollar breakdown"></section>
+</section>
+</div>
+<footer id="demo-notes">This prototype uses fictional benefit rules and amounts. Use an official benefits office to confirm eligibility and payment amounts.</footer>
+</main>
+<style>[hidden]{display:none!important}</style>
+<script>
+const form = document.querySelector('#setup');
+const byId = id => document.getElementById(id);
+const dollars = n => new Intl.NumberFormat('en-US', {style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
+const signed = n => n === 0 ? dollars(0) : (n < 0 ? '−' : '+') + dollars(Math.abs(n));
+const labels = ['Work pay','Second adult’s pay','Other income','Taxes','Food assistance','Child-care help','Child-care bill','Health premiums'];
+let active;
+let selection = 'compare';
+function read() {
+  const fields = form.elements;
+  const number = name => fields[name].valueAsNumber || Number(fields[name].value) || 0;
+  const factor = {year:1,month:12,hour:number('hours') * 52}[fields.period.value];
+  return {
+    current:Math.round(number('current') * factor), proposed:Math.round(number('proposed') * factor),
+    adults:number('adults'), children:number('children'), spouse:number('adults') === 2 ? number('spouse') : 0,
+    other:number('other') * 12, care:number('care') * 12, health:number('health') * 12,
+    careHelp:fields.careHelp.checked, foodHelp:fields.foodHelp.checked
+  };
+}
+function limit(h) { return 29000 + 2000 * h.adults + 2000 * h.children - h.spouse - h.other; }
+function at(pay, h) {
+  const income = pay + h.spouse + h.other;
+  const values = [pay,h.spouse,h.other,-Math.round((pay+h.spouse)*.15),
+    h.foodHelp ? Math.max(0,1200-Math.round(Math.max(0,income-34000)*.1)) : 0,
+    h.careHelp && h.children && pay < limit(h) ? Math.min(h.care,2100) : 0,
+    -h.care,-h.health];
+  return {pay, values, total:values.reduce((sum,value) => sum+value,0)};
+}
+function updateFields() {
+  const h = read();
+  byId('hours-row').hidden = form.elements.period.value !== 'hour';
+  byId('spouse-row').hidden = h.adults !== 2;
+  form.elements.hours.disabled = byId('hours-row').hidden;
+  form.elements.spouse.disabled = byId('spouse-row').hidden;
+  byId('household-summary').textContent = `${h.adults} adult${h.adults===1?'':'s'} · ${h.children} ${h.children===1?'child':'children'}` + (h.spouse ? ` · ${dollars(h.spouse)} second pay` : '');
+  const programs = [h.careHelp && 'Child-care help',h.foodHelp && 'Food assistance'].filter(Boolean);
+  byId('benefits-summary').textContent = `${programs.join(' · ') || 'No benefits selected'} · ${dollars((h.care+h.health)/12)}/mo in bills`;
+}
+function comparison(a,b) {
+  return `<table class="comparison" aria-label="Annual comparison"><thead><tr><th scope="col">Per year</th><th scope="col">Current</th><th scope="col">Proposed</th><th scope="col">Change</th></tr></thead><tbody>
+  <tr><th scope="row">Work pay</th><td>${dollars(a.pay)}</td><td>${dollars(b.pay)}</td><td>${signed(b.pay-a.pay)}</td></tr>
+  <tr><th scope="row">Household resources</th><td>${dollars(a.total)}</td><td>${dollars(b.total)}</td><td>${signed(b.total-a.total)}</td></tr></tbody></table>`;
+}
+function render() {
+  const h = active, a = at(h.current,h), b = at(h.proposed,h), delta = b.total-a.total;
+  byId('answer').innerHTML = `<p class="context">Example estimate · ${h.adults} adult${h.adults===1?'':'s'}, ${h.children} ${h.children===1?'child':'children'}</p>
+  <h2>${delta === 0 ? 'Your resources stay the same' : `Your household has <span class="${delta<0?'loss':''}">${dollars(Math.abs(delta))} ${delta<0?'less':'more'}</span> a year`}</h2>
+  <p>Resources include income and benefits after taxes, child care, and health premiums.</p>${comparison(a,b)}`;
+  renderChart();
+  renderBreakdown();
+}
+function renderChart() {
+  const h = active, threshold = limit(h);
+  const width = 720, height = 244, left = 65, right = 703, top = 28, bottom = 197;
+  const span = Math.max(3000,Math.abs(h.proposed-h.current)*.33);
+  const minPay = Math.max(0,Math.floor((Math.min(h.current,h.proposed)-span)/1000)*1000);
+  const maxPay = Math.ceil((Math.max(h.current,h.proposed)+span)/1000)*1000;
+  const hasCliff = h.careHelp && h.children && h.care && threshold > minPay && threshold < maxPay;
+  const knots = [minPay,maxPay,...(hasCliff ? [threshold-1,threshold] : [])];
+  for (const income of [34000,46000]) {
+    const pay = income-h.spouse-h.other;
+    if (pay > minPay && pay < maxPay) knots.push(pay);
+  }
+  const points = knots.sort((a,b)=>a-b).map(pay=>at(pay,h));
+  const floor = Math.min(...points.map(p=>p.total)), ceiling = Math.max(...points.map(p=>p.total));
+  const pad = Math.max(500,(ceiling-floor)*.12);
+  const y0 = floor-pad, y1 = ceiling+pad;
+  const x = pay => left+(pay-minPay)/(maxPay-minPay)*(right-left);
+  const y = total => bottom-(total-y0)/(y1-y0)*(bottom-top);
+  const curve = points.map(p=>`${x(p.pay)},${y(p.total)}`).join(' ');
+  const short = n => Math.abs(n)>=1000 ? (n<0?'−':'')+'$'+(Math.abs(n)/1000).toFixed(Math.abs(n)>=10000?0:1)+'k' : dollars(n);
+  const grid = [0,.25,.5,.75,1].map(f=>{
+    const py=bottom-(bottom-top)*f;
+    return `<line class="grid" x1="${left}" y1="${py}" x2="${right}" y2="${py}"/><text x="${left-9}" y="${py+4}" text-anchor="end">${short(y0+(y1-y0)*f)}</text>`;
+  }).join('');
+  const ticks = [0,.25,.5,.75,1].map(f=>`<text x="${left+(right-left)*f}" y="${bottom+19}" text-anchor="${f===1?'end':f===0?'start':'middle'}">${short(minPay+(maxPay-minPay)*f)}</text>`).join('');
+  const marks = [['current','Current pay',at(h.current,h)],['proposed','Proposed pay',at(h.proposed,h)]];
+  if(h.current === h.proposed) marks.splice(1,1);
+  if(hasCliff) marks.push(['cliff','1 · Child-care help ends',at(threshold,h)]);
+  byId('chart').innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Household resources by annual work pay. Exact values are in the breakdown.">
+  <text x="${left}" y="14">Household resources / year</text>
+  <polygon class="area" points="${left},${bottom} ${curve} ${right},${bottom}"/>${grid}
+  ${marks.map(([, , p])=>`<line class="guide" x1="${x(p.pay)}" x2="${x(p.pay)}" y1="${y(p.total)}" y2="${bottom}"/>`).join('')}
+  <polyline class="moneyline" points="${curve}"/>
+  ${hasCliff?`<line class="drop" x1="${x(threshold-1)}" x2="${x(threshold)}" y1="${y(at(threshold-1,h).total)}" y2="${y(at(threshold,h).total)}"/>`:''}
+  ${ticks}<text x="${(left+right)/2}" y="239" text-anchor="middle">Work pay / year</text></svg>` +
+  marks.map(([key,label,p])=>`<button type="button" class="chartbutton" data-pick="${key}" aria-label="${label}, ${dollars(p.pay)} pay and ${dollars(p.total)} resources" style="left:${x(p.pay)/width*100}%;top:${y(p.total)/height*100}%"><span class="dot" aria-hidden="true">${key==='cliff'?'1':''}</span></button>`).join('');
+  byId('legend').innerHTML = [['compare','Pay comparison'],...marks].map(([key,label,p])=>`<button type="button" data-pick="${key}">${label}${p?' · '+dollars(p.pay):''}</button>`).join('');
+}
+function renderBreakdown() {
+  const h = active, threshold = limit(h);
+  const cliff = selection==='cliff', compare = selection==='compare' || cliff;
+  const a = at(cliff?threshold-1:selection==='proposed'?h.proposed:h.current,h);
+  const b = at(cliff?threshold:h.proposed,h);
+  const title = {compare:'What changes between the two pay amounts',cliff:'1 · Child-care help ends',current:'At your current pay',proposed:'At your proposed pay'}[selection];
+  const note = cliff ? `At ${dollars(threshold)} in annual work pay, this example loses child-care help immediately.` : compare ? 'Annual amounts. Each change adds up to the difference above.' : `Annual amounts at ${dollars(a.pay)} in work pay.`;
+  const row = (label,x,y) => `<tr><th scope="row">${label}</th><td>${dollars(x)}</td>${compare?`<td>${dollars(y)}</td><td>${signed(y-x)}</td>`:''}</tr>`;
+  byId('explain').innerHTML = `<h3>${title}</h3><p role="status">${note}</p><table class="breakdown" aria-label="${title}"><thead><tr><th scope="col">Per year</th><th scope="col">${compare?cliff?'Before':'Current':'Amount'}</th>${compare?`<th scope="col">${cliff?'At limit':'Proposed'}</th><th scope="col">Change</th>`:''}</tr></thead><tbody>${labels.map((label,i)=>a.values[i] || (compare && b.values[i]) ? row(label,a.values[i],b.values[i]) : '').join('')}${row('Household resources',a.total,b.total)}</tbody></table>`;
+  for(const button of document.querySelectorAll('[data-pick]')) button.setAttribute('aria-pressed',String(button.dataset.pick===selection));
+}
+form.addEventListener('input',()=>{updateFields();byId('pending').hidden=false;});
+function apply() {
+  updateFields();active=read();selection='compare';byId('pending').hidden=true;render();
+}
+form.addEventListener('submit',event=>{
+  event.preventDefault();
+  apply();
+  const answer=byId('answer');
+  answer.classList.remove('flash');
+  requestAnimationFrame(()=>answer.classList.add('flash'));
+  answer.tabIndex=-1;
+  answer.focus();
+});
+form.addEventListener('reset',()=>requestAnimationFrame(apply));
+document.querySelector('.results').addEventListener('click',event=>{
+  const target=event.target.closest('[data-pick]');
+  if(!target) return;
+  selection=target.dataset.pick;
+  renderBreakdown();
+});
+apply();
+</script>
+</body>
+</html>

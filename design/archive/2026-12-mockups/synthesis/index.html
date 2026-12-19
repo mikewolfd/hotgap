@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotGap — Synthesis sketch v2 (three lenses, one object)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#faf8f5; --canvas:#e6e0d8; --ink:#1a1613; --sub:#574e46; --muted:#756a60;
+  --hair:#ebe5dd; --chipbg:#f2ede6; --accent:#0f5e66; --accent2:#d94f2b;
+  --good:#1f5f3c; --goodbg:#dff0e4; --warn:#9a6c0d; --warnbg:#fbeecb; --cliff:#c03d1d;
+  --bad:#8f251f; --badbg:#f9dede; --badcard:#fdf3ef; --badhair:#f6c3b0;
+  --bar:#2e8b57; --baroff:#e0d9d0; --steel:#2a3d49;
+  --sans:'Libre Franklin',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);font-family:var(--sans);color:#3d3630;-webkit-font-smoothing:antialiased}
+.wrap{padding:56px;display:flex;flex-direction:column;gap:30px;max-width:2400px}
+.eyebrow{font:600 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.intro h1{margin:6px 0;font-weight:800;font-size:34px;letter-spacing:-.02em;color:var(--ink)}
+.intro p{margin:0;font-size:15px;line-height:1.6;color:var(--sub);max-width:940px;text-wrap:pretty}
+.boards{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.board{display:flex;flex-direction:column;gap:12px}
+.board-tag{display:flex;align-items:center;gap:10px;max-width:430px}
+.board-tag .n{font:600 13px/1 var(--mono);background:var(--ink);color:var(--paper);padding:6px 9px;border-radius:6px;flex-shrink:0}
+.board-tag .t{font-weight:600;font-size:15px;color:var(--ink);line-height:1.3}
+.flow{align-self:center;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 6px;max-width:140px;text-align:center}
+.flow .arr{font-size:22px;color:var(--accent)}
+.flow .cap{font:600 10.5px/1.45 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--sub)}
+.notes{background:var(--paper);border:1px solid var(--hair);border-radius:14px;padding:20px 24px;max-width:940px}
+.notes h2{margin:0 0 8px;font-size:16px;font-weight:800;color:var(--ink)}
+.notes ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.65;color:var(--sub)}
+.notes li strong{color:var(--ink)}
+
+/* lens strip — appears on every surface */
+.lens{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.lens .lz{font:600 11px var(--mono);letter-spacing:.04em;padding:5px 10px;border-radius:999px;border:1px solid #c2b8ad;background:#fff;color:var(--sub);cursor:pointer;white-space:nowrap}
+.lens .lz.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+/* doors card */
+.doors{width:360px;background:var(--paper);border-radius:14px;box-shadow:0 1px 2px rgba(26,22,19,.06),0 12px 40px rgba(26,22,19,.10);padding:24px;display:flex;flex-direction:column;gap:12px}
+.doors .dt{font-weight:800;font-size:24px;letter-spacing:-.02em;color:var(--ink);line-height:1.15}
+.door{display:flex;flex-direction:column;gap:3px;text-align:left;border:1.5px solid #c2b8ad;background:#fff;border-radius:12px;padding:14px 16px;cursor:pointer}
+.door .k{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;color:var(--ink)}
+.door .k .b{font:600 11px/1 var(--mono);background:var(--chipbg);color:var(--sub);padding:4px 7px;border-radius:5px}
+.door .s{font-size:12.5px;color:var(--muted);line-height:1.45}
+.door.first{border-color:var(--ink);border-width:2px}
+.doors .pact{font-size:12.5px;line-height:1.55;color:var(--sub);border-top:1px solid var(--hair);padding-top:10px}
+.doors .pact strong{color:var(--ink)}
+
+/* phone frame */
+.phone{width:390px;background:var(--paper);border-radius:36px;border:10px solid var(--ink);box-shadow:0 12px 40px rgba(26,22,19,.18);overflow:hidden}
+.statusbar{display:flex;justify-content:space-between;align-items:center;padding:14px 22px 4px;font:600 13px var(--sans);color:var(--ink)}
+.statusbar .notch{width:70px;height:20px;border-radius:12px;background:var(--ink)}
+.phead{display:flex;justify-content:space-between;align-items:center;padding:10px 20px 4px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.02em;color:var(--ink);display:flex;align-items:center;gap:7px}
+.brand .mk{width:15px;height:10px;border-bottom:3px solid var(--accent2);border-right:3px solid var(--accent2)}
+.lang{font-size:13px;font-weight:600;color:#2a3d49}
+.pbody{padding:10px 20px 26px;display:flex;flex-direction:column;gap:14px}
+.ptitle{font-weight:800;font-size:26px;letter-spacing:-.02em;color:var(--ink);line-height:1.1}
+.psub{font-size:14px;color:var(--sub);line-height:1.5;margin-top:4px}
+.sec{background:#fff;border:1px solid var(--hair);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline}
+.sec-head .sn{font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.sec-head .edit{font-size:13px;font-weight:600;color:var(--accent);cursor:pointer}
+.sec .big{font-weight:800;font-size:20px;color:var(--ink);letter-spacing:-.01em}
+.sec .fine{font-size:12.5px;color:var(--muted);line-height:1.45}
+.src{display:inline-block;font:600 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:3px 7px;border-radius:5px}
+.src.you{background:var(--goodbg);color:var(--good)}
+.src.est{background:var(--warnbg);color:var(--warn)}
+.payrow{display:flex;gap:8px;align-items:stretch}
+.payrow .in{flex:1;border:1.5px solid #c2b8ad;border-radius:10px;padding:10px 12px;font:600 18px var(--mono);color:var(--ink);background:#fff;display:flex;align-items:center;justify-content:space-between}
+.payrow .unit{font:500 12px var(--mono);color:var(--muted)}
+.bchips{display:flex;flex-wrap:wrap;gap:7px}
+.bchip{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink);background:var(--chipbg);border:1px solid var(--hair);border-radius:999px;padding:9px 12px;min-height:40px}
+.bchip .tick{color:var(--good);font-weight:800}
+.bchip.off{color:var(--muted);background:#fff}
+.bchip.off .tick{color:#c2b8ad}
+.cta{font:600 16px var(--sans);padding:16px;border-radius:12px;border:none;background:var(--accent);color:#fff;cursor:pointer;width:100%}
+.skip{font-size:12px;color:var(--muted);text-align:center;line-height:1.5}
+.band{border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:5px}
+.band .ey{font:600 10.5px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.band .hd{font-weight:800;font-size:21px;line-height:1.2;letter-spacing:-.015em;text-wrap:pretty}
+.band .sb{font-size:13px;line-height:1.5}
+.band.warn{background:var(--warnbg)}.band.warn .ey,.band.warn .hd,.band.warn .sb{color:var(--warn)}
+.band.good{background:var(--goodbg)}.band.good .ey,.band.good .hd,.band.good .sb{color:var(--good)}
+.band.bad{background:var(--badbg)}.band.bad .ey,.band.bad .hd,.band.bad .sb{color:var(--bad)}
+.nowline{font-size:14px;color:var(--sub)}
+.nowline strong{font-family:var(--mono);color:var(--ink)}
+.pillwrap{position:relative}
+.pillwrap::after{content:"";position:absolute;top:0;right:0;bottom:2px;width:36px;background:linear-gradient(90deg,rgba(250,248,245,0),#faf8f5);pointer-events:none}
+.pills{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.pills::-webkit-scrollbar{display:none}
+.pill{flex-shrink:0;font:600 13.5px var(--sans);padding:0 14px;min-height:44px;border-radius:999px;border:1px solid #c2b8ad;background:#fff;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.pill small{font:500 10.5px var(--mono);color:var(--muted)}
+.pill.sel{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pill.sel small{color:#cfc8c0}
+.chartcard{background:#fff;border:1px solid var(--hair);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.chartcard .cl{display:flex;justify-content:space-between;align-items:baseline}
+.chartcard .cl .t{font-weight:700;font-size:14px;color:var(--ink)}
+.chartcard .cl .r{font:500 10.5px var(--mono);color:var(--muted)}
+.axis{display:flex;justify-content:space-between;font:500 10px var(--mono);color:var(--muted)}
+.headsup{background:var(--badcard);border:1px solid var(--badhair);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:5px}
+.headsup .t{font-weight:700;font-size:15px;color:#7c2716}
+.headsup .b{font-size:13.5px;line-height:1.5;color:#5f2114;text-wrap:pretty}
+.receipt{background:#fff;border:1px solid var(--hair);border-radius:16px;overflow:hidden}
+.receipt .rhead{padding:13px 16px 9px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--hair)}
+.receipt .rhead .t{font-weight:700;font-size:15px;color:var(--ink)}
+.receipt .rhead .cols{font:600 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rrow{display:grid;grid-template-columns:1fr 62px 62px;gap:8px;padding:9px 16px;border-bottom:1px solid var(--chipbg);align-items:center}
+.rrow:last-child{border-bottom:none}
+.rrow .lb{display:flex;flex-direction:column;gap:1px}
+.rrow .lb .nm{font-weight:600;font-size:13px;color:var(--ink)}
+.rrow .lb .dl{font:600 11px var(--mono)}
+.dl.neg{color:var(--bad)} .dl.pos{color:var(--good)} .dl.zero{color:#9b8f83}
+.rrow .v{font:500 12.5px var(--mono);color:#3d3630;text-align:right}
+.rrow.total{background:var(--chipbg)}
+.rrow.total .nm{font-weight:800;font-size:14px}
+.rrow.total .v{font-weight:700;color:var(--ink)}
+.peek{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-top:1px solid var(--hair);font-size:13px;font-weight:600;color:var(--accent);cursor:pointer}
+.peek small{display:block;font-weight:400;font-size:11px;color:var(--muted);margin-top:1px}
+.estline{font-size:11px;line-height:1.5;color:var(--muted);text-align:center}
+
+/* desk frame */
+.desk{width:1180px;background:var(--paper);border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(26,22,19,.06),0 12px 40px rgba(26,22,19,.10)}
+.dtop{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;background:#fff;border-bottom:1px solid var(--hair)}
+.dtop .who{font-size:13px;color:var(--sub)}
+.sharebar{display:flex;align-items:center;gap:10px;background:var(--goodbg);padding:10px 28px;font-size:13.5px;color:var(--good);border-bottom:1px solid var(--hair)}
+.sharebar strong{font-weight:700}
+.dbody{padding:22px 28px 30px;display:flex;flex-direction:column;gap:18px}
+.dhead{display:flex;justify-content:space-between;align-items:flex-end;gap:20px}
+.dhead h2{margin:0;font-weight:800;font-size:28px;letter-spacing:-.02em;color:var(--ink)}
+.crumb{font-size:13px;color:var(--muted)}
+.chiprow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.hchip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--chipbg);color:#3d3630}
+.hchip.est{background:var(--warnbg);color:var(--warn);font-weight:600}
+.dactions{display:flex;gap:10px}
+.btn{font:600 14px var(--sans);padding:10px 16px;border-radius:8px;cursor:pointer}
+.btn.pri{border:none;background:var(--accent);color:#fff}
+.btn.sec{border:1px solid #c2b8ad;background:#fff;color:var(--ink)}
+.dgrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:18px;align-items:start}
+.dcard{background:#fff;border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+.dcard .hd{padding:14px 20px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;align-items:baseline}
+.dcard .hd .t{font-weight:700;font-size:16px;color:var(--ink)}
+.dcard .hd .s{font-size:12px;color:var(--muted)}
+.ptable{width:100%;border-collapse:collapse}
+.ptable th{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:right;padding:11px 14px;border-bottom:1px solid var(--hair)}
+.ptable th:first-child{text-align:left}
+.ptable th .pin{display:block;font:600 13px var(--sans);text-transform:none;letter-spacing:0;color:var(--ink);margin-bottom:1px}
+.ptable td{padding:8px 14px;border-bottom:1px solid var(--chipbg);font:500 13px var(--mono);color:#3d3630;text-align:right;white-space:nowrap}
+.ptable td:first-child{font-family:var(--sans);font-weight:600;color:var(--ink);text-align:left}
+.ptable td small{display:block;font:400 11px var(--sans);color:var(--muted)}
+.ptable .d{font-weight:600;font-size:11px;display:block}
+.ptable tr.tot td{background:var(--chipbg);font-weight:700;color:var(--ink);font-size:14px}
+.ladrow{display:grid;grid-template-columns:150px 1fr 74px;gap:12px;padding:8px 20px;border-bottom:1px solid var(--chipbg);align-items:center}
+.ladrow:last-child{border-bottom:none}
+.ladrow .nm{font-weight:600;font-size:12.5px;color:var(--ink)}
+.ladrow .nm small{display:block;font-weight:400;font-size:10.5px;color:var(--muted)}
+.ladrow .tr{position:relative;height:26px}
+.ladrow .tr .bar{position:absolute;top:8px;height:10px;border-radius:3px;background:var(--bar)}
+.ladrow .tr .bar.off{background:var(--baroff)}
+.ladrow .tr .end{position:absolute;top:2px;transform:translateX(5px);font:600 10px/22px var(--mono);white-space:nowrap;color:var(--muted)}
+.ladrow .tr .end.loss{color:var(--cliff)}
+.ladrow .tr .me{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink)}
+.ladrow .val{font:600 12px var(--mono);text-align:right;color:var(--good)}
+.ladrow .val.none{color:#9b8f83}
+.ladfoot{display:flex;gap:18px;padding:10px 20px;font-size:11.5px;color:var(--sub);flex-wrap:wrap}
+.ladfoot .k{display:flex;align-items:center;gap:6px}
+.ladfoot .sw{width:16px;height:9px;border-radius:3px}
+.prov{font:400 11.5px var(--mono);color:var(--muted);padding:2px 2px 0}
+.found{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--goodbg);border:1px solid #bfe0cb;border-left:4px solid var(--good);border-radius:12px;padding:13px 18px}
+.found .fx{font-size:13.5px;line-height:1.5;color:var(--good)}
+.found .fx strong{font-weight:800}
+.found .btn{flex-shrink:0}
+.bar.could{background:repeating-linear-gradient(45deg,#2e8b57 0 6px,#bfe0cb 6px 10px)}
+
+/* story (journalist) frame */
+.story{width:960px;background:var(--paper);border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(26,22,19,.06),0 12px 40px rgba(26,22,19,.10)}
+.sbody{padding:26px 32px 30px;display:flex;flex-direction:column;gap:16px}
+.sbody h2{margin:0;font-weight:800;font-size:30px;letter-spacing:-.02em;color:var(--ink)}
+.sbody .dek{font-size:15px;line-height:1.55;color:var(--sub);max-width:760px;text-wrap:pretty}
+.anno{position:absolute;max-width:200px;background:#fff;border:1px solid var(--hair);border-left:3px solid var(--cliff);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.45;color:var(--sub);box-shadow:0 2px 10px rgba(26,22,19,.08)}
+.anno strong{color:var(--ink)}
+.anno.steel{border-left-color:var(--steel)}
+.legend{display:flex;gap:20px;font-size:12.5px;color:var(--sub);align-items:center;flex-wrap:wrap}
+.legend .k{display:flex;align-items:center;gap:7px}
+.legend .ln{width:20px;height:0;border-top:3px solid var(--ink)}
+.legend .ln.tx{border-top:3px dashed var(--steel)}
+.exportrow{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--hair);padding-top:14px;flex-wrap:wrap}
+.exportrow .st{font:400 11.5px var(--mono);color:var(--muted);line-height:1.6;max-width:560px}
+
+/* handout */
+.sheet{width:430px;background:#fff;border-radius:6px;box-shadow:0 1px 2px rgba(26,22,19,.1),0 10px 30px rgba(26,22,19,.14);padding:30px 32px;display:flex;flex-direction:column;gap:14px;color:#111}
+.sheet .hh{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #111;padding-bottom:8px}
+.sheet .hh .t{font-weight:800;font-size:17px;letter-spacing:-.01em}
+.sheet .hh .d{font:500 10.5px var(--mono);color:#555}
+.sheet .meta{font-size:11.5px;line-height:1.55;color:#333}
+.sheet table{width:100%;border-collapse:collapse}
+.sheet th{font:600 9.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#555;text-align:right;padding:6px 2px;border-bottom:1px solid #111}
+.sheet th:first-child{text-align:left}
+.sheet td{font:500 12px var(--mono);text-align:right;padding:7px 2px;border-bottom:1px solid #ddd}
+.sheet td:first-child{font-family:var(--sans);font-weight:600;text-align:left;font-size:12px}
+.sheet .q{font-size:12px;line-height:1.6;color:#111}
+.sheet .q strong{display:block;font-size:12.5px;margin-bottom:2px}
+.sheet .fine{font-size:9.5px;color:#666;line-height:1.5;border-top:1px solid #ddd;padding-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <div class="eyebrow">HotGap · synthesis sketch v2 · real curves: CO + TX single-parent-2 (policyengine-us 2.145.7, swept 2026-12-03)</div>
+    <h1>Three people, one set of numbers</h1>
+    <p>Personas in priority order: <strong>① someone helping someone else</strong> (caseworker, family, friend), <strong>② someone curious about their own situation</strong>, <strong>③ someone reporting the story</strong>. One household object, one link, three lenses — a lens changes the words, never the numbers — and the table works both directions: it prices a pay change and surfaces help the household never claimed. Sample: Maria, $18.27/hr × 40 hrs, El Paso County CO — on SNAP and CCCAP, <strong>not signed up for WIC</strong>.</p>
+  </div>
+
+  <div class="boards">
+
+    <!-- A: doors -->
+    <div class="board">
+      <div class="board-tag"><span class="n">A</span><span class="t">The three doors — order is priority, not a wall</span></div>
+      <div class="doors">
+        <div class="dt">Who's asking?</div>
+        <button class="door first">
+          <span class="k"><span class="b">①</span>I'm helping someone</span>
+          <span class="s">Caseworker, family, friend, union rep. No account, no badge. Two jobs in one table: price a pay change, and catch help they qualify for but aren't getting.</span>
+        </button>
+        <button class="door">
+          <span class="k"><span class="b">②</span>This is about me</span>
+          <span class="s">Phone-sized answer in plain words. Everything a helper can see, you can see.</span>
+        </button>
+        <button class="door">
+          <span class="k"><span class="b">③</span>I'm reporting the story</span>
+          <span class="s">The same household under 51 rulebooks, with exportable figures that keep their sources.</span>
+        </button>
+        <div class="pact"><strong>The transparency contract:</strong> a door changes the words, never the numbers. Any link opens in any lens.</div>
+      </div>
+    </div>
+
+    <div class="flow"><span class="arr">→</span><span class="cap">door ① · set up together or from her share link</span></div>
+
+    <!-- B: helper's table -->
+    <div class="board">
+      <div class="board-tag"><span class="n">B</span><span class="t">① The helper's table — two jobs: price the raise, find unclaimed help</span></div>
+      <div class="desk">
+        <div class="dtop">
+          <div style="display:flex;align-items:center;gap:28px">
+            <div class="brand" style="font-size:19px"><span class="mk" style="width:18px;height:12px"></span>HotGap</div>
+            <div class="who">Helping: <strong>Maria R.</strong> · no account needed</div>
+          </div>
+          <div class="lens">
+            <span style="font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">Lens</span>
+            <button class="lz on">① Helper</button>
+            <button class="lz">② Maria's view</button>
+            <button class="lz">③ States</button>
+          </div>
+        </div>
+        <div class="sharebar">⇅&nbsp; <span><strong>One link, two screens.</strong> Maria can open this exact page on her phone any time — same rows, same numbers, nothing either of you can't see.</span></div>
+        <div class="dbody">
+          <div class="dhead">
+            <div>
+              <div class="crumb">Working together / Maria R.</div>
+              <h2>Maria's pay change, three ways</h2>
+              <div class="chiprow">
+                <span class="hchip">Single parent · kids 3 &amp; 7</span>
+                <span class="hchip">El Paso County, CO</span>
+                <span class="hchip">$18.27/hr × 40 hrs</span>
+                <span class="hchip">Gets SNAP · CCCAP</span>
+                <span class="hchip est">Child care $2,773/mo — estimate · tap to fix</span>
+              </div>
+            </div>
+            <div class="dactions"><button class="btn sec">+ Pin a scenario</button><button class="btn pri">Print handout</button></div>
+          </div>
+          <div class="found">
+            <div class="fx"><strong>Found money: WIC, about $61/mo.</strong> Maria appears eligible today and isn’t signed up — and stays eligible until about $52,000/yr. Housing help and Head Start exist too, but they’re waitlisted: HotGap names them and never counts them.</div>
+            <button class="btn sec">Add to handout</button>
+          </div>
+          <div class="dgrid">
+            <div class="dcard">
+              <div class="hd"><span class="t">Monthly money, side by side</span><span class="s">pinned scenarios</span></div>
+              <table class="ptable">
+                <tr><th>Per month</th><th><span class="pin">Now</span>$18.27/hr</th><th><span class="pin">The offer</span>$20.19/hr</th><th><span class="pin">Lead shift</span>$26.44/hr</th></tr>
+                <tr><td>Pay from work</td><td>$3,167</td><td>$3,500 <span class="d" style="color:var(--good)">+$333</span></td><td>$4,583 <span class="d" style="color:var(--good)">+$1,417</span></td></tr>
+                <tr><td>Taxes<small>payroll, federal, state</small></td><td>−$307</td><td>−$349 <span class="d" style="color:var(--bad)">−$42</span></td><td>−$484 <span class="d" style="color:var(--bad)">−$177</span></td></tr>
+                <tr><td>Tax credits<small>EITC + CTC, monthly share</small></td><td>$833</td><td>$755 <span class="d" style="color:var(--bad)">−$78</span></td><td>$481 <span class="d" style="color:var(--bad)">−$352</span></td></tr>
+                <tr><td>Food money (SNAP)</td><td>$346</td><td>$248 <span class="d" style="color:var(--bad)">−$98</span></td><td>$0 <span class="d" style="color:var(--bad)">−$346</span></td></tr>
+                <tr><td>School meals<small>age-7 child</small></td><td>$93</td><td>$93 <span class="d" style="color:#9b8f83">—</span></td><td>$93 <span class="d" style="color:#9b8f83">—</span></td></tr>
+                <tr><td>Child care help (CCCAP)</td><td>$2,596</td><td>$2,546 <span class="d" style="color:var(--bad)">−$50</span></td><td>$0 <span class="d" style="color:var(--bad)">−$2,596</span></td></tr>
+                <tr><td>Health premiums</td><td>−$117</td><td>−$159 <span class="d" style="color:var(--bad)">−$42</span></td><td>−$313 <span class="d" style="color:var(--bad)">−$196</span></td></tr>
+                <tr><td>Child care bill</td><td>−$2,773</td><td>−$2,773 <span class="d" style="color:#9b8f83">—</span></td><td>−$2,773 <span class="d" style="color:#9b8f83">—</span></td></tr>
+                <tr class="tot"><td>She keeps</td><td>$3,837</td><td>$3,862 <span class="d" style="color:var(--good)">+$25</span></td><td>$1,589 <span class="d" style="color:var(--bad)">−$2,249</span></td></tr>
+              </table>
+            </div>
+            <div class="dcard">
+              <div class="hd"><span class="t">Where each program ends</span><span class="s">$0 – $150k/yr · line = Maria now</span></div>
+              <div class="ladrow"><div class="nm">Food money<small>SNAP</small></div><div class="tr"><div class="bar" style="left:0;width:34.7%"></div><div class="end" style="left:34.7%">$52k · $25/hr</div><div class="me" style="left:25.3%"></div></div><div class="val">$346</div></div>
+              <div class="ladrow"><div class="nm">Child care help<small>CCCAP</small></div><div class="tr"><div class="bar" style="left:0;width:36%"></div><div class="end loss" style="left:36%">$55k −$2,294/mo</div><div class="me" style="left:25.3%"></div></div><div class="val">$2,596</div></div>
+              <div class="ladrow"><div class="nm">WIC<small>could get — not signed up</small></div><div class="tr"><div class="bar could" style="left:0;width:34.7%"></div><div class="end" style="left:34.7%">$52k</div><div class="me" style="left:25.3%"></div></div><div class="val" style="color:var(--good)">+$61</div></div>
+              <div class="ladrow"><div class="nm">School meals</div><div class="tr"><div class="bar" style="left:0;width:100%"></div><div class="end" style="left:97%;color:#2e8b57">→</div><div class="me" style="left:25.3%"></div></div><div class="val">$93</div></div>
+              <div class="ladrow"><div class="nm">Kids' coverage<small>Medicaid → CHIP, then marketplace</small></div><div class="tr"><div class="bar" style="left:0;width:48%"></div><div class="end" style="left:48%">to $72k</div><div class="me" style="left:25.3%"></div></div><div class="val">covered</div></div>
+              <div class="ladrow"><div class="nm">Tax credits<small>EITC + CTC</small></div><div class="tr"><div class="bar" style="left:0;width:52.7%"></div><div class="end" style="left:52.7%">taper to $79k</div><div class="me" style="left:25.3%"></div></div><div class="val">$833</div></div>
+              <div class="ladrow"><div class="nm">Cash help<small>TANF</small></div><div class="tr"><div class="bar off" style="left:0;width:4%"></div><div class="end" style="left:4%">ended at $6k</div><div class="me" style="left:25.3%"></div></div><div class="val none">—</div></div>
+              <div class="ladfoot">
+                <span class="k"><span class="sw" style="background:var(--bar)"></span>She gets it now</span>
+                <span class="k"><span class="sw" style="background:var(--baroff)"></span>Not at her pay</span>
+                <span class="k"><span class="sw" style="background:repeating-linear-gradient(45deg,#2e8b57 0 6px,#bfe0cb 6px 10px)"></span>Could get — not signed up</span>
+                <span class="k"><span style="font:600 11px var(--mono);color:var(--cliff)">−$120</span>&nbsp;Drop at the cutoff</span>
+              </div>
+            </div>
+          </div>
+          <div class="prov">Model: policyengine-us 2.145.7 · swept 2026-12-03 · CO unmodeled: none for this household · corrections: standard 2026 rules. Timing: SNAP &amp; CCCAP changes usually land at the next redetermination, not the first paycheck — confirm dates on the notice.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow"><span class="arr">→</span><span class="cap">the same link on her phone · door ②</span></div>
+
+    <!-- C: phone setup -->
+    <div class="board">
+      <div class="board-tag"><span class="n">C</span><span class="t">② Starting alone — same setup screen a helper would fill in; only the pronouns change</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="notch"></span><span>100%</span></div>
+        <div class="phead"><div class="brand"><span class="mk"></span>HotGap</div><span class="lang">Español</span></div>
+        <div class="pbody">
+          <div>
+            <div class="ptitle">Check 5 things.<br>Fix anything wrong.</div>
+            <div class="psub">The answer is only as good as this page.</div>
+          </div>
+          <div class="sec">
+            <div class="sec-head"><span class="sn">1 · Where you live</span><span class="edit">Change</span></div>
+            <div class="big">Colorado · El Paso County</div>
+            <div class="fine"><span class="src you">You entered</span>&nbsp; ZIP 80909</div>
+          </div>
+          <div class="sec">
+            <div class="sec-head"><span class="sn">2 · Who’s home</span><span class="edit">Change</span></div>
+            <div class="big">You + two kids, 3 &amp; 7</div>
+            <div class="fine"><span class="src you">You entered</span>&nbsp; One adult works. The kids’ ages set child care and school meals.</div>
+          </div>
+          <div class="sec">
+            <div class="sec-head"><span class="sn">3 · Pay &amp; work</span><span class="edit">Change</span></div>
+            <div class="payrow">
+              <div class="in">18.27 <span class="unit">$ / hour</span></div>
+              <div class="in">40 <span class="unit">hrs / week</span></div>
+            </div>
+            <div class="fine"><span class="src you">You entered</span>&nbsp; About $38,000 a year</div>
+          </div>
+          <div class="sec">
+            <div class="sec-head"><span class="sn">4 · Help you get now</span><span class="edit"></span></div>
+            <div class="bchips">
+              <span class="bchip"><span class="tick">✓</span>Food money (SNAP)</span>
+              <span class="bchip"><span class="tick">✓</span>Child care help</span>
+              <span class="bchip"><span class="tick">✓</span>Health coverage</span>
+              <span class="bchip"><span class="tick">✓</span>WIC</span>
+              <span class="bchip off"><span class="tick">✓</span>Housing help</span>
+            </div>
+            <div class="fine">Tap any that's wrong. Grey = you said no.</div>
+          </div>
+          <div class="sec">
+            <div class="sec-head"><span class="sn">5 · Big bills</span><span class="edit">Change</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:600;font-size:15px;color:var(--ink)">Child care</span><span class="big" style="font-size:18px">$2,773/mo</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:600;font-size:15px;color:var(--ink)">Rent</span><span class="big" style="font-size:18px">$1,735/mo</span></div>
+            <div class="fine"><span class="src est">Our estimate</span>&nbsp; Typical for El Paso County — use your real bills if you know them.</div>
+          </div>
+          <button class="cta">See what you'd keep →</button>
+          <div class="skip">Not sure about something? Skip it — we'll show you what we assumed.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow"><span class="arr">→</span><span class="cap">one tap</span></div>
+
+    <!-- D: phone answer -->
+    <div class="board">
+      <div class="board-tag"><span class="n">D</span><span class="t">② The answer (live — tap the pills) · same raise math, same found-money note</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="notch"></span><span>100%</span></div>
+        <div class="phead"><div class="brand"><span class="mk"></span>HotGap</div><span class="lang">Español</span></div>
+        <div class="pbody">
+          <div class="nowline">Right now you keep about <strong>$3,837</strong> a month after taxes, child care and health costs.</div>
+          <div class="pillwrap"><div class="pills" id="pills">
+            <button class="pill" data-e="38000">Now<small>$18.27/hr</small></button>
+            <button class="pill" data-e="40000">+$1/hr<small>$19.23</small></button>
+            <button class="pill sel" data-e="42000">+$2/hr<small>$20.19</small></button>
+            <button class="pill" data-e="48000">+$5/hr<small>$23.08</small></button>
+            <button class="pill" data-e="114000">Clear of drops<small>$54.81/hr</small></button>
+          </div></div>
+          <div class="band warn" id="band">
+            <span class="ey" id="band-ey">If your pay goes to $20.19/hr</span>
+            <span class="hd" id="band-hd">You'd keep about $25 of the $333 a month</span>
+            <span class="sb" id="band-sb">The raise is real — but smaller SNAP, smaller tax credits and a higher health premium absorb most of it.</span>
+          </div>
+          <div class="chartcard">
+            <div class="cl"><span class="t">Money you keep as pay rises</span><span class="r">$0 – $150k/yr</span></div>
+            <div style="position:relative;height:110px">
+              <svg viewBox="0 0 1000 300" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">
+                <path d="M0.0,219.8 L6.7,215.3 L13.3,210.7 L20.0,205.9 L26.7,200.8 L33.3,195.6 L40.0,190.4 L46.7,206.7 L53.3,200.2 L60.0,193.6 L66.7,187.1 L73.3,180.6 L80.0,174.1 L86.7,167.6 L93.3,161.0 L100.0,155.0 L106.7,149.5 L113.3,143.9 L120.0,138.4 L126.7,134.5 L133.3,131.0 L140.0,127.6 L146.7,124.2 L153.3,120.8 L160.0,117.4 L166.7,115.3 L173.3,113.6 L180.0,114.9 L186.7,113.7 L193.3,112.3 L200.0,111.0 L206.7,109.8 L213.3,108.5 L220.0,107.2 L226.7,106.0 L233.3,104.8 L240.0,104.0 L246.7,103.1 L253.3,108.2 L260.0,107.8 L266.7,107.6 L273.3,107.1 L280.0,106.9 L286.7,106.5 L293.3,106.4 L300.0,106.1 L306.7,106.1 L313.3,106.1 L320.0,106.2 L326.7,106.1 L333.3,106.2 L340.0,106.3 L346.7,107.9 L353.3,107.0 L360.0,105.8 L366.7,220.6 L373.3,219.1 L380.0,217.6 L386.7,216.3 L393.3,214.4 L400.0,212.0 L406.7,215.6 L413.3,213.1 L420.0,210.7 L426.7,208.3 L433.3,205.8 L440.0,203.4 L446.7,200.9 L453.3,197.9 L460.0,194.8 L466.7,191.6 L473.3,188.4 L480.0,185.3 L486.7,186.2 L493.3,183.8 L500.0,181.4 L506.7,179.3 L513.3,176.9 L520.0,175.6 L526.7,173.3 L533.3,171.2 L540.0,168.4 L546.7,165.9 L553.3,163.3 L560.0,160.8 L566.7,158.0 L573.3,155.6 L580.0,152.8 L586.7,150.3 L593.3,147.6 L600.0,145.1 L606.7,142.4 L613.3,140.0 L620.0,137.7 L626.7,135.7 L633.3,133.3 L640.0,131.3 L646.7,129.0 L653.3,127.0 L660.0,124.6 L666.7,122.5 L673.3,120.3 L680.0,118.2 L686.7,115.8 L693.3,113.8 L700.0,111.5 L706.7,109.2 L713.3,118.2 L720.0,115.5 L726.7,112.7 L733.3,110.0 L740.0,107.3 L746.7,104.6 L753.3,101.8 L760.0,99.1 L766.7,96.4 L773.3,93.6 L780.0,90.9 L786.7,88.1 L793.3,85.4 L800.0,82.7 L806.7,79.9 L813.3,77.2 L820.0,74.5 L826.7,71.8 L833.3,69.0 L840.0,66.3 L846.7,63.6 L853.3,60.8 L860.0,58.1 L866.7,55.4 L873.3,52.8 L880.0,50.1 L886.7,47.5 L893.3,44.8 L900.0,42.2 L906.7,39.6 L913.3,36.9 L920.0,34.3 L926.7,31.6 L933.3,28.9 L940.0,26.3 L946.7,23.6 L953.3,21.0 L960.0,18.4 L966.7,15.7 L973.3,13.1 L980.0,10.4 L986.7,7.8 L993.3,5.1 L1000.0,2.5 L1000,300 L0,300 Z" fill="#fbe3d9" opacity="0.55"></path>
+                <path d="M0.0,219.8 L6.7,215.3 L13.3,210.7 L20.0,205.9 L26.7,200.8 L33.3,195.6 L40.0,190.4 L46.7,206.7 L53.3,200.2 L60.0,193.6 L66.7,187.1 L73.3,180.6 L80.0,174.1 L86.7,167.6 L93.3,161.0 L100.0,155.0 L106.7,149.5 L113.3,143.9 L120.0,138.4 L126.7,134.5 L133.3,131.0 L140.0,127.6 L146.7,124.2 L153.3,120.8 L160.0,117.4 L166.7,115.3 L173.3,113.6 L180.0,114.9 L186.7,113.7 L193.3,112.3 L200.0,111.0 L206.7,109.8 L213.3,108.5 L220.0,107.2 L226.7,106.0 L233.3,104.8 L240.0,104.0 L246.7,103.1 L253.3,108.2 L260.0,107.8 L266.7,107.6 L273.3,107.1 L280.0,106.9 L286.7,106.5 L293.3,106.4 L300.0,106.1 L306.7,106.1 L313.3,106.1 L320.0,106.2 L326.7,106.1 L333.3,106.2 L340.0,106.3 L346.7,107.9 L353.3,107.0 L360.0,105.8 L366.7,220.6 L373.3,219.1 L380.0,217.6 L386.7,216.3 L393.3,214.4 L400.0,212.0 L406.7,215.6 L413.3,213.1 L420.0,210.7 L426.7,208.3 L433.3,205.8 L440.0,203.4 L446.7,200.9 L453.3,197.9 L460.0,194.8 L466.7,191.6 L473.3,188.4 L480.0,185.3 L486.7,186.2 L493.3,183.8 L500.0,181.4 L506.7,179.3 L513.3,176.9 L520.0,175.6 L526.7,173.3 L533.3,171.2 L540.0,168.4 L546.7,165.9 L553.3,163.3 L560.0,160.8 L566.7,158.0 L573.3,155.6 L580.0,152.8 L586.7,150.3 L593.3,147.6 L600.0,145.1 L606.7,142.4 L613.3,140.0 L620.0,137.7 L626.7,135.7 L633.3,133.3 L640.0,131.3 L646.7,129.0 L653.3,127.0 L660.0,124.6 L666.7,122.5 L673.3,120.3 L680.0,118.2 L686.7,115.8 L693.3,113.8 L700.0,111.5 L706.7,109.2 L713.3,118.2 L720.0,115.5 L726.7,112.7 L733.3,110.0 L740.0,107.3 L746.7,104.6 L753.3,101.8 L760.0,99.1 L766.7,96.4 L773.3,93.6 L780.0,90.9 L786.7,88.1 L793.3,85.4 L800.0,82.7 L806.7,79.9 L813.3,77.2 L820.0,74.5 L826.7,71.8 L833.3,69.0 L840.0,66.3 L846.7,63.6 L853.3,60.8 L860.0,58.1 L866.7,55.4 L873.3,52.8 L880.0,50.1 L886.7,47.5 L893.3,44.8 L900.0,42.2 L906.7,39.6 L913.3,36.9 L920.0,34.3 L926.7,31.6 L933.3,28.9 L940.0,26.3 L946.7,23.6 L953.3,21.0 L960.0,18.4 L966.7,15.7 L973.3,13.1 L980.0,10.4 L986.7,7.8 L993.3,5.1 L1000.0,2.5" fill="none" stroke="#1a1613" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>
+                <line x1="346.7" y1="0" x2="346.7" y2="300" stroke="#c03d1d" stroke-width="1.3" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>
+                <line x1="366.7" y1="0" x2="366.7" y2="300" stroke="#c03d1d" stroke-width="1.3" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>
+              </svg>
+              <div id="pin-now" style="position:absolute;left:25.3%;top:36.1%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;border:3px solid #1a1613;display:none"></div>
+              <div id="pin-tgt" style="position:absolute;left:28%;top:35.6%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#0f5e66;border:3px solid #fff;box-shadow:0 0 0 1.5px #0f5e66"></div>
+              <div id="pin-tag" style="position:absolute;left:28%;top:35.6%;transform:translate(-50%,-160%);background:#1a1613;color:#faf8f5;font:600 10px 'IBM Plex Mono',monospace;padding:2px 6px;border-radius:4px;white-space:nowrap">+$25/mo</div>
+            </div>
+            <div class="axis"><span>$0</span><span>$38k = you</span><span>$75k</span><span>$150k/yr</span></div>
+          </div>
+          <div class="headsup">
+            <div class="t">The big one: child care help ends at $26.44/hr</div>
+            <div class="b">Just past $55,000/yr the CCCAP subsidy stops and you'd keep about <strong>$2,294 less each month</strong>. Pay doesn't make up for it until about $54.81/hr ($114,000).</div>
+          </div>
+          <div class="receipt">
+            <div class="rhead"><span class="t" id="rc-title">Where the $333 goes</span><span class="cols">now → after /mo</span></div>
+            <div id="rc-rows"><div class="rrow"><div class="lb"><span class="nm">Pay from work</span><span class="dl pos">+$333/mo</span></div><div class="v">$3,167</div><div class="v">$3,500</div></div><div class="rrow"><div class="lb"><span class="nm">Taxes</span><span class="dl neg">−$42/mo</span></div><div class="v">−$307</div><div class="v">−$349</div></div><div class="rrow"><div class="lb"><span class="nm">Tax credits</span><span class="dl neg">−$78/mo</span></div><div class="v">$833</div><div class="v">$755</div></div><div class="rrow"><div class="lb"><span class="nm">Food money (SNAP)</span><span class="dl neg">−$98/mo</span></div><div class="v">$346</div><div class="v">$248</div></div><div class="rrow"><div class="lb"><span class="nm">School meals</span><span class="dl zero">—</span></div><div class="v">$93</div><div class="v">$93</div></div><div class="rrow"><div class="lb"><span class="nm">Child care help (CCCAP)</span><span class="dl neg">−$50/mo</span></div><div class="v">$2,596</div><div class="v">$2,546</div></div><div class="rrow"><div class="lb"><span class="nm">Health premiums</span><span class="dl neg">−$42/mo</span></div><div class="v">−$117</div><div class="v">−$159</div></div><div class="rrow"><div class="lb"><span class="nm">Child care bill</span><span class="dl zero">—</span></div><div class="v">−$2,773</div><div class="v">−$2,773</div></div><div class="rrow total"><div class="lb"><span class="nm">You keep</span><span class="dl pos">+$25/mo</span></div><div class="v">$3,837</div><div class="v">$3,862</div></div></div>
+            <div class="peek">See the full table — the same one a helper sees →<small>More columns, same rows, same numbers.</small></div>
+          </div>
+          <div class="band good">
+            <span class="ey">Are you missing help?</span>
+            <span class="hd">WIC could add about $61 a month</span>
+            <span class="sb">For your 3-year-old. You likely qualify until about $52,000/yr — you’re just not signed up. A helper sees this same note.</span>
+          </div>
+          <button class="cta">Share with someone who can help</button>
+          <div class="estline">Estimates from public rules, not a decision from any agency. A caseworker or the program office decides for real.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow"><span class="arr">→</span><span class="cap">door ③ · zoom out: same household, 51 rulebooks</span></div>
+
+    <!-- E: journalist -->
+    <div class="board">
+      <div class="board-tag"><span class="n">E</span><span class="t">③ The public story — the same household object, run under other states' rules</span></div>
+      <div class="story">
+        <div class="dtop">
+          <div style="display:flex;align-items:center;gap:28px">
+            <div class="brand" style="font-size:19px"><span class="mk" style="width:18px;height:12px"></span>HotGap</div>
+            <div class="who">Compare states · example household</div>
+          </div>
+          <div class="lens">
+            <span style="font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">Lens</span>
+            <button class="lz">① Helper</button>
+            <button class="lz">② One person</button>
+            <button class="lz on">③ States</button>
+          </div>
+        </div>
+        <div class="sbody">
+          <div>
+            <h2>The same raise, two rulebooks</h2>
+            <p class="dek">A single parent with kids 3 &amp; 7, working 40 hours. Below ~$54,000 she keeps <strong>$170–280 more a month in Colorado</strong> — its child-care help is bigger. At $55,000 Colorado's subsidy ends and the same family is suddenly <strong>$2,274/mo better off in Texas</strong>. Texas takes its own hit at $78,000. Child care is priced at each state's county-typical bill (CO $2,773/mo, TX $1,674/mo).</p>
+          </div>
+          <div style="position:relative">
+            <div style="position:relative;height:300px;border-left:1px solid #c2b8ad;border-bottom:1px solid #c2b8ad">
+              <div style="position:absolute;left:0;right:0;top:0;border-top:1px solid #f2ede6"></div>
+              <div style="position:absolute;left:0;right:0;top:33.3%;border-top:1px solid #f2ede6"></div>
+              <div style="position:absolute;left:0;right:0;top:66.7%;border-top:1px solid #f2ede6"></div>
+              <div style="position:absolute;left:8px;top:0;transform:translateY(-50%);font:500 10px var(--mono);color:var(--muted);background:#fff;padding:0 4px">$7,500/mo kept</div>
+              <div style="position:absolute;left:8px;top:33.3%;transform:translateY(-50%);font:500 10px var(--mono);color:var(--muted);background:#fff;padding:0 4px">$5,000</div>
+              <div style="position:absolute;left:8px;top:66.7%;transform:translateY(-50%);font:500 10px var(--mono);color:var(--muted);background:#fff;padding:0 4px">$2,500</div>
+              <svg viewBox="0 0 1000 300" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">
+                <line x1="366.7" y1="0" x2="366.7" y2="300" stroke="#c03d1d" stroke-width="1.3" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>
+                <line x1="520" y1="0" x2="520" y2="300" stroke="#2a3d49" stroke-width="1.3" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>
+                <path d="M0.0,246.9 L6.7,247.0 L13.3,247.0 L20.0,246.8 L26.7,246.3 L33.3,245.8 L40.0,245.4 L46.7,244.9 L53.3,245.0 L60.0,246.8 L66.7,215.4 L73.3,211.6 L80.0,207.9 L86.7,201.0 L93.3,197.0 L100.0,193.3 L106.7,187.4 L113.3,183.4 L120.0,179.4 L126.7,176.4 L133.3,173.7 L140.0,171.1 L146.7,168.4 L153.3,165.8 L160.0,163.2 L166.7,161.3 L173.3,159.8 L180.0,160.3 L186.7,158.9 L193.3,157.6 L200.0,156.4 L206.7,155.4 L213.3,154.5 L220.0,153.5 L226.7,152.6 L233.3,151.6 L240.0,152.0 L246.7,151.4 L253.3,150.8 L260.0,150.2 L266.7,149.6 L273.3,149.0 L280.0,148.5 L286.7,148.0 L293.3,151.6 L300.0,150.5 L306.7,150.5 L313.3,149.2 L320.0,147.9 L326.7,146.6 L333.3,146.6 L340.0,150.4 L346.7,149.2 L353.3,147.9 L360.0,146.7 L366.7,145.5 L373.3,144.3 L380.0,142.8 L386.7,141.5 L393.3,139.9 L400.0,137.9 L406.7,135.9 L413.3,133.9 L420.0,132.0 L426.7,130.0 L433.3,128.0 L440.0,126.0 L446.7,124.1 L453.3,122.2 L460.0,120.1 L466.7,118.2 L473.3,116.2 L480.0,114.3 L486.7,112.3 L493.3,110.4 L500.0,108.4 L506.7,106.7 L513.3,104.8 L520.0,151.2 L526.7,149.2 L533.3,147.4 L540.0,145.0 L546.7,142.8 L553.3,140.5 L560.0,138.4 L566.7,136.0 L573.3,133.9 L580.0,131.5 L586.7,129.4 L593.3,127.0 L600.0,124.9 L606.7,122.5 L613.3,120.5 L620.0,118.5 L626.7,116.7 L633.3,114.7 L640.0,112.9 L646.7,110.8 L653.3,109.0 L660.0,107.0 L666.7,105.2 L673.3,103.2 L680.0,101.4 L686.7,99.4 L693.3,97.6 L700.0,95.6 L706.7,93.6 L713.3,112.8 L720.0,110.5 L726.7,108.2 L733.3,105.8 L740.0,103.5 L746.7,101.1 L753.3,98.8 L760.0,96.4 L766.7,94.1 L773.3,91.8 L780.0,89.4 L786.7,87.1 L793.3,84.7 L800.0,82.4 L806.7,80.0 L813.3,77.7 L820.0,75.3 L826.7,73.0 L833.3,70.6 L840.0,68.3 L846.7,66.0 L853.3,63.6 L860.0,61.3 L866.7,58.9 L873.3,56.6 L880.0,54.4 L886.7,52.1 L893.3,49.8 L900.0,47.6 L906.7,45.3 L913.3,43.0 L920.0,40.7 L926.7,38.4 L933.3,36.2 L940.0,33.9 L946.7,31.6 L953.3,29.3 L960.0,27.0 L966.7,24.8 L973.3,22.5 L980.0,20.2 L986.7,17.9 L993.3,15.6 L1000.0,13.4" fill="none" stroke="#2a3d49" stroke-width="2" stroke-dasharray="7 4" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>
+                <path d="M0.0,233.4 L6.7,229.8 L13.3,226.2 L20.0,222.3 L26.7,218.2 L33.3,214.0 L40.0,209.9 L46.7,222.9 L53.3,217.7 L60.0,212.5 L66.7,207.2 L73.3,202.0 L80.0,196.8 L86.7,191.6 L93.3,186.4 L100.0,181.6 L106.7,177.2 L113.3,172.7 L120.0,168.3 L126.7,165.2 L133.3,162.4 L140.0,159.7 L146.7,156.9 L153.3,154.2 L160.0,151.6 L166.7,149.8 L173.3,148.4 L180.0,149.5 L186.7,148.5 L193.3,147.4 L200.0,146.4 L206.7,145.4 L213.3,144.4 L220.0,143.3 L226.7,142.4 L233.3,141.4 L240.0,140.8 L246.7,140.0 L253.3,144.1 L260.0,143.8 L266.7,143.6 L273.3,143.3 L280.0,143.1 L286.7,142.8 L293.3,142.6 L300.0,142.4 L306.7,142.4 L313.3,142.5 L320.0,142.5 L326.7,142.5 L333.3,142.5 L340.0,142.6 L346.7,145.7 L353.3,145.6 L360.0,144.7 L366.7,236.4 L373.3,235.3 L380.0,234.1 L386.7,233.0 L393.3,231.6 L400.0,229.6 L406.7,232.4 L413.3,230.5 L420.0,228.6 L426.7,226.6 L433.3,224.6 L440.0,222.7 L446.7,220.8 L453.3,218.3 L460.0,215.8 L466.7,213.3 L473.3,210.8 L480.0,208.2 L486.7,209.0 L493.3,207.0 L500.0,205.2 L506.7,203.4 L513.3,201.5 L520.0,200.5 L526.7,198.6 L533.3,196.9 L540.0,194.8 L546.7,192.8 L553.3,190.6 L560.0,188.6 L566.7,186.4 L573.3,184.4 L580.0,182.2 L586.7,180.2 L593.3,178.1 L600.0,176.1 L606.7,173.9 L613.3,172.0 L620.0,170.2 L626.7,168.6 L633.3,166.7 L640.0,165.0 L646.7,163.2 L653.3,161.6 L660.0,159.7 L666.7,158.0 L673.3,156.2 L680.0,154.5 L686.7,152.7 L693.3,151.0 L700.0,149.2 L706.7,147.3 L713.3,154.6 L720.0,152.4 L726.7,150.2 L733.3,148.0 L740.0,145.8 L746.7,143.6 L753.3,141.4 L760.0,139.2 L766.7,137.1 L773.3,134.9 L780.0,132.7 L786.7,130.5 L793.3,128.3 L800.0,126.2 L806.7,124.0 L813.3,121.8 L820.0,119.6 L826.7,117.4 L833.3,115.2 L840.0,113.0 L846.7,110.9 L853.3,108.7 L860.0,106.5 L866.7,104.3 L873.3,102.2 L880.0,100.1 L886.7,98.0 L893.3,95.9 L900.0,93.8 L906.7,91.6 L913.3,89.5 L920.0,87.4 L926.7,85.3 L933.3,83.2 L940.0,81.0 L946.7,78.9 L953.3,76.8 L960.0,74.7 L966.7,72.6 L973.3,70.4 L980.0,68.4 L986.7,66.2 L993.3,64.1 L1000.0,62.0" fill="none" stroke="#1a1613" stroke-width="2.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>
+              </svg>
+              <div class="anno" style="left:38.5%;top:52%"><strong>Colorado, $55k:</strong> child-care help ends, −$2,294/mo. The same raise costs nothing in Texas.</div>
+              <div class="anno steel" style="left:54%;top:18%"><strong>Texas, $78k:</strong> its child-care subsidy ends, −$1,162/mo.</div>
+              <div class="anno" style="left:6%;top:12%;border-left-color:#2e8b57"><strong>Below $54k:</strong> Colorado's bigger subsidy leaves her $170–280/mo ahead of Texas.</div>
+            </div>
+            <div class="axis" style="margin-top:6px"><span>$0</span><span>$38k</span><span>$75k</span><span>$112k</span><span>$150k/yr</span></div>
+          </div>
+          <div class="legend">
+            <span class="k"><span class="ln"></span>Colorado (El Paso Co.)</span>
+            <span class="k"><span class="ln tx"></span>Texas (Harris Co.)</span>
+            <span class="k"><span style="width:0;height:12px;border-left:2px dashed #c03d1d"></span>CO cutoff</span>
+            <span class="k"><span style="width:0;height:12px;border-left:2px dashed #2a3d49"></span>TX cutoff</span>
+          </div>
+          <div class="exportrow">
+            <div class="st">Every export is stamped: single parent, kids 3 &amp; 7 · 40 hrs/wk · policy year 2026 · policyengine-us 2.145.7 · swept 2026-12-03 · county-typical costs. Readers can open this exact household in door ② — the figure is a link.</div>
+            <div class="dactions"><button class="btn sec">PNG</button><button class="btn sec">CSV</button><button class="btn pri">Copy citation</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow"><span class="arr">→</span><span class="cap">printed from the helper's table · the link on it opens any lens</span></div>
+
+    <!-- F: handout -->
+    <div class="board">
+      <div class="board-tag"><span class="n">F</span><span class="t">The handout — the object on paper, readable by all three</span></div>
+      <div class="sheet">
+        <div class="hh"><span class="t">If Maria's pay changes</span><span class="d">12/14/2026</span></div>
+        <div class="meta">Worked out together. Household: Maria + kids 3 &amp; 7, El Paso County. Assumes child care $2,773/mo (county typical) and only the benefits Maria receives today — WIC not counted until she enrolls.</div>
+        <table>
+          <tr><th>Pay</th><th>Keeps / month</th><th>vs. today</th></tr>
+          <tr><td>$18.27/hr — today</td><td>$3,837</td><td>—</td></tr>
+          <tr><td>$20.19/hr — the offer</td><td>$3,862</td><td>+$25</td></tr>
+          <tr><td>$26.44/hr — lead shift</td><td>$1,589</td><td>−$2,249</td></tr>
+          <tr><td>$54.81/hr — clear of drops</td><td>$4,019</td><td>+$181</td></tr>
+        </table>
+        <div class="q" style="background:#f0f7f2;border:1px solid #cfe5d6;border-radius:6px;padding:8px 10px"><strong>Sign up: WIC — about $61/mo.</strong> Maria qualifies now; bring ID, proof of address and income.</div>
+        <div class="q">
+          <strong>Ask the benefits office:</strong>
+          1. When is my CCCAP redetermination date?&nbsp;&nbsp;2. Does the raise count from my first paycheck or from renewal?&nbsp;&nbsp;3. Is there a WIC appointment this week?
+        </div>
+        <div class="fine">Estimates from public rules (PolicyEngine 2.145.7, Dec 2026). Not a decision from any agency — eligibility is decided by the program office. The link below opens this exact comparison, in any lens. hotgap.org/s/7q2xk</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="notes">
+    <h2>What this sketch commits to</h2>
+    <ul>
+      <li><strong>Personas in priority order:</strong> ① the helper (caseworker, family, friend — de-badged, no account), ② the person themselves, ③ the reporter. The helper's table is the richest surface because it's the first audience.</li>
+      <li><strong>Transparent to each other:</strong> one household object, one link, three lenses. Each surface names what the others see ("the same one a helper sees", "she can open this on her phone", "readers can open this household"). A lens changes pronouns and density — never rows, names, or numbers.</li>
+      <li><strong>Two jobs, one object:</strong> the screening that prices a raise is the same one that finds unclaimed help. Entitlements she isn’t on show up with amounts (WIC +$61/mo) on every surface; waitlist programs (housing, Head Start) are named, never counted — the honesty rule survives.</li>
+      <li><strong>One object.</strong> Current pay vs. target pay is the only state. Pills set it on the phone; pins are the same thing on the table; the handout and the state figure are it, printed and aggregated.</li>
+      <li><strong>Red means cliff, nothing else.</strong> Actions and links are petrol; terracotta survives only in the mark and on cliff marks — one deliberate step off the cream-and-clay default.</li>
+      <li><strong>Verdict band pattern everywhere</strong> (Footing): eyebrow → one sentence → the number, colored by state. Never a KPI card strip.</li>
+      <li><strong>Receipt is the explanation</strong> (demo): same rows, phone to table to paper. No second vocabulary.</li>
+      <li><strong>Inputs are typed, not slid.</strong> Pay is a number in worker units ($/hr + hrs/wk). Pills are the only "slider."</li>
+      <li><strong>Journalism keeps its sources:</strong> exports carry household, policy year, model version and cost basis; figures link back to door ②.</li>
+      <li><strong>Killed:</strong> KPI strip, sliders-as-input, Plain/Caseworker mode toggle (lenses are surfaces, not a switch), professional-identity chrome, the four-stack results page.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+var CURVE=[{"e":0,"n":19978,"t":0,"c":1200,"s":9489,"w":729,"tf":7440,"sm":1120,"cc":0,"mp":0,"cb":0,"md":30131},{"e":1000,"n":21067,"t":81,"c":1700,"s":9489,"w":729,"tf":7110,"sm":1120,"cc":1055,"mp":0,"cb":1055,"md":30131},{"e":2000,"n":22156,"t":162,"c":2200,"s":9489,"w":729,"tf":6780,"sm":1120,"cc":2111,"mp":0,"cb":2111,"md":30131},{"e":3000,"n":23312,"t":243,"c":2779,"s":9489,"w":729,"tf":6450,"sm":1120,"cc":3154,"mp":0,"cb":3166,"md":30131},{"e":4000,"n":24551,"t":324,"c":3429,"s":9489,"w":729,"tf":6120,"sm":1120,"cc":4209,"mp":0,"cb":4221,"md":30131},{"e":5000,"n":25783,"t":404,"c":4083,"s":9489,"w":729,"tf":5790,"sm":1120,"cc":5252,"mp":0,"cb":5276,"md":30131},{"e":6000,"n":27022,"t":485,"c":4733,"s":9489,"w":729,"tf":5460,"sm":1120,"cc":6308,"mp":0,"cb":6332,"md":30131},{"e":7000,"n":23131,"t":566,"c":5383,"s":9489,"w":729,"tf":0,"sm":1120,"cc":7363,"mp":0,"cb":7387,"md":30131},{"e":8000,"n":24692,"t":648,"c":6038,"s":9489,"w":729,"tf":0,"sm":1120,"cc":8406,"mp":0,"cb":8442,"md":30131},{"e":9000,"n":26261,"t":729,"c":6688,"s":9489,"w":729,"tf":0,"sm":1120,"cc":9462,"mp":0,"cb":9498,"md":30131},{"e":10000,"n":27823,"t":809,"c":7342,"s":9489,"w":729,"tf":0,"sm":1120,"cc":10505,"mp":0,"cb":10553,"md":30131},{"e":11000,"n":29392,"t":890,"c":7992,"s":9489,"w":729,"tf":0,"sm":1120,"cc":11560,"mp":0,"cb":11608,"md":30131},{"e":12000,"n":30953,"t":971,"c":8646,"s":9489,"w":729,"tf":0,"sm":1120,"cc":12603,"mp":0,"cb":12663,"md":30131},{"e":13000,"n":32522,"t":1052,"c":9296,"s":9489,"w":729,"tf":0,"sm":1120,"cc":13659,"mp":0,"cb":13719,"md":30131},{"e":14000,"n":34083,"t":1133,"c":9950,"s":9489,"w":729,"tf":0,"sm":1120,"cc":14702,"mp":0,"cb":14774,"md":30131},{"e":15000,"n":35527,"t":1213,"c":10600,"s":9363,"w":729,"tf":0,"sm":1120,"cc":15757,"mp":0,"cb":15829,"md":30131},{"e":16000,"n":36847,"t":1295,"c":11254,"s":9123,"w":729,"tf":0,"sm":1120,"cc":16801,"mp":0,"cb":16885,"md":30131},{"e":17000,"n":38188,"t":1376,"c":11904,"s":8895,"w":729,"tf":0,"sm":1120,"cc":17856,"mp":0,"cb":17940,"md":30131},{"e":18000,"n":39509,"t":1456,"c":12557,"s":8655,"w":729,"tf":0,"sm":1120,"cc":18899,"mp":0,"cb":18995,"md":30131},{"e":19000,"n":40451,"t":1537,"c":12880,"s":8439,"w":729,"tf":0,"sm":1120,"cc":19870,"mp":0,"cb":20050,"md":30131},{"e":20000,"n":41271,"t":1618,"c":13033,"s":8199,"w":729,"tf":0,"sm":1120,"cc":20914,"mp":0,"cb":21106,"md":30131},{"e":21000,"n":42101,"t":1699,"c":13187,"s":7968,"w":729,"tf":0,"sm":1120,"cc":21957,"mp":0,"cb":22161,"md":30131},{"e":22000,"n":42924,"t":1780,"c":13340,"s":7731,"w":729,"tf":0,"sm":1120,"cc":23000,"mp":0,"cb":23216,"md":30131},{"e":23000,"n":43745,"t":1860,"c":13493,"s":7491,"w":729,"tf":0,"sm":1120,"cc":24043,"mp":0,"cb":24271,"md":30131},{"e":24000,"n":44535,"t":1942,"c":13617,"s":7251,"w":729,"tf":0,"sm":1120,"cc":25087,"mp":0,"cb":25327,"md":30131},{"e":25000,"n":45063,"t":2060,"c":13503,"s":7011,"w":729,"tf":0,"sm":1120,"cc":26142,"mp":0,"cb":26382,"md":30131},{"e":26000,"n":45462,"t":2186,"c":13268,"s":6783,"w":729,"tf":0,"sm":1120,"cc":27185,"mp":0,"cb":27437,"md":30131},{"e":27000,"n":45155,"t":2310,"c":12460,"s":6591,"w":729,"tf":0,"sm":1120,"cc":28058,"mp":0,"cb":28493,"md":30131},{"e":28000,"n":45452,"t":2434,"c":12250,"s":6411,"w":729,"tf":0,"sm":1120,"cc":28924,"mp":0,"cb":29548,"md":30131},{"e":29000,"n":45771,"t":2560,"c":12031,"s":6219,"w":729,"tf":0,"sm":1120,"cc":29835,"mp":0,"cb":30603,"md":30131},{"e":30000,"n":46073,"t":2684,"c":11808,"s":6024,"w":729,"tf":0,"sm":1120,"cc":30734,"mp":0,"cb":31658,"md":30131},{"e":31000,"n":46382,"t":2810,"c":11588,"s":5823,"w":729,"tf":0,"sm":1120,"cc":31646,"mp":0,"cb":32714,"md":30131},{"e":32000,"n":46683,"t":2934,"c":11361,"s":5631,"w":729,"tf":0,"sm":1120,"cc":32052,"mp":0,"cb":33276,"md":30131},{"e":33000,"n":47000,"t":3059,"c":11139,"s":5439,"w":729,"tf":0,"sm":1120,"cc":31908,"mp":0,"cb":33276,"md":30131},{"e":34000,"n":47286,"t":3184,"c":10910,"s":5235,"w":729,"tf":0,"sm":1120,"cc":31752,"mp":0,"cb":33276,"md":30131},{"e":35000,"n":47581,"t":3309,"c":10687,"s":5022,"w":729,"tf":0,"sm":1120,"cc":31608,"mp":0,"cb":33276,"md":30131},{"e":36000,"n":47771,"t":3434,"c":10455,"s":4725,"w":729,"tf":0,"sm":1120,"cc":31452,"mp":0,"cb":33276,"md":30131},{"e":37000,"n":47987,"t":3559,"c":10231,"s":4434,"w":729,"tf":0,"sm":1120,"cc":31308,"mp":0,"cb":33276,"md":30131},{"e":38000,"n":46778,"t":3684,"c":9995,"s":4146,"w":729,"tf":0,"sm":1120,"cc":31152,"mp":1404,"cb":33276,"md":17298},{"e":39000,"n":46854,"t":3809,"c":9771,"s":3849,"w":729,"tf":0,"sm":1120,"cc":31008,"mp":1538,"cb":33276,"md":17298},{"e":40000,"n":46905,"t":3934,"c":9532,"s":3558,"w":729,"tf":0,"sm":1120,"cc":30852,"mp":1676,"cb":33276,"md":17298},{"e":41000,"n":47012,"t":4059,"c":9306,"s":3261,"w":729,"tf":0,"sm":1120,"cc":30708,"mp":1777,"cb":33276,"md":0},{"e":42000,"n":47077,"t":4183,"c":9064,"s":2973,"w":729,"tf":0,"sm":1120,"cc":30552,"mp":1902,"cb":33276,"md":0},{"e":43000,"n":47162,"t":4308,"c":8837,"s":2682,"w":729,"tf":0,"sm":1120,"cc":30408,"mp":2030,"cb":33276,"md":0},{"e":44000,"n":47207,"t":4433,"c":8592,"s":2385,"w":729,"tf":0,"sm":1120,"cc":30252,"mp":2162,"cb":33276,"md":0},{"e":45000,"n":47266,"t":4558,"c":8325,"s":2094,"w":729,"tf":0,"sm":1120,"cc":30108,"mp":2276,"cb":33276,"md":0},{"e":46000,"n":47267,"t":4683,"c":8034,"s":1806,"w":729,"tf":0,"sm":1120,"cc":29952,"mp":2415,"cb":33276,"md":0},{"e":47000,"n":47261,"t":4808,"c":7737,"s":1509,"w":729,"tf":0,"sm":1120,"cc":29808,"mp":2558,"cb":33276,"md":0},{"e":48000,"n":47251,"t":4932,"c":7445,"s":1218,"w":729,"tf":0,"sm":1120,"cc":29652,"mp":2705,"cb":33276,"md":0},{"e":49000,"n":47261,"t":5058,"c":7149,"s":921,"w":729,"tf":0,"sm":1120,"cc":29508,"mp":2832,"cb":33276,"md":0},{"e":50000,"n":47247,"t":5182,"c":6858,"s":633,"w":729,"tf":0,"sm":1120,"cc":29352,"mp":2987,"cb":33276,"md":0},{"e":51000,"n":47232,"t":5307,"c":6561,"s":342,"w":729,"tf":0,"sm":1120,"cc":29208,"mp":3145,"cb":33276,"md":0},{"e":52000,"n":46285,"t":5432,"c":5870,"s":72,"w":186,"tf":0,"sm":1120,"cc":29052,"mp":3307,"cb":33276,"md":0},{"e":53000,"n":46320,"t":5558,"c":5573,"s":0,"w":0,"tf":0,"sm":1120,"cc":28908,"mp":3447,"cb":33276,"md":0},{"e":54000,"n":46592,"t":5682,"c":5282,"s":0,"w":0,"tf":0,"sm":1120,"cc":28752,"mp":3604,"cb":33276,"md":0},{"e":55000,"n":19063,"t":5807,"c":5777,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":3751,"cb":33276,"md":0},{"e":56000,"n":19404,"t":5932,"c":5394,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":3902,"cb":33276,"md":0},{"e":57000,"n":19763,"t":6057,"c":5011,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4035,"cb":33276,"md":0},{"e":58000,"n":20099,"t":6181,"c":4627,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4191,"cb":33276,"md":0},{"e":59000,"n":20529,"t":6307,"c":4342,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4350,"cb":33276,"md":0},{"e":60000,"n":21122,"t":6432,"c":4222,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4512,"cb":33276,"md":0},{"e":61000,"n":20265,"t":6556,"c":2632,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4655,"cb":33276,"md":0},{"e":62000,"n":20852,"t":6682,"c":2512,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4822,"cb":33276,"md":0},{"e":63000,"n":21437,"t":6806,"c":2392,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4993,"cb":33276,"md":0},{"e":64000,"n":22019,"t":6931,"c":2272,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5166,"cb":33276,"md":0},{"e":65000,"n":22621,"t":7056,"c":2152,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5319,"cb":33276,"md":0},{"e":66000,"n":23197,"t":7181,"c":2032,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5498,"cb":33276,"md":0},{"e":67000,"n":23775,"t":7306,"c":1912,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5675,"cb":33276,"md":0},{"e":68000,"n":24508,"t":7431,"c":1792,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276,"md":0},{"e":69000,"n":25263,"t":7556,"c":1672,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276,"md":0},{"e":70000,"n":26018,"t":7681,"c":1552,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276,"md":0},{"e":71000,"n":26773,"t":7806,"c":1432,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276,"md":0},{"e":72000,"n":27528,"t":7931,"c":1312,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276,"md":0},{"e":73000,"n":27309,"t":8055,"c":1192,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":6672,"cb":33276,"md":0},{"e":74000,"n":27883,"t":8180,"c":1072,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":6853,"cb":33276,"md":0},{"e":75000,"n":28454,"t":8305,"c":952,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7037,"cb":33276,"md":0},{"e":76000,"n":28963,"t":8430,"c":772,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7223,"cb":33276,"md":0},{"e":77000,"n":29553,"t":8555,"c":652,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7388,"cb":33276,"md":0},{"e":78000,"n":29857,"t":8680,"c":272,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7579,"cb":33276,"md":0},{"e":79000,"n":30419,"t":8805,"c":152,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7772,"cb":33276,"md":0},{"e":80000,"n":30918,"t":8958,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7968,"cb":33276,"md":0},{"e":81000,"n":31574,"t":9202,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8068,"cb":33276,"md":0},{"e":82000,"n":32169,"t":9508,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8167,"cb":33276,"md":0},{"e":83000,"n":32825,"t":9752,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8267,"cb":33276,"md":0},{"e":84000,"n":33420,"t":10058,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8366,"cb":33276,"md":0},{"e":85000,"n":34076,"t":10302,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8466,"cb":33276,"md":0},{"e":86000,"n":34671,"t":10607,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8566,"cb":33276,"md":0},{"e":87000,"n":35327,"t":10852,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8665,"cb":33276,"md":0},{"e":88000,"n":35922,"t":11157,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8765,"cb":33276,"md":0},{"e":89000,"n":36578,"t":11402,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8864,"cb":33276,"md":0},{"e":90000,"n":37173,"t":11707,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8964,"cb":33276,"md":0},{"e":91000,"n":37829,"t":11951,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9064,"cb":33276,"md":0},{"e":92000,"n":38384,"t":12297,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9163,"cb":33276,"md":0},{"e":93000,"n":38940,"t":12641,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9263,"cb":33276,"md":0},{"e":94000,"n":39435,"t":13047,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9362,"cb":33276,"md":0},{"e":95000,"n":39991,"t":13391,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9462,"cb":33276,"md":0},{"e":96000,"n":40486,"t":13796,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9562,"cb":33276,"md":0},{"e":97000,"n":41042,"t":14141,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9661,"cb":33276,"md":0},{"e":98000,"n":41537,"t":14546,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9761,"cb":33276,"md":0},{"e":99000,"n":42093,"t":14891,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9860,"cb":33276,"md":0},{"e":100000,"n":42588,"t":15296,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9960,"cb":33276,"md":0},{"e":101000,"n":43144,"t":15640,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10060,"cb":33276,"md":0},{"e":102000,"n":43639,"t":16046,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10159,"cb":33276,"md":0},{"e":103000,"n":44195,"t":16390,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10259,"cb":33276,"md":0},{"e":104000,"n":44690,"t":16796,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10358,"cb":33276,"md":0},{"e":105000,"n":45246,"t":17140,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10458,"cb":33276,"md":0},{"e":106000,"n":45801,"t":17485,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10558,"cb":33276,"md":0},{"e":107000,"n":43636,"t":17831,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":108000,"n":44292,"t":18175,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":109000,"n":44947,"t":18520,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":110000,"n":45602,"t":18865,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":111000,"n":46257,"t":19210,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":112000,"n":46912,"t":19555,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":113000,"n":47567,"t":19900,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":114000,"n":48222,"t":20245,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":115000,"n":48877,"t":20590,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":116000,"n":49532,"t":20935,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":117000,"n":50187,"t":21280,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":118000,"n":50843,"t":21624,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":119000,"n":51498,"t":21969,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":120000,"n":52153,"t":22314,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":121000,"n":52808,"t":22659,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":122000,"n":53463,"t":23004,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":123000,"n":54118,"t":23349,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":124000,"n":54773,"t":23694,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":125000,"n":55428,"t":24039,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":126000,"n":56083,"t":24384,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":127000,"n":56738,"t":24729,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":128000,"n":57394,"t":25073,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":129000,"n":58049,"t":25418,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":130000,"n":58701,"t":25766,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":131000,"n":59336,"t":26131,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":132000,"n":59971,"t":26496,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":133000,"n":60606,"t":26861,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":134000,"n":61241,"t":27226,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":135000,"n":61876,"t":27591,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":136000,"n":62511,"t":27956,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":137000,"n":63146,"t":28321,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":138000,"n":63782,"t":28685,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":139000,"n":64417,"t":29050,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":140000,"n":65052,"t":29415,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":141000,"n":65687,"t":29780,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":142000,"n":66322,"t":30145,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":143000,"n":66957,"t":30510,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":144000,"n":67592,"t":30875,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":145000,"n":68227,"t":31240,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":146000,"n":68862,"t":31605,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":147000,"n":69497,"t":31970,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":148000,"n":70133,"t":32334,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":149000,"n":70768,"t":32699,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0},{"e":150000,"n":71403,"t":33064,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276,"md":0}];
+var BASE=38000, YMAX=6000, XMAX=150000;
+var UNCLAIMED_WIC=true; // Maria is not signed up; her money excludes it until she enrolls
+function nn(p){return p.n-(UNCLAIMED_WIC?p.w:0)}
+function pt(e){for(var i=0;i<CURVE.length;i++)if(CURVE[i].e===e)return CURVE[i];return CURVE[0]}
+function mo(v){return (v<0?-1:1)*Math.round(Math.abs(v)/12)}
+function fmt(v){var n=Math.round(v);return (n<0?"−$":"$")+Math.abs(n).toLocaleString("en-US")}
+function sfmt(v){var n=Math.round(v);if(n===0)return "—";return (n>0?"+$":"−$")+Math.abs(n).toLocaleString("en-US")}
+var ROWS=[
+ ["Pay from work","",function(p){return p.e}],
+ ["Taxes","payroll, federal, state",function(p){return -p.t}],
+ ["Tax credits","EITC + CTC, monthly share",function(p){return p.c}],
+ ["Food money (SNAP)","",function(p){return p.s}],
+ ["School meals","",function(p){return p.sm}],
+ ["Child care help (CCCAP)","",function(p){return p.cc}],
+ ["Health premiums","",function(p){return -p.mp}],
+ ["Child care bill","",function(p){return -p.cb}]
+];
+function render(target){
+  var a=pt(BASE), b=pt(target), same=target===BASE;
+  var d=nn(b)-nn(a), g=b.e-a.e, hr=(target/2080);
+  var band=document.getElementById("band");
+  var eyEl=document.getElementById("band-ey"), hdEl=document.getElementById("band-hd"), sbEl=document.getElementById("band-sb");
+  band.className="band";
+  if(same){
+    band.classList.add("good");
+    eyEl.textContent="Where you are today";
+    hdEl.textContent="You keep about "+fmt(mo(nn(a)))+" a month";
+    sbEl.textContent="Tap a raise to see what you'd keep of it.";
+  }else if(mo(d)<-50){
+    band.classList.add("bad");
+    eyEl.textContent="If your pay goes to $"+hr.toFixed(2)+"/hr";
+    hdEl.textContent="You'd end up about "+fmt(Math.abs(mo(d)))+" a month behind";
+    sbEl.textContent="Child care help ends below this pay. It doesn't come back until about $54.81/hr ($114,000/yr).";
+  }else{
+    band.classList.add(mo(d)<mo(g)*0.25?"warn":"good");
+    eyEl.textContent="If your pay goes to $"+hr.toFixed(2)+"/hr";
+    hdEl.textContent="You'd keep about "+fmt(mo(d))+" of the "+fmt(mo(g))+" a month";
+    sbEl.textContent=mo(d)<mo(g)*0.25?"The raise is real — but smaller SNAP, smaller tax credits and a higher health premium absorb most of it.":"Most of this raise stays with you.";
+  }
+  document.getElementById("rc-title").textContent=same?"Your month, line by line":"Where the "+fmt(mo(g))+" goes";
+  var box=document.getElementById("rc-rows"); box.innerHTML="";
+  ROWS.forEach(function(r){
+    var va=r[2](a), vb=r[2](b), dd=mo(vb-va);
+    var row=document.createElement("div"); row.className="rrow";
+    row.innerHTML='<div class="lb"><span class="nm">'+r[0]+'</span><span class="dl '+(dd>0?"pos":dd<0?"neg":"zero")+'">'+(same?"":sfmt(dd)+"/mo")+'</span></div>'+
+      '<div class="v">'+fmt(mo(va))+'</div><div class="v">'+(same?"":fmt(mo(vb)))+'</div>';
+    box.appendChild(row);
+  });
+  var tot=document.createElement("div"); tot.className="rrow total";
+  tot.innerHTML='<div class="lb"><span class="nm">You keep</span><span class="dl '+(mo(d)>0?"pos":mo(d)<0?"neg":"zero")+'">'+(same?"":sfmt(mo(d))+"/mo")+'</span></div>'+
+    '<div class="v">'+fmt(mo(nn(a)))+'</div><div class="v">'+(same?"":fmt(mo(nn(b))))+'</div>';
+  box.appendChild(tot);
+  var px=function(e){return (e/XMAX*100)}, py=function(n){return (100-(mo(n)/YMAX*100))};
+  var pn=document.getElementById("pin-now"), tp=document.getElementById("pin-tgt"), tag=document.getElementById("pin-tag");
+  var close=!same&&Math.abs(px(b.e)-px(a.e))<4;
+  pn.style.left=px(a.e)+"%"; pn.style.top=py(nn(a))+"%";
+  pn.style.display=close?"none":"block";
+  tp.style.display=same?"none":"block";
+  tp.style.left=px(b.e)+"%"; tp.style.top=py(nn(b))+"%";
+  tag.style.display=close?"block":"none";
+  if(!same){tag.style.left=px(b.e)+"%"; tag.style.top=py(nn(b))+"%"; tag.textContent=sfmt(mo(d))+"/mo";}
+}
+var pills=document.querySelectorAll("#pills .pill");
+pills.forEach(function(p){
+  p.addEventListener("click",function(){
+    pills.forEach(function(q){q.classList.remove("sel")});
+    p.classList.add("sel");
+    render(parseInt(p.getAttribute("data-e"),10));
+  });
+});
+render(42000);
+</script>
+</body>
+</html>

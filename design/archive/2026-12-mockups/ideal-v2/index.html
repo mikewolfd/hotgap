@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotGap — ideal v2: one object, three lenses</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#faf8f5; --canvas:#e6e0d8; --ink:#1a1613; --sub:#574e46; --muted:#756a60;
+  --hair:#ebe5dd; --chipbg:#f2ede6; --accent:#0f5e66; --accent2:#d94f2b;
+  --good:#1f5f3c; --goodbg:#dff0e4; --warn:#9a6c0d; --warnbg:#fbeecb; --cliff:#c03d1d;
+  --bad:#8f251f; --badbg:#f9dede; --badcard:#fdf3ef; --badhair:#f6c3b0;
+  --bar:#2e8b57; --baroff:#e0d9d0; --steel:#2a3d49;
+  --sans:'Libre Franklin',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);font-family:var(--sans);color:#3d3630;-webkit-font-smoothing:antialiased}
+.page{max-width:1280px;margin:0 auto;background:var(--paper);min-height:100vh;box-shadow:0 0 60px rgba(26,22,19,.12)}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--hair);display:flex;align-items:center;gap:22px;padding:10px 28px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:19px;letter-spacing:-.02em;color:var(--ink);display:flex;align-items:center;gap:8px;min-height:44px}
+.brand .mk{width:17px;height:11px;border-bottom:3px solid var(--accent2);border-right:3px solid var(--accent2)}
+.who{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:8px;min-height:44px;flex-wrap:wrap}
+.who strong{color:var(--ink)}
+.who .dot{color:#c2b8ad}
+.who .edit{font-weight:600;color:var(--accent);background:none;border:none;font:600 13px var(--sans);cursor:pointer;min-height:44px;padding:0 6px}
+.lens{margin-left:auto;display:flex;gap:6px;align-items:center}
+.lens .lbl{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.lz{font:600 13px var(--sans);padding:0 16px;min-height:44px;border-radius:999px;border:1.5px solid #c2b8ad;background:#fff;color:var(--sub);cursor:pointer;white-space:nowrap}
+.lz.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* comparison bar */
+.cmpbar{position:sticky;top:65px;z-index:29;background:var(--paper);border-bottom:1px solid var(--hair);padding:10px 28px;display:flex;gap:8px;align-items:center;overflow-x:auto}
+.cmpbar .lbl{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);flex-shrink:0}
+.pill{flex-shrink:0;font:600 13.5px var(--sans);padding:0 16px;min-height:44px;border-radius:999px;border:1.5px solid #c2b8ad;background:#fff;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.pill small{font:500 10.5px var(--mono);color:var(--muted)}
+.pill.sel{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pill.sel small{color:#cfc8c0}
+
+/* shared */
+.band{border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:5px}
+.band .ey{font:600 10.5px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.band .hd{font-weight:800;font-size:22px;line-height:1.2;letter-spacing:-.015em;text-wrap:pretty}
+.band .sb{font-size:13px;line-height:1.5}
+.band.warn{background:var(--warnbg)}.band.warn .ey,.band.warn .hd,.band.warn .sb{color:var(--warn)}
+.band.good{background:var(--goodbg)}.band.good .ey,.band.good .hd,.band.good .sb{color:var(--good)}
+.band.bad{background:var(--badbg)}.band.bad .ey,.band.bad .hd,.band.bad .sb{color:var(--bad)}
+.btn{font:600 14px var(--sans);padding:0 18px;min-height:44px;border-radius:8px;cursor:pointer}
+.btn.pri{border:none;background:var(--accent);color:#fff}
+.btn.sec{border:1.5px solid #c2b8ad;background:#fff;color:var(--ink)}
+.prov{font:400 11.5px var(--mono);color:var(--muted);line-height:1.6}
+.estline{font-size:12px;color:var(--muted);text-align:center;padding:16px 0 28px}
+.axis{display:flex;justify-content:space-between;font:500 10px var(--mono);color:var(--muted);margin-top:6px}
+.dl.neg{color:var(--bad)} .dl.pos{color:var(--good)} .dl.zero{color:#9b8f83}
+
+/* lens 1 */
+.l1{padding:22px 28px 10px;display:flex;flex-direction:column;gap:16px}
+.found{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--goodbg);border:1px solid #bfe0cb;border-left:4px solid var(--good);border-radius:12px;padding:12px 18px}
+.found .fx{font-size:13.5px;line-height:1.5;color:var(--good)}
+.found .fx strong{font-weight:800}
+.dgrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:18px;align-items:start}
+.dcard{background:#fff;border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+.dcard .hd{padding:13px 20px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;align-items:baseline}
+.dcard .hd .t{font-weight:700;font-size:16px;color:var(--ink)}
+.dcard .hd .s{font-size:12px;color:var(--muted)}
+.ptable{width:100%;border-collapse:collapse}
+.ptable th{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:right;padding:11px 14px;border-bottom:1px solid var(--hair)}
+.ptable th:first-child{text-align:left}
+.ptable th .pin{display:block;font:600 13px var(--sans);text-transform:none;letter-spacing:0;color:var(--ink);margin-bottom:1px}
+.ptable td{padding:8px 14px;border-bottom:1px solid var(--chipbg);font:500 13px var(--mono);color:#3d3630;text-align:right;white-space:nowrap}
+.ptable td:first-child{font-family:var(--sans);font-weight:600;color:var(--ink);text-align:left}
+.ptable td small{display:block;font:400 11px var(--sans);color:var(--muted)}
+.ptable .d{font-weight:600;font-size:11px;display:block}
+.ptable tr.tot td{background:var(--chipbg);font-weight:700;color:var(--ink);font-size:14px}
+.ladrow{display:grid;grid-template-columns:150px 1fr 74px;gap:12px;padding:8px 20px;border-bottom:1px solid var(--chipbg);align-items:center}
+.ladrow:last-child{border-bottom:none}
+.ladrow .nm{font-weight:600;font-size:12.5px;color:var(--ink)}
+.ladrow .nm small{display:block;font-weight:400;font-size:10.5px;color:var(--muted)}
+.ladrow .tr{position:relative;height:26px}
+.ladrow .tr .bar{position:absolute;top:8px;height:10px;border-radius:3px;background:var(--bar)}
+.ladrow .tr .bar.off{background:var(--baroff)}
+.ladrow .tr .bar.could{background:repeating-linear-gradient(45deg,#2e8b57 0 6px,#bfe0cb 6px 10px)}
+.ladrow .tr .end{position:absolute;top:2px;transform:translateX(5px);font:600 10px/22px var(--mono);white-space:nowrap;color:var(--muted)}
+.ladrow .tr .end.loss{color:var(--cliff)}
+.ladrow .tr .me{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink)}
+.ladrow .val{font:600 12px var(--mono);text-align:right;color:var(--good)}
+.ladrow .val.none{color:#9b8f83}
+.ladfoot{display:flex;gap:18px;padding:10px 20px;font-size:11.5px;color:var(--sub);flex-wrap:wrap}
+.ladfoot .k{display:flex;align-items:center;gap:6px}
+.ladfoot .sw{width:16px;height:9px;border-radius:3px}
+.l1actions{display:flex;gap:10px}
+
+/* lens 2 */
+.l2{max-width:430px;margin:0 auto;padding:22px 20px 10px;display:flex;flex-direction:column;gap:14px}
+.chartcard{background:#fff;border:1px solid var(--hair);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.chartcard .cl{display:flex;justify-content:space-between;align-items:baseline}
+.chartcard .cl .t{font-weight:700;font-size:14px;color:var(--ink)}
+.chartcard .cl .r{font:500 10.5px var(--mono);color:var(--muted)}
+.headsup{background:var(--badcard);border:1px solid var(--badhair);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:5px}
+.headsup .t{font-weight:700;font-size:15px;color:#7c2716}
+.headsup .b{font-size:13.5px;line-height:1.5;color:#5f2114;text-wrap:pretty}
+.receipt{background:#fff;border:1px solid var(--hair);border-radius:16px;overflow:hidden}
+.receipt .rhead{padding:13px 16px 9px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--hair)}
+.receipt .rhead .t{font-weight:700;font-size:15px;color:var(--ink)}
+.receipt .rhead .cols{font:600 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rrow{display:grid;grid-template-columns:1fr 62px 62px;gap:8px;padding:9px 16px;border-bottom:1px solid var(--chipbg);align-items:center}
+.rrow:last-child{border-bottom:none}
+.rrow .lb{display:flex;flex-direction:column;gap:1px}
+.rrow .lb .nm{font-weight:600;font-size:13px;color:var(--ink)}
+.rrow .lb .dl{font:600 11px var(--mono)}
+.rrow .v{font:500 12.5px var(--mono);color:#3d3630;text-align:right}
+.rrow.total{background:var(--chipbg)}
+.rrow.total .nm{font-weight:800;font-size:14px}
+.rrow.total .v{font-weight:700;color:var(--ink)}
+.cta{font:600 16px var(--sans);padding:16px;min-height:44px;border-radius:12px;border:none;background:var(--accent);color:#fff;cursor:pointer;width:100%}
+
+/* lens 3 */
+.l3{padding:26px 32px 10px;display:flex;flex-direction:column;gap:16px}
+.l3 h2{margin:0;font-weight:800;font-size:30px;letter-spacing:-.02em;color:var(--ink)}
+.l3 .dek{margin:0;font-size:15px;line-height:1.55;color:var(--sub);max-width:820px;text-wrap:pretty}
+.anno{position:absolute;max-width:210px;background:#fff;border:1px solid var(--hair);border-left:3px solid var(--cliff);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.45;color:var(--sub);box-shadow:0 2px 10px rgba(26,22,19,.08)}
+.anno strong{color:var(--ink)}
+.anno.steel{border-left-color:var(--steel)}
+.anno.green{border-left-color:#2e8b57}
+.legend{display:flex;gap:20px;font-size:12.5px;color:var(--sub);align-items:center;flex-wrap:wrap}
+.legend .k{display:flex;align-items:center;gap:7px}
+.legend .ln{width:20px;height:0;border-top:3px solid var(--ink)}
+.legend .ln.tx{border-top:3px dashed var(--steel)}
+.exportrow{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--hair);padding-top:14px;flex-wrap:wrap}
+.exportrow .st{font:400 11.5px var(--mono);color:var(--muted);line-height:1.6;max-width:640px}
+.gridlab{position:absolute;left:8px;transform:translateY(-50%);font:500 10px var(--mono);color:var(--muted);background:var(--paper);padding:0 4px}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="topbar">
+    <div class="brand"><span class="mk"></span>HotGap</div>
+    <div class="who">
+      <span><strong>Maria R.</strong> · kids 3 &amp; 7</span><span class="dot">·</span>
+      <span>El Paso County, CO</span><span class="dot">·</span>
+      <span>$18.27/hr × 40 hrs</span>
+      <button class="edit">Edit</button>
+    </div>
+    <div class="lens">
+      <span class="lbl">Lens</span>
+      <button class="lz on" data-lens="1">① Helping Maria</button>
+      <button class="lz" data-lens="2">② Maria's view</button>
+      <button class="lz" data-lens="3">③ The story</button>
+    </div>
+  </div>
+
+  <div class="cmpbar">
+    <span class="lbl">Compare</span>
+    <button class="pill" data-e="38000">Now<small>$18.27/hr</small></button>
+    <button class="pill" data-e="40000">+$1/hr<small>$19.23</small></button>
+    <button class="pill sel" data-e="42000">+$2/hr<small>$20.19</small></button>
+    <button class="pill" data-e="48000">+$5/hr<small>$23.08</small></button>
+    <button class="pill" data-e="114000">Clear of drops<small>$54.81/hr</small></button>
+  </div>
+
+  <div id="body">
+    <!-- STATIC DEFAULT: lens ①, target $42,000 ($20.19/hr). JS re-renders this same state on load. -->
+    <div class="l1">
+      <div class="band warn">
+        <span class="ey">If Maria's pay goes to $20.19/hr</span>
+        <span class="hd">She'd keep about $25 of the $333 a month</span>
+        <span class="sb">The raise is real — but smaller SNAP, smaller tax credits and a higher health premium absorb most of it.</span>
+      </div>
+      <div class="found">
+        <div class="fx"><strong>Found money: WIC, about $61/mo.</strong> Maria appears eligible today and isn't signed up — and stays eligible until about $52,000/yr. Housing help and Head Start exist too, but they're waitlisted: HotGap names them and never counts them.</div>
+        <button class="btn sec">Add to handout</button>
+      </div>
+      <div class="dgrid">
+        <div class="dcard">
+          <div class="hd"><span class="t">Monthly money, side by side</span><span class="s">per month</span></div>
+          <table class="ptable">
+            <tr><th>Per month</th><th><span class="pin">Now</span>$18.27/hr</th><th><span class="pin">+$2/hr</span>$20.19/hr</th><th><span class="pin">Lead shift</span>$26.44/hr</th></tr>
+            <tr><td>Pay from work</td><td>$3,167</td><td>$3,500 <span class="d dl pos">+$333</span></td><td>$4,583 <span class="d dl pos">+$1,417</span></td></tr>
+            <tr><td>Taxes<small>payroll, federal, state</small></td><td>−$307</td><td>−$349 <span class="d dl neg">−$42</span></td><td>−$484 <span class="d dl neg">−$177</span></td></tr>
+            <tr><td>Tax credits<small>EITC + CTC, monthly share</small></td><td>$833</td><td>$755 <span class="d dl neg">−$78</span></td><td>$481 <span class="d dl neg">−$352</span></td></tr>
+            <tr><td>Food money (SNAP)</td><td>$346</td><td>$248 <span class="d dl neg">−$98</span></td><td>$0 <span class="d dl neg">−$346</span></td></tr>
+            <tr><td>School meals<small>age-7 child</small></td><td>$93</td><td>$93 <span class="d dl zero">—</span></td><td>$93 <span class="d dl zero">—</span></td></tr>
+            <tr><td>Child care help (CCCAP)</td><td>$2,596</td><td>$2,546 <span class="d dl neg">−$50</span></td><td>$0 <span class="d dl neg">−$2,596</span></td></tr>
+            <tr><td>Health premiums</td><td>−$117</td><td>−$159 <span class="d dl neg">−$42</span></td><td>−$313 <span class="d dl neg">−$196</span></td></tr>
+            <tr><td>Child care bill</td><td>−$2,773</td><td>−$2,773 <span class="d dl zero">—</span></td><td>−$2,773 <span class="d dl zero">—</span></td></tr>
+            <tr class="tot"><td>She keeps</td><td>$3,837</td><td>$3,862 <span class="d dl pos">+$25</span></td><td>$1,589 <span class="d dl neg">−$2,249</span></td></tr>
+          </table>
+        </div>
+        <div class="dcard">
+          <div class="hd"><span class="t">Where each program ends</span><span class="s">$0 – $150k/yr · line = pay being compared</span></div>
+          <div class="ladrow"><div class="nm">Food money<small>SNAP</small></div><div class="tr"><div class="bar" style="left:0;width:34.7%"></div><div class="end" style="left:34.7%">$52k · $25/hr</div><div class="me" style="left:28%"></div></div><div class="val">$346</div></div>
+          <div class="ladrow"><div class="nm">Child care help<small>CCCAP</small></div><div class="tr"><div class="bar" style="left:0;width:36.7%"></div><div class="end loss" style="left:36.7%">$55k −$2,294/mo</div><div class="me" style="left:28%"></div></div><div class="val">$2,596</div></div>
+          <div class="ladrow"><div class="nm">WIC<small>could get — not signed up</small></div><div class="tr"><div class="bar could" style="left:0;width:34.7%"></div><div class="end" style="left:34.7%">$52k</div><div class="me" style="left:28%"></div></div><div class="val">+$61</div></div>
+          <div class="ladrow"><div class="nm">School meals</div><div class="tr"><div class="bar" style="left:0;width:100%"></div><div class="end" style="left:97%;color:#2e8b57">→</div><div class="me" style="left:28%"></div></div><div class="val">$93</div></div>
+          <div class="ladrow"><div class="nm">Kids' coverage<small>Medicaid → CHIP, then marketplace</small></div><div class="tr"><div class="bar" style="left:0;width:48%"></div><div class="end" style="left:48%">to $72k</div><div class="me" style="left:28%"></div></div><div class="val">covered</div></div>
+          <div class="ladrow"><div class="nm">Tax credits<small>EITC + CTC</small></div><div class="tr"><div class="bar" style="left:0;width:52.7%"></div><div class="end" style="left:52.7%">taper to $79k</div><div class="me" style="left:28%"></div></div><div class="val">$833</div></div>
+          <div class="ladrow"><div class="nm">Cash help<small>TANF</small></div><div class="tr"><div class="bar off" style="left:0;width:4%"></div><div class="end" style="left:4%">ended at $6k</div><div class="me" style="left:28%"></div></div><div class="val none">—</div></div>
+          <div class="ladfoot">
+            <span class="k"><span class="sw" style="background:var(--bar)"></span>She gets it now</span>
+            <span class="k"><span class="sw" style="background:var(--baroff)"></span>Not at her pay</span>
+            <span class="k"><span class="sw" style="background:repeating-linear-gradient(45deg,#2e8b57 0 6px,#bfe0cb 6px 10px)"></span>Could get — not signed up</span>
+            <span class="k"><span style="font:600 11px var(--mono);color:var(--cliff)">−$120</span>&nbsp;Drop at the cutoff</span>
+          </div>
+        </div>
+      </div>
+      <div class="l1actions"><button class="btn pri">Print handout</button><button class="btn sec">+ Pin a scenario</button></div>
+      <div class="prov">Model: policyengine-us 2.145.7 · swept 2026-12-03 · timing: SNAP &amp; CCCAP changes usually land at the next redetermination — confirm dates on the notice.</div>
+    </div>
+    <div class="estline">Estimates from public rules, not a decision from any agency.</div>
+  </div>
+
+</div>
+<script>
+var CO=[{"e":0,"n":19978,"t":0,"c":1200,"s":9489,"w":729,"tf":7440,"sm":1120,"cc":0,"mp":0,"cb":0},{"e":1000,"n":21067,"t":81,"c":1700,"s":9489,"w":729,"tf":7110,"sm":1120,"cc":1055,"mp":0,"cb":1055},{"e":2000,"n":22156,"t":162,"c":2200,"s":9489,"w":729,"tf":6780,"sm":1120,"cc":2111,"mp":0,"cb":2111},{"e":3000,"n":23312,"t":243,"c":2779,"s":9489,"w":729,"tf":6450,"sm":1120,"cc":3154,"mp":0,"cb":3166},{"e":4000,"n":24551,"t":324,"c":3429,"s":9489,"w":729,"tf":6120,"sm":1120,"cc":4209,"mp":0,"cb":4221},{"e":5000,"n":25783,"t":404,"c":4083,"s":9489,"w":729,"tf":5790,"sm":1120,"cc":5252,"mp":0,"cb":5276},{"e":6000,"n":27022,"t":485,"c":4733,"s":9489,"w":729,"tf":5460,"sm":1120,"cc":6308,"mp":0,"cb":6332},{"e":7000,"n":23131,"t":566,"c":5383,"s":9489,"w":729,"tf":0,"sm":1120,"cc":7363,"mp":0,"cb":7387},{"e":8000,"n":24692,"t":648,"c":6038,"s":9489,"w":729,"tf":0,"sm":1120,"cc":8406,"mp":0,"cb":8442},{"e":9000,"n":26261,"t":729,"c":6688,"s":9489,"w":729,"tf":0,"sm":1120,"cc":9462,"mp":0,"cb":9498},{"e":10000,"n":27823,"t":809,"c":7342,"s":9489,"w":729,"tf":0,"sm":1120,"cc":10505,"mp":0,"cb":10553},{"e":11000,"n":29392,"t":890,"c":7992,"s":9489,"w":729,"tf":0,"sm":1120,"cc":11560,"mp":0,"cb":11608},{"e":12000,"n":30953,"t":971,"c":8646,"s":9489,"w":729,"tf":0,"sm":1120,"cc":12603,"mp":0,"cb":12663},{"e":13000,"n":32522,"t":1052,"c":9296,"s":9489,"w":729,"tf":0,"sm":1120,"cc":13659,"mp":0,"cb":13719},{"e":14000,"n":34083,"t":1133,"c":9950,"s":9489,"w":729,"tf":0,"sm":1120,"cc":14702,"mp":0,"cb":14774},{"e":15000,"n":35527,"t":1213,"c":10600,"s":9363,"w":729,"tf":0,"sm":1120,"cc":15757,"mp":0,"cb":15829},{"e":16000,"n":36847,"t":1295,"c":11254,"s":9123,"w":729,"tf":0,"sm":1120,"cc":16801,"mp":0,"cb":16885},{"e":17000,"n":38188,"t":1376,"c":11904,"s":8895,"w":729,"tf":0,"sm":1120,"cc":17856,"mp":0,"cb":17940},{"e":18000,"n":39509,"t":1456,"c":12557,"s":8655,"w":729,"tf":0,"sm":1120,"cc":18899,"mp":0,"cb":18995},{"e":19000,"n":40451,"t":1537,"c":12880,"s":8439,"w":729,"tf":0,"sm":1120,"cc":19870,"mp":0,"cb":20050},{"e":20000,"n":41271,"t":1618,"c":13033,"s":8199,"w":729,"tf":0,"sm":1120,"cc":20914,"mp":0,"cb":21106},{"e":21000,"n":42101,"t":1699,"c":13187,"s":7968,"w":729,"tf":0,"sm":1120,"cc":21957,"mp":0,"cb":22161},{"e":22000,"n":42924,"t":1780,"c":13340,"s":7731,"w":729,"tf":0,"sm":1120,"cc":23000,"mp":0,"cb":23216},{"e":23000,"n":43745,"t":1860,"c":13493,"s":7491,"w":729,"tf":0,"sm":1120,"cc":24043,"mp":0,"cb":24271},{"e":24000,"n":44535,"t":1942,"c":13617,"s":7251,"w":729,"tf":0,"sm":1120,"cc":25087,"mp":0,"cb":25327},{"e":25000,"n":45063,"t":2060,"c":13503,"s":7011,"w":729,"tf":0,"sm":1120,"cc":26142,"mp":0,"cb":26382},{"e":26000,"n":45462,"t":2186,"c":13268,"s":6783,"w":729,"tf":0,"sm":1120,"cc":27185,"mp":0,"cb":27437},{"e":27000,"n":45155,"t":2310,"c":12460,"s":6591,"w":729,"tf":0,"sm":1120,"cc":28058,"mp":0,"cb":28493},{"e":28000,"n":45452,"t":2434,"c":12250,"s":6411,"w":729,"tf":0,"sm":1120,"cc":28924,"mp":0,"cb":29548},{"e":29000,"n":45771,"t":2560,"c":12031,"s":6219,"w":729,"tf":0,"sm":1120,"cc":29835,"mp":0,"cb":30603},{"e":30000,"n":46073,"t":2684,"c":11808,"s":6024,"w":729,"tf":0,"sm":1120,"cc":30734,"mp":0,"cb":31658},{"e":31000,"n":46382,"t":2810,"c":11588,"s":5823,"w":729,"tf":0,"sm":1120,"cc":31646,"mp":0,"cb":32714},{"e":32000,"n":46683,"t":2934,"c":11361,"s":5631,"w":729,"tf":0,"sm":1120,"cc":32052,"mp":0,"cb":33276},{"e":33000,"n":47000,"t":3059,"c":11139,"s":5439,"w":729,"tf":0,"sm":1120,"cc":31908,"mp":0,"cb":33276},{"e":34000,"n":47286,"t":3184,"c":10910,"s":5235,"w":729,"tf":0,"sm":1120,"cc":31752,"mp":0,"cb":33276},{"e":35000,"n":47581,"t":3309,"c":10687,"s":5022,"w":729,"tf":0,"sm":1120,"cc":31608,"mp":0,"cb":33276},{"e":36000,"n":47771,"t":3434,"c":10455,"s":4725,"w":729,"tf":0,"sm":1120,"cc":31452,"mp":0,"cb":33276},{"e":37000,"n":47987,"t":3559,"c":10231,"s":4434,"w":729,"tf":0,"sm":1120,"cc":31308,"mp":0,"cb":33276},{"e":38000,"n":46778,"t":3684,"c":9995,"s":4146,"w":729,"tf":0,"sm":1120,"cc":31152,"mp":1404,"cb":33276},{"e":39000,"n":46854,"t":3809,"c":9771,"s":3849,"w":729,"tf":0,"sm":1120,"cc":31008,"mp":1538,"cb":33276},{"e":40000,"n":46905,"t":3934,"c":9532,"s":3558,"w":729,"tf":0,"sm":1120,"cc":30852,"mp":1676,"cb":33276},{"e":41000,"n":47012,"t":4059,"c":9306,"s":3261,"w":729,"tf":0,"sm":1120,"cc":30708,"mp":1777,"cb":33276},{"e":42000,"n":47077,"t":4183,"c":9064,"s":2973,"w":729,"tf":0,"sm":1120,"cc":30552,"mp":1902,"cb":33276},{"e":43000,"n":47162,"t":4308,"c":8837,"s":2682,"w":729,"tf":0,"sm":1120,"cc":30408,"mp":2030,"cb":33276},{"e":44000,"n":47207,"t":4433,"c":8592,"s":2385,"w":729,"tf":0,"sm":1120,"cc":30252,"mp":2162,"cb":33276},{"e":45000,"n":47266,"t":4558,"c":8325,"s":2094,"w":729,"tf":0,"sm":1120,"cc":30108,"mp":2276,"cb":33276},{"e":46000,"n":47267,"t":4683,"c":8034,"s":1806,"w":729,"tf":0,"sm":1120,"cc":29952,"mp":2415,"cb":33276},{"e":47000,"n":47261,"t":4808,"c":7737,"s":1509,"w":729,"tf":0,"sm":1120,"cc":29808,"mp":2558,"cb":33276},{"e":48000,"n":47251,"t":4932,"c":7445,"s":1218,"w":729,"tf":0,"sm":1120,"cc":29652,"mp":2705,"cb":33276},{"e":49000,"n":47261,"t":5058,"c":7149,"s":921,"w":729,"tf":0,"sm":1120,"cc":29508,"mp":2832,"cb":33276},{"e":50000,"n":47247,"t":5182,"c":6858,"s":633,"w":729,"tf":0,"sm":1120,"cc":29352,"mp":2987,"cb":33276},{"e":51000,"n":47232,"t":5307,"c":6561,"s":342,"w":729,"tf":0,"sm":1120,"cc":29208,"mp":3145,"cb":33276},{"e":52000,"n":46285,"t":5432,"c":5870,"s":72,"w":186,"tf":0,"sm":1120,"cc":29052,"mp":3307,"cb":33276},{"e":53000,"n":46320,"t":5558,"c":5573,"s":0,"w":0,"tf":0,"sm":1120,"cc":28908,"mp":3447,"cb":33276},{"e":54000,"n":46592,"t":5682,"c":5282,"s":0,"w":0,"tf":0,"sm":1120,"cc":28752,"mp":3604,"cb":33276},{"e":55000,"n":19063,"t":5807,"c":5777,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":3751,"cb":33276},{"e":56000,"n":19404,"t":5932,"c":5394,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":3902,"cb":33276},{"e":57000,"n":19763,"t":6057,"c":5011,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4035,"cb":33276},{"e":58000,"n":20099,"t":6181,"c":4627,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4191,"cb":33276},{"e":59000,"n":20529,"t":6307,"c":4342,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4350,"cb":33276},{"e":60000,"n":21122,"t":6432,"c":4222,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4512,"cb":33276},{"e":61000,"n":20265,"t":6556,"c":2632,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4655,"cb":33276},{"e":62000,"n":20852,"t":6682,"c":2512,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4822,"cb":33276},{"e":63000,"n":21437,"t":6806,"c":2392,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4993,"cb":33276},{"e":64000,"n":22019,"t":6931,"c":2272,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5166,"cb":33276},{"e":65000,"n":22621,"t":7056,"c":2152,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5319,"cb":33276},{"e":66000,"n":23197,"t":7181,"c":2032,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5498,"cb":33276},{"e":67000,"n":23775,"t":7306,"c":1912,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5675,"cb":33276},{"e":68000,"n":24508,"t":7431,"c":1792,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":69000,"n":25263,"t":7556,"c":1672,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":70000,"n":26018,"t":7681,"c":1552,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":71000,"n":26773,"t":7806,"c":1432,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":72000,"n":27528,"t":7931,"c":1312,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":73000,"n":27309,"t":8055,"c":1192,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":6672,"cb":33276},{"e":74000,"n":27883,"t":8180,"c":1072,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":6853,"cb":33276},{"e":75000,"n":28454,"t":8305,"c":952,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7037,"cb":33276},{"e":76000,"n":28963,"t":8430,"c":772,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7223,"cb":33276},{"e":77000,"n":29553,"t":8555,"c":652,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7388,"cb":33276},{"e":78000,"n":29857,"t":8680,"c":272,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7579,"cb":33276},{"e":79000,"n":30419,"t":8805,"c":152,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7772,"cb":33276},{"e":80000,"n":30918,"t":8958,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7968,"cb":33276},{"e":81000,"n":31574,"t":9202,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8068,"cb":33276},{"e":82000,"n":32169,"t":9508,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8167,"cb":33276},{"e":83000,"n":32825,"t":9752,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8267,"cb":33276},{"e":84000,"n":33420,"t":10058,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8366,"cb":33276},{"e":85000,"n":34076,"t":10302,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8466,"cb":33276},{"e":86000,"n":34671,"t":10607,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8566,"cb":33276},{"e":87000,"n":35327,"t":10852,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8665,"cb":33276},{"e":88000,"n":35922,"t":11157,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8765,"cb":33276},{"e":89000,"n":36578,"t":11402,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8864,"cb":33276},{"e":90000,"n":37173,"t":11707,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8964,"cb":33276},{"e":91000,"n":37829,"t":11951,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9064,"cb":33276},{"e":92000,"n":38384,"t":12297,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9163,"cb":33276},{"e":93000,"n":38940,"t":12641,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9263,"cb":33276},{"e":94000,"n":39435,"t":13047,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9362,"cb":33276},{"e":95000,"n":39991,"t":13391,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9462,"cb":33276},{"e":96000,"n":40486,"t":13796,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9562,"cb":33276},{"e":97000,"n":41042,"t":14141,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9661,"cb":33276},{"e":98000,"n":41537,"t":14546,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9761,"cb":33276},{"e":99000,"n":42093,"t":14891,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9860,"cb":33276},{"e":100000,"n":42588,"t":15296,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9960,"cb":33276},{"e":101000,"n":43144,"t":15640,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10060,"cb":33276},{"e":102000,"n":43639,"t":16046,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10159,"cb":33276},{"e":103000,"n":44195,"t":16390,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10259,"cb":33276},{"e":104000,"n":44690,"t":16796,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10358,"cb":33276},{"e":105000,"n":45246,"t":17140,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10458,"cb":33276},{"e":106000,"n":45801,"t":17485,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10558,"cb":33276},{"e":107000,"n":43636,"t":17831,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":108000,"n":44292,"t":18175,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":109000,"n":44947,"t":18520,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":110000,"n":45602,"t":18865,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":111000,"n":46257,"t":19210,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":112000,"n":46912,"t":19555,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":113000,"n":47567,"t":19900,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":114000,"n":48222,"t":20245,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":115000,"n":48877,"t":20590,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":116000,"n":49532,"t":20935,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":117000,"n":50187,"t":21280,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":118000,"n":50843,"t":21624,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":119000,"n":51498,"t":21969,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":120000,"n":52153,"t":22314,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":121000,"n":52808,"t":22659,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":122000,"n":53463,"t":23004,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":123000,"n":54118,"t":23349,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":124000,"n":54773,"t":23694,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":125000,"n":55428,"t":24039,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":126000,"n":56083,"t":24384,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":127000,"n":56738,"t":24729,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":128000,"n":57394,"t":25073,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":129000,"n":58049,"t":25418,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":130000,"n":58701,"t":25766,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":131000,"n":59336,"t":26131,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":132000,"n":59971,"t":26496,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":133000,"n":60606,"t":26861,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":134000,"n":61241,"t":27226,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":135000,"n":61876,"t":27591,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":136000,"n":62511,"t":27956,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":137000,"n":63146,"t":28321,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":138000,"n":63782,"t":28685,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":139000,"n":64417,"t":29050,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":140000,"n":65052,"t":29415,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":141000,"n":65687,"t":29780,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":142000,"n":66322,"t":30145,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":143000,"n":66957,"t":30510,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":144000,"n":67592,"t":30875,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":145000,"n":68227,"t":31240,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":146000,"n":68862,"t":31605,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":147000,"n":69497,"t":31970,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":148000,"n":70133,"t":32334,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":149000,"n":70768,"t":32699,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":150000,"n":71403,"t":33064,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276}];
+var TX=[{"e":0,"n":15922,"t":0,"c":0,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":0},{"e":1000,"n":15913,"t":77,"c":400,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":1332},{"e":2000,"n":15905,"t":153,"c":800,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":2664},{"e":3000,"n":15971,"t":230,"c":1275,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":3996},{"e":4000,"n":16113,"t":306,"c":1825,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":5328},{"e":5000,"n":16254,"t":383,"c":2375,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":6660},{"e":6000,"n":16395,"t":459,"c":2925,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":7993},{"e":7000,"n":16536,"t":536,"c":3475,"s":9489,"w":729,"tf":4584,"sm":1120,"cc":0,"mp":0,"cb":9325},{"e":8000,"n":16483,"t":612,"c":4025,"s":9489,"w":729,"tf":4389,"sm":1120,"cc":0,"mp":0,"cb":10657},{"e":9000,"n":15954,"t":689,"c":4575,"s":9489,"w":729,"tf":3719,"sm":1120,"cc":0,"mp":0,"cb":11989},{"e":10000,"n":25385,"t":765,"c":5125,"s":9489,"w":729,"tf":0,"sm":1120,"cc":13008,"mp":0,"cb":13321},{"e":11000,"n":26511,"t":841,"c":5675,"s":9489,"w":729,"tf":0,"sm":1120,"cc":13992,"mp":0,"cb":14653},{"e":12000,"n":27635,"t":918,"c":6225,"s":9489,"w":729,"tf":0,"sm":1120,"cc":14975,"mp":0,"cb":15985},{"e":13000,"n":29715,"t":995,"c":6775,"s":9489,"w":729,"tf":0,"sm":1120,"cc":16914,"mp":0,"cb":17317},{"e":14000,"n":30899,"t":1072,"c":7325,"s":9489,"w":729,"tf":0,"sm":1120,"cc":17957,"mp":0,"cb":18649},{"e":15000,"n":32018,"t":1148,"c":7875,"s":9489,"w":729,"tf":0,"sm":1120,"cc":18934,"mp":0,"cb":19981},{"e":16000,"n":33778,"t":1224,"c":8425,"s":9267,"w":729,"tf":0,"sm":1120,"cc":19549,"mp":0,"cb":20088},{"e":17000,"n":34974,"t":1301,"c":8975,"s":9039,"w":729,"tf":0,"sm":1120,"cc":19500,"mp":0,"cb":20088},{"e":18000,"n":36169,"t":1377,"c":9525,"s":8811,"w":729,"tf":0,"sm":1120,"cc":19449,"mp":0,"cb":20088},{"e":19000,"n":37090,"t":1454,"c":9791,"s":8595,"w":729,"tf":0,"sm":1120,"cc":19397,"mp":0,"cb":20088},{"e":20000,"n":37881,"t":1530,"c":9941,"s":8367,"w":729,"tf":0,"sm":1120,"cc":19342,"mp":0,"cb":20088},{"e":21000,"n":38680,"t":1606,"c":10091,"s":8148,"w":729,"tf":0,"sm":1120,"cc":19286,"mp":0,"cb":20088},{"e":22000,"n":39470,"t":1683,"c":10241,"s":7923,"w":729,"tf":0,"sm":1120,"cc":19228,"mp":0,"cb":20088},{"e":23000,"n":40256,"t":1760,"c":10391,"s":7695,"w":729,"tf":0,"sm":1120,"cc":19169,"mp":0,"cb":20088},{"e":24000,"n":41029,"t":1836,"c":10518,"s":7479,"w":729,"tf":0,"sm":1120,"cc":19107,"mp":0,"cb":20088},{"e":25000,"n":41600,"t":1913,"c":10457,"s":7251,"w":729,"tf":0,"sm":1120,"cc":19044,"mp":0,"cb":20088},{"e":26000,"n":42057,"t":1990,"c":10272,"s":7035,"w":729,"tf":0,"sm":1120,"cc":18979,"mp":0,"cb":20088},{"e":27000,"n":41920,"t":2066,"c":10061,"s":6819,"w":729,"tf":0,"sm":1120,"cc":18912,"mp":567,"cb":20088},{"e":28000,"n":42324,"t":2142,"c":9850,"s":6600,"w":729,"tf":0,"sm":1120,"cc":18843,"mp":588,"cb":20088},{"e":29000,"n":42721,"t":2219,"c":9640,"s":6375,"w":729,"tf":0,"sm":1120,"cc":18773,"mp":609,"cb":20088},{"e":30000,"n":43079,"t":2295,"c":9429,"s":6114,"w":729,"tf":0,"sm":1120,"cc":18700,"mp":630,"cb":20088},{"e":31000,"n":43364,"t":2372,"c":9219,"s":5781,"w":729,"tf":0,"sm":1120,"cc":18626,"mp":651,"cb":20088},{"e":32000,"n":43656,"t":2448,"c":9008,"s":5457,"w":729,"tf":0,"sm":1120,"cc":18550,"mp":672,"cb":20088},{"e":33000,"n":43947,"t":2524,"c":8797,"s":5133,"w":729,"tf":0,"sm":1120,"cc":18473,"mp":693,"cb":20088},{"e":34000,"n":44235,"t":2601,"c":8587,"s":4809,"w":729,"tf":0,"sm":1120,"cc":18393,"mp":714,"cb":20088},{"e":35000,"n":44522,"t":2677,"c":8376,"s":4485,"w":729,"tf":0,"sm":1120,"cc":18312,"mp":735,"cb":20088},{"e":36000,"n":44388,"t":2754,"c":8166,"s":4161,"w":729,"tf":0,"sm":1120,"cc":18229,"mp":1175,"cb":20088},{"e":37000,"n":44590,"t":2831,"c":7955,"s":3837,"w":729,"tf":0,"sm":1120,"cc":18144,"mp":1276,"cb":20088},{"e":38000,"n":44773,"t":2908,"c":7744,"s":3522,"w":729,"tf":0,"sm":1120,"cc":18058,"mp":1404,"cb":20088},{"e":39000,"n":44941,"t":2983,"c":7534,"s":3198,"w":729,"tf":0,"sm":1120,"cc":17969,"mp":1538,"cb":20088},{"e":40000,"n":45104,"t":3060,"c":7323,"s":2877,"w":729,"tf":0,"sm":1120,"cc":17879,"mp":1676,"cb":20088},{"e":41000,"n":45309,"t":3137,"c":7113,"s":2562,"w":729,"tf":0,"sm":1120,"cc":17787,"mp":1777,"cb":20088},{"e":42000,"n":45447,"t":3213,"c":6902,"s":2241,"w":729,"tf":0,"sm":1120,"cc":17693,"mp":1937,"cb":20088},{"e":43000,"n":45613,"t":3289,"c":6680,"s":1929,"w":729,"tf":0,"sm":1120,"cc":17597,"mp":2065,"cb":20088},{"e":44000,"n":44519,"t":3366,"c":6359,"s":462,"w":729,"tf":0,"sm":1120,"cc":17500,"mp":2197,"cb":20088},{"e":45000,"n":44855,"t":3443,"c":6063,"s":384,"w":729,"tf":0,"sm":1120,"cc":17401,"mp":2311,"cb":20088},{"e":46000,"n":44859,"t":3520,"c":5768,"s":0,"w":729,"tf":0,"sm":1120,"cc":17300,"mp":2450,"cb":20088},{"e":47000,"n":45242,"t":3596,"c":5473,"s":0,"w":729,"tf":0,"sm":1120,"cc":17197,"mp":2593,"cb":20088},{"e":48000,"n":45620,"t":3671,"c":5178,"s":0,"w":729,"tf":0,"sm":1120,"cc":17092,"mp":2740,"cb":20088},{"e":49000,"n":46016,"t":3750,"c":4886,"s":0,"w":729,"tf":0,"sm":1120,"cc":16986,"mp":2867,"cb":20088},{"e":50000,"n":46023,"t":3826,"c":4593,"s":0,"w":368,"tf":0,"sm":1120,"cc":16878,"mp":3022,"cb":20088},{"e":51000,"n":44884,"t":3902,"c":4301,"s":0,"w":0,"tf":0,"sm":0,"cc":16768,"mp":3195,"cb":20088},{"e":52000,"n":45243,"t":3977,"c":4009,"s":0,"w":0,"tf":0,"sm":0,"cc":16656,"mp":3357,"cb":20088},{"e":53000,"n":45622,"t":4054,"c":3718,"s":0,"w":0,"tf":0,"sm":0,"cc":16543,"mp":3497,"cb":20088},{"e":54000,"n":45983,"t":4130,"c":3428,"s":0,"w":0,"tf":0,"sm":0,"cc":16427,"mp":3654,"cb":20088},{"e":55000,"n":46352,"t":4207,"c":3138,"s":0,"w":0,"tf":0,"sm":0,"cc":16310,"mp":3801,"cb":20088},{"e":56000,"n":46717,"t":4284,"c":2850,"s":0,"w":0,"tf":0,"sm":0,"cc":16191,"mp":3952,"cb":20088},{"e":57000,"n":47166,"t":4361,"c":2552,"s":0,"w":0,"tf":0,"sm":0,"cc":16098,"mp":4035,"cb":20088},{"e":58000,"n":47558,"t":4436,"c":2245,"s":0,"w":0,"tf":0,"sm":0,"cc":16028,"mp":4191,"cb":20088},{"e":59000,"n":48024,"t":4514,"c":2018,"s":0,"w":0,"tf":0,"sm":0,"cc":15958,"mp":4350,"cb":20088},{"e":60000,"n":48620,"t":4590,"c":1922,"s":0,"w":0,"tf":0,"sm":0,"cc":15888,"mp":4512,"cb":20088},{"e":61000,"n":49235,"t":4666,"c":1826,"s":0,"w":0,"tf":0,"sm":0,"cc":15818,"mp":4655,"cb":20088},{"e":62000,"n":49826,"t":4743,"c":1731,"s":0,"w":0,"tf":0,"sm":0,"cc":15748,"mp":4822,"cb":20088},{"e":63000,"n":50413,"t":4820,"c":1636,"s":0,"w":0,"tf":0,"sm":0,"cc":15678,"mp":4993,"cb":20088},{"e":64000,"n":50998,"t":4896,"c":1540,"s":0,"w":0,"tf":0,"sm":0,"cc":15608,"mp":5166,"cb":20088},{"e":65000,"n":51603,"t":4973,"c":1445,"s":0,"w":0,"tf":0,"sm":0,"cc":15538,"mp":5319,"cb":20088},{"e":66000,"n":52182,"t":5049,"c":1349,"s":0,"w":0,"tf":0,"sm":0,"cc":15468,"mp":5498,"cb":20088},{"e":67000,"n":52763,"t":5125,"c":1253,"s":0,"w":0,"tf":0,"sm":0,"cc":15398,"mp":5675,"cb":20088},{"e":68000,"n":53353,"t":5202,"c":1158,"s":0,"w":0,"tf":0,"sm":0,"cc":15328,"mp":5843,"cb":20088},{"e":69000,"n":53963,"t":5279,"c":1063,"s":0,"w":0,"tf":0,"sm":0,"cc":15258,"mp":5991,"cb":20088},{"e":70000,"n":54549,"t":5355,"c":967,"s":0,"w":0,"tf":0,"sm":0,"cc":15188,"mp":6163,"cb":20088},{"e":71000,"n":55132,"t":5432,"c":872,"s":0,"w":0,"tf":0,"sm":0,"cc":15118,"mp":6338,"cb":20088},{"e":72000,"n":55713,"t":5508,"c":776,"s":0,"w":0,"tf":0,"sm":0,"cc":15048,"mp":6515,"cb":20088},{"e":73000,"n":56314,"t":5584,"c":680,"s":0,"w":0,"tf":0,"sm":0,"cc":14978,"mp":6672,"cb":20088},{"e":74000,"n":56891,"t":5661,"c":585,"s":0,"w":0,"tf":0,"sm":0,"cc":14908,"mp":6853,"cb":20088},{"e":75000,"n":57465,"t":5738,"c":490,"s":0,"w":0,"tf":0,"sm":0,"cc":14838,"mp":7037,"cb":20088},{"e":76000,"n":57984,"t":5814,"c":341,"s":0,"w":0,"tf":0,"sm":0,"cc":14768,"mp":7223,"cb":20088},{"e":77000,"n":58576,"t":5891,"c":245,"s":0,"w":0,"tf":0,"sm":0,"cc":14698,"mp":7388,"cb":20088},{"e":78000,"n":44638,"t":5967,"c":272,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":7579,"cb":20088},{"e":79000,"n":45248,"t":6044,"c":152,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":7772,"cb":20088},{"e":80000,"n":45796,"t":6148,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":7968,"cb":20088},{"e":81000,"n":46500,"t":6344,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8068,"cb":20088},{"e":82000,"n":47144,"t":6601,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8167,"cb":20088},{"e":83000,"n":47848,"t":6797,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8267,"cb":20088},{"e":84000,"n":48492,"t":7054,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8366,"cb":20088},{"e":85000,"n":49196,"t":7250,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8466,"cb":20088},{"e":86000,"n":49839,"t":7507,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8566,"cb":20088},{"e":87000,"n":50543,"t":7704,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8665,"cb":20088},{"e":88000,"n":51187,"t":7960,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8765,"cb":20088},{"e":89000,"n":51891,"t":8157,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8864,"cb":20088},{"e":90000,"n":52535,"t":8413,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":8964,"cb":20088},{"e":91000,"n":53239,"t":8609,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9064,"cb":20088},{"e":92000,"n":53843,"t":8906,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9163,"cb":20088},{"e":93000,"n":54447,"t":9202,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9263,"cb":20088},{"e":94000,"n":54991,"t":9559,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9362,"cb":20088},{"e":95000,"n":55595,"t":9855,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9462,"cb":20088},{"e":96000,"n":56138,"t":10212,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9562,"cb":20088},{"e":97000,"n":56742,"t":10509,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9661,"cb":20088},{"e":98000,"n":57286,"t":10865,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9761,"cb":20088},{"e":99000,"n":57890,"t":11162,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9860,"cb":20088},{"e":100000,"n":58434,"t":11518,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":9960,"cb":20088},{"e":101000,"n":59038,"t":11814,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":10060,"cb":20088},{"e":102000,"n":59582,"t":12171,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":10159,"cb":20088},{"e":103000,"n":60186,"t":12467,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":10259,"cb":20088},{"e":104000,"n":60730,"t":12824,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":10358,"cb":20088},{"e":105000,"n":61334,"t":13120,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":10458,"cb":20088},{"e":106000,"n":61937,"t":13417,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":10558,"cb":20088},{"e":107000,"n":56142,"t":13714,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":108000,"n":56846,"t":14010,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":109000,"n":57549,"t":14307,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":110000,"n":58253,"t":14603,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":111000,"n":58956,"t":14900,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":112000,"n":59660,"t":15196,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":113000,"n":60363,"t":15493,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":114000,"n":61067,"t":15789,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":115000,"n":61770,"t":16086,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":116000,"n":62474,"t":16382,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":117000,"n":63177,"t":16679,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":118000,"n":63881,"t":16975,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":119000,"n":64584,"t":17272,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":120000,"n":65288,"t":17568,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":121000,"n":65991,"t":17865,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":122000,"n":66695,"t":18161,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":123000,"n":67398,"t":18458,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":124000,"n":68102,"t":18754,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":125000,"n":68805,"t":19051,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":126000,"n":69509,"t":19347,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":127000,"n":70212,"t":19644,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":128000,"n":70916,"t":19940,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":129000,"n":71619,"t":20237,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":130000,"n":72320,"t":20536,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":131000,"n":73003,"t":20853,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":132000,"n":73687,"t":21169,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":133000,"n":74370,"t":21486,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":134000,"n":75054,"t":21802,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":135000,"n":75737,"t":22119,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":136000,"n":76421,"t":22435,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":137000,"n":77104,"t":22752,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":138000,"n":77788,"t":23068,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":139000,"n":78471,"t":23385,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":140000,"n":79155,"t":23701,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":141000,"n":79838,"t":24018,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":142000,"n":80522,"t":24334,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":143000,"n":81205,"t":24651,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":144000,"n":81889,"t":24967,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":145000,"n":82572,"t":25284,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":146000,"n":83256,"t":25600,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":147000,"n":83939,"t":25917,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":148000,"n":84623,"t":26233,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":149000,"n":85306,"t":26550,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088},{"e":150000,"n":85990,"t":26866,"c":0,"s":0,"w":0,"tf":0,"sm":0,"cc":0,"mp":17056,"cb":20088}];
+var BASE=38000, XMAX=150000;
+var UNCLAIMED_WIC=true; // Maria is not enrolled in WIC — her kept money excludes it until she signs up
+function nn(p){return p.n-(UNCLAIMED_WIC?p.w:0)}
+function pt(C,e){for(var i=0;i<C.length;i++)if(C[i].e===e)return C[i];return C[0]}
+function mo(v){return (v<0?-1:1)*Math.round(Math.abs(v)/12)}
+function fmt(v){var n=Math.round(v);return (n<0?"−$":"$")+Math.abs(n).toLocaleString("en-US")}
+function sfmt(v){var n=Math.round(v);if(n===0)return "—";return (n>0?"+$":"−$")+Math.abs(n).toLocaleString("en-US")}
+function hr(e){return "$"+(e/2080).toFixed(2)+"/hr"}
+var ROWS=[
+ ["Pay from work","",function(p){return p.e}],
+ ["Taxes","payroll, federal, state",function(p){return -p.t}],
+ ["Tax credits","EITC + CTC, monthly share",function(p){return p.c}],
+ ["Food money (SNAP)","",function(p){return p.s}],
+ ["School meals","age-7 child",function(p){return p.sm}],
+ ["Child care help (CCCAP)","",function(p){return p.cc}],
+ ["Health premiums","",function(p){return -p.mp}],
+ ["Child care bill","",function(p){return -p.cb}]
+];
+var PILLS={38000:["Now","$18.27/hr"],40000:["+$1/hr","$19.23/hr"],42000:["+$2/hr","$20.19/hr"],48000:["+$5/hr","$23.08/hr"],114000:["Clear of drops","$54.81/hr"]};
+var state={target:42000,lens:1};
+var ESTLINE='<div class="estline">Estimates from public rules, not a decision from any agency.</div>';
+
+/* ---- verdict copy: same numbers, lens changes only the words ---- */
+function verdict(who){ // who: "You"/"you'd" for lens 2, "Maria"/"she'd" for lens 1
+  var a=pt(CO,BASE), b=pt(CO,state.target), same=state.target===BASE;
+  var d=nn(b)-nn(a), g=b.e-a.e;
+  var me=who==="you";
+  var S={cls:"good",ey:"",hd:"",sb:""};
+  if(same){
+    S.ey="Where "+(me?"you are":"Maria is")+" today";
+    S.hd=(me?"You keep":"She keeps")+" about "+fmt(mo(nn(a)))+" a month";
+    S.sb="Tap a raise to see what "+(me?"you'd":"she'd")+" keep of it.";
+  }else if(mo(d)<-50){
+    S.cls="bad";
+    S.ey="If "+(me?"your":"Maria's")+" pay goes to "+hr(state.target);
+    S.hd=(me?"You'd":"She'd")+" end up about "+fmt(Math.abs(mo(d)))+" a month behind";
+    S.sb="Child care help ends below this pay. It doesn't come back until about $54.81/hr ($114,000/yr).";
+  }else{
+    S.cls=mo(d)<mo(g)*0.25?"warn":"good";
+    S.ey="If "+(me?"your":"Maria's")+" pay goes to "+hr(state.target);
+    S.hd=(me?"You'd":"She'd")+" keep about "+fmt(mo(d))+" of the "+fmt(mo(g))+" a month";
+    S.sb=S.cls==="warn"?"The raise is real — but smaller SNAP, smaller tax credits and a higher health premium absorb most of it.":"Most of this raise stays with "+(me?"you":"her")+".";
+  }
+  return '<div class="band '+S.cls+'"><span class="ey">'+S.ey+'</span><span class="hd">'+S.hd+'</span><span class="sb">'+S.sb+'</span></div>';
+}
+
+/* ---- SVG curve helpers ---- */
+function curvePath(C,val,ymaxMo){
+  var d="";
+  for(var i=0;i<C.length;i++){
+    var x=(C[i].e/XMAX*1000).toFixed(1);
+    var y=(300-Math.max(0,Math.min(ymaxMo,mo(val(C[i]))))/ymaxMo*300).toFixed(1);
+    d+=(i?" L":"M")+x+","+y;
+  }
+  return d;
+}
+function vline(e,color){var x=(e/XMAX*1000).toFixed(1);return '<line x1="'+x+'" y1="0" x2="'+x+'" y2="300" stroke="'+color+'" stroke-width="1.3" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>'}
+
+/* ---- lens 1: the helper's table ---- */
+function renderL1(){
+  var a=pt(CO,BASE), b=pt(CO,state.target), lead=pt(CO,55000), same=state.target===BASE;
+  var p=PILLS[state.target]||["Target",hr(state.target)];
+  var rowsHtml="";
+  ROWS.forEach(function(r){
+    var va=r[2](a), vb=r[2](b), vl=r[2](lead);
+    function cell(v){
+      var dd=mo(v-va);
+      return fmt(mo(v))+' <span class="d dl '+(dd>0?"pos":dd<0?"neg":"zero")+'">'+sfmt(dd)+'</span>';
+    }
+    rowsHtml+='<tr><td>'+r[0]+(r[1]?'<small>'+r[1]+'</small>':'')+'</td><td>'+fmt(mo(va))+'</td><td>'+(same?fmt(mo(va))+' <span class="d dl zero">—</span>':cell(vb))+'</td><td>'+cell(vl)+'</td></tr>';
+  });
+  var dT=mo(nn(b)-nn(a)), dL=mo(nn(lead)-nn(a));
+  rowsHtml+='<tr class="tot"><td>She keeps</td><td>'+fmt(mo(nn(a)))+'</td><td>'+(same?fmt(mo(nn(a)))+' <span class="d dl zero">—</span>':fmt(mo(nn(b)))+' <span class="d dl '+(dT>0?"pos":dT<0?"neg":"zero")+'">'+sfmt(dT)+'</span>')+'</td><td>'+fmt(mo(nn(lead)))+' <span class="d dl '+(dL<0?"neg":"pos")+'">'+sfmt(dL)+'</span></td></tr>';
+  var me=(state.target/XMAX*100).toFixed(1);
+  function lad(nm,sub,barCls,w,end,endCls,val,valCls){
+    return '<div class="ladrow"><div class="nm">'+nm+(sub?'<small>'+sub+'</small>':'')+'</div><div class="tr"><div class="bar '+barCls+'" style="left:0;width:'+w+'"></div><div class="end '+endCls+'" style="left:'+(endCls==="arrow"?"97%":w)+'">'+end+'</div><div class="me" style="left:'+me+'%"></div></div><div class="val '+valCls+'">'+val+'</div></div>';
+  }
+  return '<div class="l1">'+
+    verdict("maria")+
+    '<div class="found"><div class="fx"><strong>Found money: WIC, about $61/mo.</strong> Maria appears eligible today and isn\u2019t signed up — and stays eligible until about $52,000/yr. Housing help and Head Start exist too, but they\u2019re waitlisted: HotGap names them and never counts them.</div><button class="btn sec">Add to handout</button></div>'+
+    '<div class="dgrid"><div class="dcard"><div class="hd"><span class="t">Monthly money, side by side</span><span class="s">per month</span></div>'+
+    '<table class="ptable"><tr><th>Per month</th><th><span class="pin">Now</span>$18.27/hr</th><th><span class="pin">'+p[0]+'</span>'+p[1]+'</th><th><span class="pin">Lead shift</span>$26.44/hr</th></tr>'+rowsHtml+'</table></div>'+
+    '<div class="dcard"><div class="hd"><span class="t">Where each program ends</span><span class="s">$0 – $150k/yr · line = pay being compared</span></div>'+
+    lad("Food money","SNAP","","34.7%","$52k · $25/hr","","$346","")+
+    lad("Child care help","CCCAP","","36.7%","$55k −$2,294/mo","loss","$2,596","")+
+    lad("WIC","could get — not signed up","could","34.7%","$52k","","+$61","")+
+    lad("School meals","","","100%","→","arrow","$93","")+
+    lad("Kids' coverage","Medicaid → CHIP, then marketplace","","48%","to $72k","","covered","")+
+    lad("Tax credits","EITC + CTC","","52.7%","taper to $79k","","$833","")+
+    lad("Cash help","TANF","off","4%","ended at $6k","","—","none")+
+    '<div class="ladfoot"><span class="k"><span class="sw" style="background:var(--bar)"></span>She gets it now</span><span class="k"><span class="sw" style="background:var(--baroff)"></span>Not at her pay</span><span class="k"><span class="sw" style="background:repeating-linear-gradient(45deg,#2e8b57 0 6px,#bfe0cb 6px 10px)"></span>Could get — not signed up</span><span class="k"><span style="font:600 11px var(--mono);color:var(--cliff)">−$120</span>&nbsp;Drop at the cutoff</span></div></div></div>'+
+    '<div class="l1actions"><button class="btn pri">Print handout</button><button class="btn sec">+ Pin a scenario</button></div>'+
+    '<div class="prov">Model: policyengine-us 2.145.7 · swept 2026-12-03 · timing: SNAP &amp; CCCAP changes usually land at the next redetermination — confirm dates on the notice.</div>'+
+    '</div>'+ESTLINE;
+}
+
+/* ---- lens 2: Maria's view ---- */
+function renderL2(){
+  var a=pt(CO,BASE), b=pt(CO,state.target), same=state.target===BASE;
+  var d=nn(b)-nn(a), g=b.e-a.e;
+  var YM=6000;
+  var px=function(e){return e/XMAX*100}, py=function(v){return 100-mo(v)/YM*100};
+  var close=!same&&Math.abs(px(b.e)-px(a.e))<4;
+  var pins="";
+  if(!(close||same)) pins+='<div style="position:absolute;left:'+px(a.e)+'%;top:'+py(nn(a))+'%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;border:3px solid #1a1613"></div>';
+  if(same) pins+='<div style="position:absolute;left:'+px(a.e)+'%;top:'+py(nn(a))+'%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#0f5e66;border:3px solid #fff;box-shadow:0 0 0 1.5px #0f5e66"></div>';
+  else{
+    pins+='<div style="position:absolute;left:'+px(b.e)+'%;top:'+py(nn(b))+'%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#0f5e66;border:3px solid #fff;box-shadow:0 0 0 1.5px #0f5e66"></div>';
+    if(close) pins+='<div style="position:absolute;left:'+px(b.e)+'%;top:'+py(nn(b))+'%;transform:translate(-50%,-160%);background:#1a1613;color:#faf8f5;font:600 10px var(--mono);padding:2px 6px;border-radius:4px;white-space:nowrap">'+sfmt(mo(d))+'/mo</div>';
+  }
+  var rowsHtml="";
+  ROWS.forEach(function(r){
+    var va=r[2](a), vb=r[2](b), dd=mo(vb-va);
+    rowsHtml+='<div class="rrow"><div class="lb"><span class="nm">'+r[0]+'</span><span class="dl '+(dd>0?"pos":dd<0?"neg":"zero")+'">'+(same?"":sfmt(dd)+(dd===0?"":"/mo"))+'</span></div><div class="v">'+fmt(mo(va))+'</div><div class="v">'+(same?"":fmt(mo(vb)))+'</div></div>';
+  });
+  rowsHtml+='<div class="rrow total"><div class="lb"><span class="nm">You keep</span><span class="dl '+(mo(d)>0?"pos":mo(d)<0?"neg":"zero")+'">'+(same?"":sfmt(mo(d))+"/mo")+'</span></div><div class="v">'+fmt(mo(nn(a)))+'</div><div class="v">'+(same?"":fmt(mo(nn(b))))+'</div></div>';
+  return '<div class="l2">'+
+    verdict("you")+
+    '<div class="chartcard"><div class="cl"><span class="t">Money you keep as pay rises</span><span class="r">$0 – $150k/yr</span></div>'+
+    '<div style="position:relative;height:120px"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">'+
+    '<path d="'+curvePath(CO,nn,YM)+'" fill="none" stroke="#1a1613" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>'+
+    vline(52000,"#c03d1d")+vline(55000,"#c03d1d")+
+    '</svg>'+pins+'</div>'+
+    '<div class="axis"><span>$0</span><span>$38k = you</span><span>$75k</span><span>$150k/yr</span></div></div>'+
+    '<div class="headsup"><div class="t">Heads up: child care help (CCCAP) ends at $26.44/hr</div><div class="b">Just past $55,000/yr the subsidy stops and you\u2019d keep about <strong>$2,294 less each month</strong>. Pay doesn\u2019t make up for it until about $54.81/hr ($114,000).</div></div>'+
+    '<div class="receipt"><div class="rhead"><span class="t">'+(same?"Your month, line by line":"Where the "+fmt(mo(g))+" goes")+'</span><span class="cols">now → after /mo</span></div>'+rowsHtml+'</div>'+
+    '<div class="band good"><span class="ey">Are you missing help?</span><span class="hd">WIC could add about $61 a month</span><span class="sb">You qualify and aren\u2019t signed up — and stay eligible until about $52,000/yr.</span></div>'+
+    '<button class="cta">Share with someone who can help</button>'+
+    '</div>'+ESTLINE;
+}
+
+/* ---- lens 3: the story ---- */
+function renderL3(){
+  var YM=7500;
+  var tgt=(state.target/XMAX*1000).toFixed(1);
+  return '<div class="l3">'+
+    '<h2>The same raise, two rulebooks</h2>'+
+    '<p class="dek">A single parent with kids 3 &amp; 7, working 40 hours, full enrollment. Below ~$54,000 she keeps more in <strong>Colorado</strong> — its child-care help is bigger. At $55,000 Colorado\u2019s subsidy ends and she keeps <strong>$2,294/mo less</strong>; the same raise costs nothing in Texas. Texas takes its own hit at $78,000. Child care is priced at each state\u2019s county-typical bill (CO $2,773/mo, TX $1,674/mo).</p>'+
+    '<div style="position:relative">'+
+    '<div style="position:relative;height:320px;border-left:1px solid #c2b8ad;border-bottom:1px solid #c2b8ad">'+
+    '<div style="position:absolute;left:0;right:0;top:0;border-top:1px solid #e0d9d0"></div>'+
+    '<div style="position:absolute;left:0;right:0;top:33.3%;border-top:1px solid #e0d9d0"></div>'+
+    '<div style="position:absolute;left:0;right:0;top:66.7%;border-top:1px solid #e0d9d0"></div>'+
+    '<span class="gridlab" style="top:0">$7,500/mo kept</span><span class="gridlab" style="top:33.3%">$5,000</span><span class="gridlab" style="top:66.7%">$2,500</span>'+
+    '<svg viewBox="0 0 1000 300" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">'+
+    vline(55000,"#c03d1d")+vline(78000,"#2a3d49")+
+    '<line x1="'+tgt+'" y1="0" x2="'+tgt+'" y2="300" stroke="#0f5e66" stroke-width="1.3" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"></line>'+
+    '<path d="'+curvePath(TX,function(p){return p.n},YM)+'" fill="none" stroke="#2a3d49" stroke-width="2" stroke-dasharray="7 4" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>'+
+    '<path d="'+curvePath(CO,function(p){return p.n},YM)+'" fill="none" stroke="#1a1613" stroke-width="2.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>'+
+    '</svg>'+
+    '<div class="anno green" style="left:5%;top:8%"><strong>Below $54k:</strong> Colorado\u2019s bigger subsidy leaves her roughly $150\u2013280/mo ahead of Texas through the $20k\u2013$40k range.</div>'+
+    '<div class="anno" style="left:38.5%;top:55%"><strong>Colorado, $55k:</strong> child-care help ends — she keeps $2,294/mo less. The same raise leaves Texas unaffected.</div>'+
+    '<div class="anno steel" style="left:55%;top:16%"><strong>Texas, $78k:</strong> its own child-care subsidy ends, −$1,162/mo.</div>'+
+    '</div>'+
+    '<div class="axis"><span>$0</span><span>$38k</span><span>$75k</span><span>$112k</span><span>$150k/yr</span></div></div>'+
+    '<div class="legend"><span class="k"><span class="ln"></span>Colorado (El Paso Co.)</span><span class="k"><span class="ln tx"></span>Texas (Harris Co.)</span><span class="k"><span style="width:0;height:12px;border-left:2px dashed #c03d1d"></span>CO cutoff $55k</span><span class="k"><span style="width:0;height:12px;border-left:2px dashed #2a3d49"></span>TX cutoff $78k</span><span class="k"><span style="width:0;height:12px;border-left:2px dashed #0f5e66"></span>Compared pay '+hr(state.target)+'</span></div>'+
+    '<div class="exportrow"><div class="st">Every export is stamped: single parent, kids 3 &amp; 7 · 40 hrs/wk · policy year 2026 · policyengine-us 2.145.7 · swept 2026-12-03 · county-typical costs. Readers can open this exact household in lens ② — the figure is a link.</div>'+
+    '<div style="display:flex;gap:10px"><button class="btn sec">PNG</button><button class="btn sec">CSV</button><button class="btn pri">Copy citation</button></div></div>'+
+    '</div>'+ESTLINE;
+}
+
+function render(){
+  var body=document.getElementById("body");
+  body.innerHTML=state.lens===1?renderL1():state.lens===2?renderL2():renderL3();
+}
+document.querySelectorAll(".lz").forEach(function(z){
+  z.addEventListener("click",function(){
+    document.querySelectorAll(".lz").forEach(function(q){q.classList.remove("on")});
+    z.classList.add("on");
+    state.lens=parseInt(z.getAttribute("data-lens"),10);
+    render();
+  });
+});
+document.querySelectorAll(".pill").forEach(function(p){
+  p.addEventListener("click",function(){
+    document.querySelectorAll(".pill").forEach(function(q){q.classList.remove("sel")});
+    p.classList.add("sel");
+    state.target=parseInt(p.getAttribute("data-e"),10);
+    render();
+  });
+});
+render(); // re-renders the baked default state with the same functions
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotGap · Three ways to compare pay</title>
+<link rel="stylesheet" href="./shared.css">
+<link rel="stylesheet" href="./variations.css">
+</head>
+<body data-view="answer">
+<header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true">↗</span>HotGap</div><p>Interactive demo · <a href="#demo-notes">Example rules</a></p></div></header>
+<nav class="view-nav" aria-label="Prototype variations"><div>
+<a href="?view=answer" data-view-choice="answer">Answer first</a>
+<a href="?view=review" data-view-choice="review">Review first</a>
+<a href="?view=workbench" data-view-choice="workbench">Chart workbench</a>
+</div></nav>
+<main>
+<div class="intro"><h1 id="view-title">What if your pay changes?</h1><p id="view-purpose">See what you’d have when pay changes and after benefits renew.</p></div>
+<div class="layout" id="layout">
+<form class="setup" id="setup">
+<div class="panel-head"><h2>Your starting point</h2><p>Check the values the estimate will use. Edit any that differ from your household.</p></div>
+<div class="fields">
+<div class="pair"><label>Current pay<input name="current" type="number" required min="0" step=".01" value="34000"></label><label>Proposed pay<input name="proposed" type="number" required min="0" step=".01" value="36000"></label></div>
+<label>Pay period<select name="period"><option value="year">Per year</option><option value="month">Per month</option><option value="hour">Per hour</option></select></label>
+<label id="hours-row" hidden>Hours per week<input name="hours" type="number" required min="1" max="80" value="40"><span class="sub">Hourly pay is annualized over 52 weeks.</span></label>
+</div>
+<details open><summary>Household and other pay<span class="sub" id="household-summary"></span></summary><div class="fields">
+<div class="pair"><label>Adults<select name="adults"><option>1</option><option>2</option></select></label><label>Children<select name="children"><option>0</option><option>1</option><option selected>2</option><option>3</option></select></label></div>
+<label id="spouse-row" hidden>Second adult’s annual pay<input name="spouse" type="number" required min="0" max="1000000" value="0"></label>
+<label>Other income per month<input name="other" type="number" required min="0" max="100000" value="0"><span class="sub">For example, child support or disability income.</span></label>
+</div></details>
+<details><summary>Benefits and costs<span class="sub" id="benefits-summary"></span></summary><div class="fields">
+<label class="check"><input name="careHelp" type="checkbox" checked>Receives child-care help</label>
+<label class="check"><input name="foodHelp" type="checkbox" checked>Receives food assistance</label>
+<label>Child-care bill per month<input name="care" type="number" required min="0" max="10000" value="650"><span class="sub">Full price before any help.</span></label>
+<label>Health premiums per month<input name="health" type="number" required min="0" max="10000" value="100"></label>
+<label id="timing-row">If child-care help ends<select name="timing"><option value="renewal">At renewal</option><option value="start">When pay changes</option></select></label>
+<label id="renewal-row">Renewal month<input name="renewal" type="month"><span class="sub">Leave blank if you haven’t checked your notice.</span></label>
+</div></details>
+<details><summary>Try extra shifts<span class="sub" id="shift-summary">4 hours per shift · $20/hour</span></summary>
+<div class="fields"><div class="pair"><label>Hours per extra shift<input name="shiftHours" type="number" required min="1" max="24" value="4"></label><label>Pay per hour<input name="shiftRate" type="number" required min="0" max="1000" step=".01" value="20"></label></div>
+<div class="shifts"><button type="button" data-shift="-1" aria-label="Remove one weekly shift">−</button><output id="shift-count" aria-live="polite">0</output><button type="button" data-shift="1" aria-label="Add one weekly shift">+</button><span class="sub">Extra shifts each week, for 52 weeks</span></div>
+<div class="sub">Adjusting extra shifts fills in proposed pay. Choose Update comparison to see the effect.</div></div></details>
+<details><summary>Assumptions used<span class="sub">Example benefit rules · no location lookup</span></summary><div class="fields"><div class="sub">The demo uses a flat 15% tax rate. Food help starts at $1,200 per year and tapers as earnings rise. Child-care help ends at an example income limit. The limit rises with household size.</div></div></details>
+<div class="actions"><p class="pending" id="pending" role="status" hidden>Changes are ready to apply.</p><button class="primary">Update comparison</button><button class="reset" type="reset">Reset example</button></div>
+</form>
+<section class="results" id="results" aria-label="Comparison results">
+<div class="answer" id="answer"></div>
+<section class="figure" aria-labelledby="figure-title"><h3 id="figure-title">How resources change as pay rises</h3><p id="chart-help">Click the chart to try a new pay amount, or choose a marked point to inspect its dollars.</p><div class="chart" id="chart"></div><div class="legend" id="legend" aria-label="Chart points"></div></section>
+<section class="explain" id="explain" aria-label="Dollar breakdown"></section>
+</section>
+</div>
+<footer id="demo-notes">This prototype uses fictional benefit rules and amounts. Use an official benefits office to confirm eligibility and payment amounts.</footer>
+</main>
+<script src="./variations.js"></script>
+<script src="./shared.js"></script>
+</body>
+</html>

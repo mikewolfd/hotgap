@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotGap launch mock: live citizen page plus the approved additions</title>
+<style>
+/* Tokens: the values in design/tokens.css, inlined so this file stands alone.
+   One light look, like the product: no dark theme (owner, 2026-12-19). */
+:root {
+  color-scheme: only light;
+  --font: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --t-answer: clamp(1.375rem, 0.95rem + 1.9vw, 2.125rem);
+  --t-h2: 1.1875rem; --t-h3: 1.0625rem; --t-body: 1.0625rem;
+  --t-small: 0.9375rem; --t-micro: 0.8125rem; --t-tick: 0.75rem;
+  --lh-answer: 1.2; --lh-tight: 1.3; --lh-body: 1.55;
+  --w-reg: 400; --w-med: 500; --w-semi: 600;
+  --measure: 48ch; --measure-wide: 58ch; --measure-answer: 38ch;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  --touch: 44px; --r-control: 6px; --r-chip: 999px;
+  --plane: #E8EBEE; --surface: #FAFBFC; --surface-sunk: #F1F3F6;
+  --ink: #12171C; --ink-2: #414B55; --ink-3: #5E6871;
+  --rule: #D3D8DE; --rule-strong: #AEB7C0; --control-edge: #7C8894;
+  --link: #1F5CB4; --focus: #12171C;
+  --series-1: #2A6FD0; --series-2: #D2611F;
+  --loss-3: #945185; --loss-4: #713366; --loss-ink: #713366;
+  --loss-wash: rgba(113,51,102,0.10); --loss-hatch: rgba(113,51,102,0.32);
+  --grid: #E1E5EA; --axis: #AEB7C0; --note: #1F5CB4;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink); font-family: var(--font);
+  font-size: var(--t-body); line-height: var(--lh-body); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { line-height: var(--lh-tight); font-weight: var(--w-semi); margin: 0; }
+p { margin: 0 0 var(--s4); max-width: var(--measure); }
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-control); }
+button, summary, select, input { touch-action: manipulation; font-family: inherit; font-size: inherit; }
+button, summary, select, input { min-height: var(--touch); }
+table { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.hg-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ── The presentation canvas: outside every page frame ── */
+.canvas { max-width: 1500px; margin: 0 auto; padding: var(--s6) var(--s5) var(--s8); }
+.canvas__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); margin-bottom: var(--s5); }
+.canvas__head h1 { font-size: var(--t-h3); color: var(--ink-2); font-weight: var(--w-med); }
+.canvas__head p { margin: 0; color: var(--ink-3); font-size: var(--t-micro); max-width: 70ch; }
+.demo { display: flex; gap: var(--s2); align-items: center; color: var(--ink-3); font-size: var(--t-micro); }
+.board { margin-bottom: var(--s7); }
+.board__label { color: var(--ink-3); font-size: var(--t-micro); margin: 0 0 var(--s2); max-width: 90ch; }
+.board__label b { color: var(--ink-2); font-weight: var(--w-semi); }
+.frame { background: var(--surface); border: 1px solid var(--rule-strong); overflow: hidden; }
+.row-boards { display: flex; flex-wrap: wrap; gap: var(--s6); align-items: flex-start; }
+.notes { flex: 1 1 260px; max-width: 340px; color: var(--ink-2); font-size: var(--t-micro); line-height: 1.5; }
+.notes ol { margin: 0; padding-inline-start: 1.3em; }
+.notes li { margin-bottom: var(--s3); }
+.notes .hg-chip { margin-top: var(--s2); }
+/* A launch addition inside the form artboard: a dashed outline, the mock's own mark, never the product's. */
+.new { outline: 1px dashed var(--ink-3); outline-offset: 6px; position: relative; }
+.form .new { margin-top: var(--s5); }
+.new::after { content: attr(data-new); position: absolute; right: 0; top: -6px; transform: translateY(-50%);
+  font-size: 11px; line-height: 1; color: var(--ink-3); background: var(--surface); padding: 0 4px; }
+
+/* ── Shared components from tokens.css ── */
+.hg-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: var(--touch); padding: var(--s1) var(--s4); border: 1px solid var(--control-edge);
+  border-radius: var(--r-control); background: var(--surface); color: var(--ink);
+  font: inherit; font-weight: var(--w-med); line-height: 1.2; cursor: pointer; text-decoration: none; }
+.hg-button--primary { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+.hg-button--small { min-height: 32px; padding: 0 var(--s3); font-size: var(--t-micro); position: relative; }
+.hg-button--small::before { content: ""; position: absolute; left: 50%; top: 0; transform: translate(-50%, 0);
+  width: max(100%, var(--touch)); height: max(100%, var(--touch)); }
+.hg-chip { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--touch);
+  padding: var(--s1) var(--s3); border: 1px solid var(--control-edge); background: var(--surface);
+  color: var(--ink); border-radius: var(--r-control); font: inherit; }
+.hg-scenario { background: var(--surface); border-bottom: 1px solid var(--rule); }
+.hg-scenario__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); padding: var(--s3) var(--s4); }
+.hg-scenario__actions { margin-inline-start: auto; display: flex; gap: var(--s2); }
+.hg-wordmark { font-weight: var(--w-semi); font-size: var(--t-h3); white-space: nowrap; }
+.hg-lang { font-size: var(--t-small); }
+.hg-lang a { color: var(--ink-2); }
+.hg-scenario__summary { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4) var(--s2);
+  color: var(--ink-2); font-size: var(--t-micro); }
+.hg-scenario__summary > span { flex: 1 1 auto; min-width: 0; }
+.hg-answer { font-size: var(--t-answer); line-height: var(--lh-answer); font-weight: var(--w-med);
+  letter-spacing: -0.015em; max-width: var(--measure-answer); text-wrap: balance; margin: 0 0 var(--s5); }
+/* The live headline keys its wage with a plum underline (live-result.jpg). */
+.amt-gap { font-weight: var(--w-semi); white-space: nowrap; text-decoration: underline;
+  text-decoration-color: var(--loss-3); text-decoration-thickness: 0.12em; text-underline-offset: 0.14em; }
+.hg-tick { font-size: var(--t-tick); fill: var(--ink-3); }
+.hg-label { font-size: var(--t-micro); fill: var(--ink-2); }
+.hg-label--loss { fill: var(--loss-ink); }
+.hg-label--ink { fill: var(--ink); }
+.hg-label--strong { font-weight: var(--w-semi); }
+.hg-label--med { font-weight: var(--w-med); }
+.hg-label--halo { stroke: var(--surface); stroke-width: 3px; paint-order: stroke; stroke-linejoin: round; }
+.hg-source { font-size: var(--t-micro); color: var(--ink-3); line-height: 1.45; margin: var(--s2) 0 0; max-width: var(--measure-wide); }
+.hg-rows { --col: 7.5rem; list-style: none; margin: var(--s4) 0 0; padding: 0; }
+.hg-rows > li { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: var(--s3);
+  padding: var(--s3) 0; border-top: 1px solid var(--rule); align-items: start; }
+.hg-rows .hg-rows__at { font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.hg-rows__loss { display: block; color: var(--loss-ink); font-weight: var(--w-med); }
+.hg-rows p { margin: 0; max-width: none; }
+.hg-key { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin: var(--s3) 0 0; padding: 0;
+  list-style: none; font-size: var(--t-micro); color: var(--ink-2); }
+.hg-key li { display: flex; align-items: center; gap: var(--s2); }
+.hg-key svg { width: 22px; height: 12px; flex: none; }
+.hg-table { border-collapse: collapse; width: 100%; }
+.hg-table th, .hg-table td { text-align: start; padding-block: var(--s2); padding-inline: 0 var(--s3);
+  border-bottom: 1px solid var(--rule); vertical-align: top; }
+.hg-table thead th { color: var(--ink-3); font-weight: var(--w-med); font-size: var(--t-micro); border-bottom-color: var(--rule-strong); }
+.hg-table tbody th { font-weight: var(--w-reg); color: var(--ink-2); }
+.hg-table .num { text-align: end; white-space: nowrap; }
+details.hg-disclosure { border-top: 1px solid var(--rule); margin-top: var(--s4); }
+.hg-disclosure > summary { display: list-item; cursor: pointer; padding-block: var(--s3); padding-inline: var(--s1) 0;
+  font-weight: var(--w-med); list-style-position: inside; }
+.hg-disclosure > summary::marker { color: var(--ink-3); }
+.hg-disclosure > summary > h2 { display: inline; font-size: var(--t-h3); font-weight: var(--w-semi); }
+.hg-input, .hg-select { min-height: var(--touch); border: 1px solid var(--control-edge); background: var(--surface);
+  color: var(--ink); border-radius: var(--r-control); padding: 0 var(--s3); width: 100%; font: inherit; }
+.hg-chart__hint { margin: 0; color: var(--ink-3); font-size: var(--t-micro); display: flex; justify-content: space-between; gap: var(--s3); max-width: none; }
+.hg-scroll-x { overflow-x: auto; touch-action: pan-x pan-y; overscroll-behavior-x: contain;
+  scrollbar-width: thin; scrollbar-color: var(--rule-strong) var(--surface-sunk); }
+.hg-footer { border-top: 1px solid var(--rule); margin-top: var(--s6); }
+.hg-footer__inner { padding: var(--s4) var(--s4) var(--s6); font-size: var(--t-micro); line-height: 1.45; color: var(--ink-3); }
+.hg-footer__inner p { margin: 0 0 var(--s2); max-width: var(--measure-wide); }
+
+/* ── The citizen page (citizen.css), at the live screenshot's column ── */
+.page { max-width: 732px; margin: 0 auto; padding: 0 var(--s4) var(--s8); }
+.result { padding: var(--s5) 18px 0; }
+.hg-picture { margin: 0 -18px; }
+.hg-picture > :not(.hg-chart) { padding-inline: 18px; }
+.hg-chart { position: relative; display: flex; align-items: flex-start; user-select: none; -webkit-user-select: none; }
+.hg-chart:focus-visible { outline-offset: 4px; }
+.hg-chart__gutter { flex: none; display: block; }
+.hg-chart__scroll { position: relative; flex: 1 1 auto; min-width: 0; }
+.hg-chart__scroll svg { display: block; }
+/* The scroller's edges say there is more (tokens.css .hg-scroll-x, measured): the live screenshot's grey edge bands. */
+.edge { position: absolute; top: 0; bottom: 0; width: 16px; pointer-events: none; z-index: 1;
+  background: linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent); }
+.edge--end { right: 0; transform: scaleX(-1); }
+.edge--start { left: 56px; }
+.result .hg-chart__hint { margin-top: var(--s2); }
+/* Launch addition one: the compare row shares the readout's line. */
+.below { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s3); }
+.hg-readout { font-size: var(--t-small); color: var(--ink-2); margin: 0; flex: 0 1 auto; max-width: var(--measure); }
+.compare { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.compare__k { color: var(--ink-3); font-size: var(--t-micro); margin-inline-end: 2px; }
+.pill { min-height: var(--touch); padding: 0 7px; border: 1px solid var(--rule-strong); border-radius: var(--r-control);
+  background: transparent; color: var(--ink-2); font-size: var(--t-micro); font-weight: var(--w-med);
+  font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.pill:hover { border-color: var(--control-edge); color: var(--ink); }
+.pill[aria-pressed="true"], .pill-input.is-on { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pill-input { display: inline-flex; align-items: center; gap: 2px; min-height: var(--touch); padding: 0 var(--s2);
+  border: 1px solid var(--rule-strong); border-radius: var(--r-control); color: var(--ink-3); font-size: var(--t-micro); }
+.pill-input:focus-within { border-color: var(--control-edge); }
+.pill-input input { width: 2.6em; min-height: 42px; border: 0; background: transparent; color: var(--ink);
+  font-size: var(--t-micro); font-variant-numeric: tabular-nums; padding: 0 2px; }
+.pill-input input:focus-visible { outline: none; }
+.pill-input:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.delta { font-size: var(--t-small); color: var(--ink-2); margin: calc(-1 * var(--s3)) 0 var(--s4); max-width: var(--measure); }
+.delta b { color: var(--ink); font-weight: var(--w-semi); }
+.nw { white-space: nowrap; }
+/* Launch addition three: an informational line, the caption's voice, never an alert. */
+.found { font-size: var(--t-micro); color: var(--ink-2); margin: var(--s4) 0 0; max-width: none; }
+.hg-picture > details.hg-disclosure { margin-top: var(--s6); }
+.result > .hg-disclosure { margin-top: 0; }
+.result > .hg-disclosure:last-of-type { border-bottom: 1px solid var(--rule); }
+.result .hg-disclosure > :not(summary) { margin-block: var(--s3); }
+.result .hg-disclosure > :last-child { margin-bottom: var(--s5); }
+.caption { font-size: var(--t-small); color: var(--ink-2); max-width: var(--measure); }
+.chart-unit { color: var(--ink-3); }
+/* Launch addition two: the receipt. */
+.receipt-head { font-size: var(--t-small); color: var(--ink-2); }
+.receipt { font-size: var(--t-small); max-width: 34rem; }
+.receipt .total th, .receipt .total td { font-weight: var(--w-semi); color: var(--ink); border-top: 1px solid var(--rule-strong); }
+.receipt td.num { min-width: 6.5rem; }
+.receipt .tgt { color: var(--ink); }
+.timing { font-size: var(--t-small); color: var(--ink-2); }
+
+/* ── Artboard 2: the setup form ── */
+.form { max-width: 600px; }
+.form .body { padding: var(--s5) var(--s6) var(--s6); }
+.form h1 { font-size: var(--t-h2); margin-bottom: var(--s2); }
+.form .intro { color: var(--ink-2); margin-bottom: var(--s3); }
+.form .scope { font-size: var(--t-small); color: var(--ink-3); margin: 0 0 var(--s5); }
+.form fieldset { border: 0; padding: 0; margin: 0 0 var(--s6); }
+.form legend { font-weight: var(--w-semi); padding: 0; margin-bottom: var(--s3); }
+.form label.q { display: block; font-weight: var(--w-med); margin: var(--s3) 0 var(--s2); }
+.form .hint { font-size: var(--t-small); color: var(--ink-3); margin: var(--s2) 0 0; }
+.form .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+.form .short { max-width: 10rem; }
+.radios, .checks { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.radio { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--touch); padding: 0 var(--s3);
+  border: 1px solid var(--control-edge); border-radius: var(--r-control); }
+.radio.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.radio input { min-height: 0; margin: 0; accent-color: var(--series-1); }
+.ages { display: flex; gap: var(--s2); }
+.ages .hg-input { width: 5rem; }
+.payrow { display: grid; grid-template-columns: 1fr 8rem; gap: var(--s3); }
+
+/* ── Artboard 3: the caseworker page (15px base, wider measure) ── */
+.cw { max-width: 760px; font-size: var(--t-small); }
+.cw .body { padding: var(--s4) var(--s5) var(--s5); }
+.cw p { max-width: var(--measure-wide); }
+.cw .compare { margin: var(--s2) 0 var(--s4); }
+.cw-table { font-size: var(--t-small); }
+.cw-table td.num, .cw-table th.num { padding-inline: var(--s2); }
+.cw-table .sel { background: var(--surface-sunk); }
+.cw-table thead .sel { box-shadow: inset 0 3px 0 var(--ink); color: var(--ink); }
+.cw-table .total th, .cw-table .total td { font-weight: var(--w-semi); color: var(--ink); border-top: 1px solid var(--rule-strong); }
+.cw-table tbody th { white-space: nowrap; padding-inline-end: var(--s4); }
+.cw-table .sub { display: block; color: var(--ink-3); font-weight: var(--w-reg); }
+
+@media (max-width: 719.98px) {
+  .canvas { padding-inline: 0; }
+  .canvas__head, .board__label, .notes { padding-inline: var(--s4); }
+  .frame { border-inline: 0; }
+  .form .body { padding-inline: var(--s4); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .delta:not(:empty) { animation: fadein 240ms cubic-bezier(.2,.6,.2,1); }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+}
+</style>
+</head>
+<body>
+<div class="canvas">
+  <header class="canvas__head">
+    <h1>HotGap at launch: today's citizen page, plus three approved additions</h1>
+    <p>With no comparison picked, artboard one is the live page. The compare row, the receipt and the WIC line are the only new things on it.</p>
+    <div class="demo"><span>Demo, not part of the page:</span>
+      <button class="hg-button hg-button--small" id="demoWic" type="button" aria-pressed="true">WIC line: shown</button></div>
+  </header>
+
+  <!-- ═══ Artboard 1: the citizen result page ═══ -->
+  <section class="board" aria-label="Artboard one, the citizen result page">
+    <p class="board__label"><b>1. Citizen result page</b>, 800px. Tap a compare pill to see the delta sentence, the target pin and the receipt's second column.</p>
+    <div class="frame" style="max-width:800px">
+      <div class="hg-scenario">
+        <div class="hg-scenario__top">
+          <span class="hg-wordmark">HotGap</span>
+          <span class="hg-lang"><a href="#" lang="es">Español</a></span>
+          <span class="hg-scenario__actions">
+            <button class="hg-button" type="button">Change my answers</button>
+            <button class="hg-button" type="button">Print</button>
+          </span>
+        </div>
+      </div>
+      <div class="hg-scenario">
+        <div class="hg-scenario__summary">
+          <span>A parent with kids aged 3 &amp; 7 in El Paso County, Colorado, paid $18.27 an hour.</span>
+          <button class="hg-button hg-button--small" type="button">Edit</button>
+        </div>
+      </div>
+
+      <main class="page">
+        <div class="result">
+          <figure class="hg-picture" style="margin-block:0">
+            <h1 class="hg-answer" data-region="verdict"><!--r:verdict-->You're fine up to <span class="amt-gap">$25.96 an hour</span>; past that, earning more costs you up to about $27,500 a year until pay reaches about $53.85 an hour.<!--/r:verdict--></h1>
+            <div data-region="delta"><!--r:delta--><!--/r:delta--></div>
+            <div class="hg-chart" id="chart" tabindex="0" role="group" aria-roledescription="interactive chart" aria-describedby="chartKeys">
+              <div data-region="gutter" style="flex:none"><!--r:gutter--><svg class="hg-chart__gutter" width="56" height="620" viewBox="0 0 56 620" aria-hidden="true"><text x="48" y="508.7" text-anchor="end" class="hg-tick">$20k</text><text x="48" y="422" text-anchor="end" class="hg-tick">$30k</text><text x="48" y="335.3" text-anchor="end" class="hg-tick">$40k</text><text x="48" y="248.7" text-anchor="end" class="hg-tick">$50k</text><text x="48" y="162" text-anchor="end" class="hg-tick">$60k</text><text x="48" y="75.3" text-anchor="end" class="hg-tick">$70k</text></svg><!--/r:gutter--></div>
+              <span class="edge edge--start" aria-hidden="true"></span>
+              <div class="hg-chart__scroll hg-scroll-x" id="scroll">
+                <div data-region="plot"><!--r:plot--><svg width="2164" height="620" viewBox="0 0 2164 620" aria-hidden="true"><defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="var(--loss-hatch)" stroke-width="2"></line></pattern></defs><rect x="772" y="28" width="812" height="520" fill="var(--loss-wash)"></rect><rect x="772" y="28" width="812" height="520" fill="url(#hatch)"></rect><line x1="0" y1="504.7" x2="2164" y2="504.7" stroke="var(--grid)" stroke-width="1"></line><line x1="0" y1="418" x2="2164" y2="418" stroke="var(--grid)" stroke-width="1"></line><line x1="0" y1="331.3" x2="2164" y2="331.3" stroke="var(--grid)" stroke-width="1"></line><line x1="0" y1="244.7" x2="2164" y2="244.7" stroke="var(--grid)" stroke-width="1"></line><line x1="0" y1="158" x2="2164" y2="158" stroke="var(--grid)" stroke-width="1"></line><line x1="0" y1="71.3" x2="2164" y2="71.3" stroke="var(--grid)" stroke-width="1"></line><line x1="772" y1="274.2" x2="1584" y2="274.2" stroke="var(--loss-3)" stroke-width="1"></line><line x1="1584" y1="28" x2="1584" y2="548" stroke="var(--loss-3)" stroke-width="1"></line><text x="16" y="572" text-anchor="middle" class="hg-tick">$0</text><text x="161.6" y="572" text-anchor="middle" class="hg-tick">$5</text><text x="307.2" y="572" text-anchor="middle" class="hg-tick">$10</text><text x="452.8" y="572" text-anchor="middle" class="hg-tick">$15</text><text x="598.4" y="572" text-anchor="middle" class="hg-tick">$20</text><text x="744" y="572" text-anchor="middle" class="hg-tick">$25</text><text x="889.6" y="572" text-anchor="middle" class="hg-tick">$30</text><text x="1035.2" y="572" text-anchor="middle" class="hg-tick">$35</text><text x="1180.8" y="572" text-anchor="middle" class="hg-tick">$40</text><text x="1326.4" y="572" text-anchor="middle" class="hg-tick">$45</text><text x="1472" y="572" text-anchor="middle" class="hg-tick">$50</text><text x="1617.6" y="572" text-anchor="middle" class="hg-tick">$55</text><text x="1763.2" y="572" text-anchor="middle" class="hg-tick">$60</text><text x="1908.8" y="572" text-anchor="middle" class="hg-tick">$65</text><text x="2054.4" y="572" text-anchor="middle" class="hg-tick">$70</text><line x1="0" y1="548" x2="2164" y2="548" stroke="var(--axis)" stroke-width="1"></line><path d="M16 511.2L30 501.7L44 492.3L58 482.3L72 471.5L86 460.9L100 450.1L114 483.8L128 470.3L142 456.7L156 443.2L170 429.6L184 416.1L198 402.5L212 388.9L226 376.4L240 365L254 353.4L268 341.9L282 333.7L296 326.6L310 319.4L324 312.3L338 305.2L352 298.3L366 293.8L380 290.3L394 293L408 290.4L422 287.6L436 285L450 282.3L464 279.7L478 277L492 274.5L506 271.9L520 270.3L534 268.4L548 278.9L562 278.3L576 277.8L590 276.9L604 276.3L618 275.6L632 275.2L646 274.7L660 274.7L674 274.7L688 274.8L702 274.7L716 274.8L730 275L744 278.5L758 276.6L772 274.2L786 512.8L800 509.8L814 506.7L828 503.8L842 500.1L856 494.9L870 502.4L884 497.3L898 492.2L912 487.2L926 482L940 477L954 471.9L968 465.6L982 459.1L996 452.5L1010 446L1024 439.4L1038 441.3L1052 436.3L1066 431.4L1080 427L1094 421.9L1108 419.2L1122 414.4L1136 410L1150 404.4L1164 399.2L1178 393.5L1192 388.4L1206 382.7L1220 377.5L1234 371.8L1248 366.7L1262 361L1276 355.8L1290 350.1L1304 345.3L1318 340.5L1332 336.2L1346 331.4L1360 327.1L1374 322.3L1388 318L1402 313.2L1416 308.9L1430 304.1L1444 299.8L1458 295L1472 290.7L1486 285.9L1500 281.1L1514 299.8L1528 294.1L1542 288.5L1556 282.8L1570 277.1L1584 271.4L1598 265.8L1612 260.1L1626 254.4L1640 248.7L1654 243L1668 237.4L1682 231.7L1696 226L1710 220.3L1724 214.7L1738 209L1752 203.3L1766 197.6L1780 191.9L1794 186.3L1808 180.6L1822 174.9L1836 169.3L1850 163.8L1864 158.3L1878 152.7L1892 147.2L1906 141.7L1920 136.2L1934 130.7L1948 125.2L1962 119.7L1976 114.2L1990 108.7L2004 103.2L2018 97.7L2032 92.2L2046 86.7L2060 81.2L2074 75.7L2088 70.2L2102 64.7L2116 59.2" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path><line x1="548" y1="278.9" x2="548" y2="548" stroke="var(--ink-3)" stroke-width="1"></line><line x1="100" y1="450.1" x2="100" y2="483.8" stroke="var(--loss-4)" stroke-width="2" stroke-dasharray="4 3"></line><circle cx="100" cy="450.1" r="4.5" fill="var(--loss-4)" stroke="var(--surface)" stroke-width="1.5"></circle><line x1="534" y1="268.4" x2="534" y2="278.9" stroke="var(--loss-4)" stroke-width="2" stroke-dasharray="4 3"></line><circle cx="534" cy="268.4" r="4.5" fill="var(--loss-4)" stroke="var(--surface)" stroke-width="1.5"></circle><line x1="772" y1="274.2" x2="772" y2="512.8" stroke="var(--loss-4)" stroke-width="2" stroke-dasharray="4 3"></line><circle cx="772" cy="274.2" r="4.5" fill="var(--loss-4)" stroke="var(--surface)" stroke-width="1.5"></circle><line x1="1500" y1="281.1" x2="1500" y2="299.8" stroke="var(--loss-4)" stroke-width="2" stroke-dasharray="4 3"></line><circle cx="1500" cy="281.1" r="4.5" fill="var(--loss-4)" stroke="var(--surface)" stroke-width="1.5"></circle><path d="M548 271.9L555 278.9L548 285.9L541 278.9Z" fill="var(--ink)" stroke="var(--surface)" stroke-width="2"></path><path d="M548 586V594M548 590H772M772 586V594" fill="none" stroke="var(--rule-strong)" stroke-width="1"></path><text x="110" y="406.1" text-anchor="start" class="hg-label hg-label--loss hg-label--halo hg-label--med">−$3,891</text><text x="110" y="421.1" text-anchor="start" class="hg-label hg-label--loss hg-label--halo hg-label--med">cash help (TANF) ends</text><text x="524" y="244.4" text-anchor="end" class="hg-label hg-label--loss hg-label--halo hg-label--med">−$1,209</text><text x="524" y="259.4" text-anchor="end" class="hg-label hg-label--loss hg-label--halo hg-label--med">health premiums start</text><text x="782" y="389.5" text-anchor="start" class="hg-label hg-label--loss hg-label--halo hg-label--strong">−$27,529</text><text x="782" y="405.5" text-anchor="start" class="hg-label hg-label--loss hg-label--halo hg-label--strong">child care help ends</text><text x="1490" y="257.1" text-anchor="end" class="hg-label hg-label--loss hg-label--halo hg-label--med">−$2,165</text><text x="1490" y="272.1" text-anchor="end" class="hg-label hg-label--loss hg-label--halo hg-label--med">health premiums rise</text><text x="1590" y="42" text-anchor="start" class="hg-label hg-label--loss hg-label--med hg-label--halo">back to what you had at $25.96</text><text x="560" y="264.9" text-anchor="start" class="hg-label hg-label--ink hg-label--strong hg-label--halo">you keep $3,837 a month, help counted</text><text x="660" y="608" text-anchor="middle" class="hg-label">you keep 3¢ of each extra dollar</text></svg><!--/r:plot--></div>
+              </div>
+              <span class="edge edge--end" aria-hidden="true"></span>
+            </div>
+            <p class="hg-chart__hint" aria-hidden="true" data-region="hint"><!--r:hint--><span>← $0.00 an hour</span><span>swipe to see more</span><span>$72.12 an hour →</span><!--/r:hint--></p>
+            <div class="below">
+              <p class="hg-readout" id="readout" aria-live="polite">Move along the line for any pay.</p>
+              <div class="compare" role="group" aria-label="Compare with another pay">
+                <span class="compare__k">Compare:</span>
+                <span data-region="pills" style="display:contents"><!--r:pills--><button type="button" class="pill" data-sel="now" aria-pressed="false">Now $18.27/hr</button><button type="button" class="pill" data-sel="p1" aria-pressed="false">+$1/hr</button><button type="button" class="pill" data-sel="p2" aria-pressed="false">+$2/hr</button><button type="button" class="pill" data-sel="p5" aria-pressed="false">+$5/hr</button><!--/r:pills--></span>
+                <label class="pill-input" id="customWrap"><span aria-hidden="true">$</span><input id="custom" inputmode="decimal" autocomplete="off" placeholder="__" aria-label="Compare at another pay, dollars an hour"><span aria-hidden="true">/hr</span></label>
+              </div>
+            </div>
+            <p class="hg-visually-hidden" id="chartKeys">Move along the line for any pay.</p>
+            <div data-region="found"><!--r:found--><p class="found">You may qualify for WIC and aren't signed up (your setup answer): about $61 a month until about $52,000 a year.</p><!--/r:found--></div>
+            <details class="hg-disclosure" id="howto">
+              <summary><h2>How to read this picture</h2></summary>
+              <div data-region="howto"><!--r:howto--><p class="caption">The line is what you keep in a year, as your pay goes up. <span class="chart-unit">The pay along the bottom is by the hour, at 40 hours a week.</span></p><ul class="hg-key"><li><svg viewBox="0 0 22 12"><path d="M1 9L8 6L14 7L21 3" fill="none" stroke="var(--series-1)" stroke-width="2"></path></svg>Money you keep</li><li><svg viewBox="0 0 22 12"><rect width="22" height="12" fill="var(--loss-wash)"></rect><rect width="22" height="12" fill="url(#hatch)"></rect></svg>A flat stretch: pay where a raise doesn't leave you better off than you were before the drop</li><li><svg viewBox="0 0 22 12"><line x1="11" y1="3" x2="11" y2="12" stroke="var(--loss-4)" stroke-width="2" stroke-dasharray="3 2"></line><circle cx="11" cy="4" r="3.5" fill="var(--loss-4)"></circle></svg>A drop: past this pay you keep less</li><li><svg viewBox="0 0 22 12"><path d="M11 1L16 6L11 11L6 6Z" fill="var(--ink)"></path></svg>You now</li><li><svg viewBox="0 0 22 12"><path d="M11 1L16 6L11 11L6 6Z" fill="var(--series-2)"></path></svg>The pay you're comparing, when you pick one</li></ul><p class="caption">The picture covers every pay from $0.00 to $72.12 an hour; slide it sideways to see the rest. The numbers up the side start at $15,000, not $0, so the drops are easy to see. Dots mark drops of $1,000 a year or more. These are estimates, on the 2026 rules in Colorado.</p><!--/r:howto--></div>
+            </details>
+          </figure>
+
+          <details class="hg-disclosure">
+            <summary><h2>What happens at each step</h2></summary>
+            <div data-region="steps"><!--r:steps--><ul class="hg-rows"><li><span class="hg-rows__at">$3.37</span><p>Cash help (TANF) ends. At $3.37 an hour you keep less than at $2.88.<span class="hg-rows__loss">−$3,891 a year</span></p></li><li><span class="hg-rows__at">$18.27</span><p>Health premiums start. At $18.27 an hour you keep less than at $17.79.<span class="hg-rows__loss">−$1,209 a year</span></p></li><li><span class="hg-rows__at">$26.44</span><p>Child care help ends. At $26.44 an hour you keep less than at $25.96.<span class="hg-rows__loss">−$27,529 a year</span></p></li><li><span class="hg-rows__at">$51.44</span><p>Health premiums rise. At $51.44 an hour you keep less than at $50.96.<span class="hg-rows__loss">−$2,165 a year</span></p></li></ul><!--/r:steps--></div>
+          </details>
+          <details class="hg-disclosure" id="receipt">
+            <summary><h2>Where the money goes</h2></summary>
+            <div data-region="receipt"><!--r:receipt--><p class="receipt-head">A month, at your pay now. In a year you keep $46,049.</p><table class="hg-table receipt"><thead><tr><th scope="col">Money in and out</th><th scope="col" class="num">Now, $18.27/hr</th></tr></thead><tbody><tr><th scope="row">Pay from work</th><td class="num">$3,167</td></tr><tr><th scope="row">Taxes</th><td class="num">−$307</td></tr><tr><th scope="row">Tax credits</th><td class="num">$833</td></tr><tr><th scope="row">Food help (SNAP)</th><td class="num">$346</td></tr><tr><th scope="row">School meals</th><td class="num">$93</td></tr><tr><th scope="row">Child care help</th><td class="num">$2,596</td></tr><tr><th scope="row">Health premiums</th><td class="num">−$117</td></tr><tr><th scope="row">Child care bill</th><td class="num">−$2,773</td></tr><tr class="total"><th scope="row">You keep</th><td class="num">$3,837</td></tr></tbody></table><p class="hg-source">WIC isn't in these figures: you told us you aren't signed up.</p><p class="timing">Benefit changes usually land at the next redetermination, not the first paycheck.</p><!--/r:receipt--></div>
+          </details>
+          <details class="hg-disclosure">
+            <summary><h2>What we assumed</h2></summary>
+            <div data-region="assumed"><!--r:assumed--><ul class="hg-rows" style="--col:7.5rem"><li><span class="hg-rows__at">Home</span><p>El Paso County, Colorado, from ZIP 80909 (what you told us).</p></li><li><span class="hg-rows__at">Household</span><p>One parent, kids aged 3 and 7 (what you told us).</p></li><li><span class="hg-rows__at">Pay</span><p>$18.27 an hour, 40 hours a week: $38,000 a year at the nearest step we check (what you told us).</p></li><li><span class="hg-rows__at">Rent</span><p>$1,735 a month (what you told us).</p></li><li><span class="hg-rows__at">Child care</span><p>$2,773 a month at full price, before help: our estimate for two kids in El Paso County, because you didn't give one.</p></li><li><span class="hg-rows__at">Help you get</span><p>Food help, health coverage and child care help, counted as the rules give them. WIC not counted: you told us you aren't signed up.</p></li></ul><!--/r:assumed--></div>
+          </details>
+          <details class="hg-disclosure">
+            <summary><h2>Where these numbers come from</h2></summary>
+            <p class="caption">Source: HotGap, from PolicyEngine with 2026 rules. Money kept is what's left after taxes, health-plan premiums and the child care the family pays itself. It counts help that goes to others for you, like child care help paid to your day care.</p>
+          </details>
+        </div>
+      </main>
+      <footer class="hg-footer"><div class="hg-footer__inner">
+        <p>We don't save what you type. No sign up, no tracking.</p>
+        <p>These are estimates from public rules, not a decision from any agency.</p>
+      </div></footer>
+    </div>
+  </section>
+
+  <!-- ═══ Artboard 2: the setup form ═══ -->
+  <section class="board" aria-label="Artboard two, the setup form">
+    <p class="board__label"><b>2. Setup form</b>, the live form with four launch tweaks, each outlined.</p>
+    <div class="row-boards">
+      <div class="frame form" style="flex:1 1 520px">
+        <div class="hg-scenario">
+          <div class="hg-scenario__top">
+            <span class="hg-wordmark">HotGap</span>
+            <span class="hg-lang"><a href="#" lang="es">Español</a></span>
+            <span class="hg-scenario__actions">
+              <button class="hg-button" type="button">Change my answers</button>
+              <button class="hg-button" type="button">Print</button>
+            </span>
+          </div>
+        </div>
+        <div class="hg-scenario">
+          <div class="hg-scenario__summary"><span>Tell us about your home and we'll show you the answer.</span>
+            <button class="hg-button hg-button--small" type="button">Edit</button></div>
+        </div>
+        <div class="body">
+          <h1>If your pay goes up, do you keep more?</h1>
+          <p class="intro">Five questions. We work out your help at every pay level and show you what happens.</p>
+          <p class="scope new" data-new="scope note">Built for working-family households: food, cash, health, child care help. Not yet for Medicare or aging services.</p>
+
+          <fieldset><legend>Where you live</legend>
+            <div class="grid2">
+              <div><label class="q" for="f-zip">Your ZIP code</label><input class="hg-input short" id="f-zip" value="80909" inputmode="numeric">
+                <p class="hint">Five digits; we use it to find your state and county.</p></div>
+              <div><label class="q" for="f-state">Or pick your state</label>
+                <select class="hg-select" id="f-state"><option>Choose a state</option></select></div>
+            </div>
+          </fieldset>
+
+          <fieldset><legend>Who lives with you</legend>
+            <span class="q" style="display:block;font-weight:500;margin-bottom:8px">Adults</span>
+            <div class="radios">
+              <label class="radio on"><input type="radio" name="ad" checked> Just me</label>
+              <label class="radio"><input type="radio" name="ad"> Me and my spouse</label>
+            </div>
+            <label class="q" for="f-kids">How many kids live with you?</label>
+            <input class="hg-input short" id="f-kids" value="2" inputmode="numeric">
+            <p class="hint">Kids under 18, up to six.</p>
+            <div class="new" data-new="no silent default">
+              <label class="q" for="f-age1">How old are they?</label>
+              <div class="ages"><input class="hg-input" id="f-age1" inputmode="numeric" aria-label="Age of kid 1"><input class="hg-input" inputmode="numeric" aria-label="Age of kid 2"></div>
+              <p class="hint">Ages change child care and school meals, so the answer needs them.</p>
+            </div>
+          </fieldset>
+
+          <fieldset><legend>What you're paid</legend>
+            <div class="payrow">
+              <div><label class="q" for="f-pay">Your pay, before taxes</label><input class="hg-input" id="f-pay" value="18.27" inputmode="decimal"></div>
+              <div><label class="q" for="f-per">Per</label><select class="hg-select" id="f-per"><option>hour</option></select></div>
+            </div>
+            <label class="q" for="f-hours">Hours you work a week</label>
+            <input class="hg-input short" id="f-hours" inputmode="numeric">
+            <p class="hint">Leave it blank if you're not sure and we'll assume 40.</p>
+            <p class="hint new" data-new="steady-pay caveat">Assumes steady pay; if your hours swing, use a usual week.</p>
+          </fieldset>
+
+          <fieldset class="new" data-new="before the first estimate"><legend>Help you get now</legend>
+            <div class="checks">
+              <label class="radio on"><input type="checkbox" checked> Food help (SNAP)</label>
+              <label class="radio"><input type="checkbox"> WIC</label>
+              <label class="radio on"><input type="checkbox" checked> Health First Colorado or CHP+</label>
+              <label class="radio on"><input type="checkbox" checked> Child care help (CCCAP)</label>
+              <label class="radio"><input type="checkbox"> Cash help (Colorado Works)</label>
+              <label class="radio"><input type="checkbox"> None of these</label>
+            </div>
+            <p class="hint">We count the help you get, and point out help you may be missing.</p>
+          </fieldset>
+
+          <fieldset><legend>What you pay each month</legend>
+            <label class="q" for="f-rent">Rent or house payment</label>
+            <input class="hg-input short" id="f-rent" value="1735" inputmode="numeric">
+            <p class="hint">Put 0 if you pay nothing.</p>
+          </fieldset>
+          <button class="hg-button hg-button--primary" type="button">See my answer</button>
+          <p class="hg-source" style="margin-top:16px">We don't save what you type. No sign up, no tracking.</p>
+        </div>
+      </div>
+      <aside class="notes" aria-label="Notes on the form tweaks">
+        <ol>
+          <li><b>Scope note</b> under the intro, one line, so a Medicare household knows early that this is not its tool. The intro now says five questions, because one was added.</li>
+          <li><b>Kid ages have no silent default.</b> The fields start empty. Only if they are skipped does the answer's summary strip carry the guess, as a chip that says it is one and why:
+            <br><span class="hg-chip" style="font-size:13px">Our estimate: 5 &amp; 7?<span style="color:var(--ink-3)">You skipped ages; tap to set them.</span></span></li>
+          <li><b>Steady-pay caveat</b> under hours, beside the existing 40-hour default and its reason.</li>
+          <li><b>Help you get now</b>, asked before the first estimate. This household left WIC unticked, which is what the WIC line on artboard one answers to.</li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ═══ Artboard 3: the caseworker disclosure ═══ -->
+  <section class="board" aria-label="Artboard three, the caseworker compare disclosure">
+    <p class="board__label"><b>3. Caseworker page, "Compare the what-ifs"</b>, open. Same household, same dataset and rounding as artboard one; its pills and artboard one's move together.</p>
+    <div class="frame cw">
+      <div class="body">
+        <details class="hg-disclosure" open style="margin-top:0;border-top:0">
+          <summary><h2>Compare the what-ifs</h2></summary>
+          <p>The same household at other pay, a month at a time. Each column is read at the nearest $1,000-a-year step we checked.</p>
+          <div class="compare" role="group" aria-label="Highlight a what-if">
+            <span class="compare__k">Compare:</span>
+            <span data-region="cwpills" style="display:contents"><!--r:cwpills--><button type="button" class="pill" data-sel="now" aria-pressed="false">Now $18.27/hr</button><button type="button" class="pill" data-sel="p1" aria-pressed="false">+$1/hr</button><button type="button" class="pill" data-sel="p2" aria-pressed="false">+$2/hr</button><button type="button" class="pill" data-sel="p5" aria-pressed="false">+$5/hr</button><!--/r:cwpills--></span>
+            <label class="pill-input" id="customWrap2"><span aria-hidden="true">$</span><input id="custom2" inputmode="decimal" autocomplete="off" placeholder="__" aria-label="Compare at another pay, dollars an hour"><span aria-hidden="true">/hr</span></label>
+          </div>
+          <div class="hg-scroll-x" data-region="cw"><!--r:cw--><table class="hg-table cw-table"><thead><tr><th scope="col">A month</th><th scope="col" class="num">Now<span class="sub">$18.27/hr</span></th><th scope="col" class="num">+$1/hr<span class="sub">$19.23/hr</span></th><th scope="col" class="num">+$2/hr<span class="sub">$20.19/hr</span></th><th scope="col" class="num">+$5/hr<span class="sub">$23.08/hr</span></th></tr></thead><tbody><tr><th scope="row">Pay from work</th><td class="num">$3,167</td><td class="num">$3,333</td><td class="num">$3,500</td><td class="num">$4,000</td></tr><tr><th scope="row">Taxes</th><td class="num">−$307</td><td class="num">−$328</td><td class="num">−$349</td><td class="num">−$411</td></tr><tr><th scope="row">Tax credits</th><td class="num">$833</td><td class="num">$794</td><td class="num">$755</td><td class="num">$620</td></tr><tr><th scope="row">Food help (SNAP)</th><td class="num">$346</td><td class="num">$297</td><td class="num">$248</td><td class="num">$102</td></tr><tr><th scope="row">School meals</th><td class="num">$93</td><td class="num">$93</td><td class="num">$93</td><td class="num">$93</td></tr><tr><th scope="row">Child care help</th><td class="num">$2,596</td><td class="num">$2,571</td><td class="num">$2,546</td><td class="num">$2,471</td></tr><tr><th scope="row">Health premiums</th><td class="num">−$117</td><td class="num">−$140</td><td class="num">−$159</td><td class="num">−$225</td></tr><tr><th scope="row">Child care bill</th><td class="num">−$2,773</td><td class="num">−$2,773</td><td class="num">−$2,773</td><td class="num">−$2,773</td></tr><tr class="total"><th scope="row">You keep</th><td class="num">$3,837</td><td class="num">$3,848</td><td class="num">$3,862</td><td class="num">$3,877</td></tr><tr><th scope="row">Kept, compared with now</th><td class="num"></td><td class="num">+$11</td><td class="num">+$25</td><td class="num">+$39</td></tr><tr><th scope="row">Biggest change besides pay</th><td class="num"></td><td class="num">Food help (SNAP)<span class="sub">−$49</span></td><td class="num">Food help (SNAP)<span class="sub">−$98</span></td><td class="num">Food help (SNAP)<span class="sub">−$244</span></td></tr></tbody></table><!--/r:cw--></div>
+          <p class="hg-source">Benefit changes usually land at the next redetermination, not the first paycheck.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script id="hg-model">
+/* The model: pure functions of the dataset and a state, no DOM. The page calls
+   it on load and on every tap; design/launch/check.mjs calls the same code in
+   node to bake the default state into the HTML above and to verify the sums. */
+var HG = (function () {
+  var CO = [{"e":0,"n":19978,"t":0,"c":1200,"s":9489,"w":729,"tf":7440,"sm":1120,"cc":0,"mp":0,"cb":0},{"e":1000,"n":21067,"t":81,"c":1700,"s":9489,"w":729,"tf":7110,"sm":1120,"cc":1055,"mp":0,"cb":1055},{"e":2000,"n":22156,"t":162,"c":2200,"s":9489,"w":729,"tf":6780,"sm":1120,"cc":2111,"mp":0,"cb":2111},{"e":3000,"n":23312,"t":243,"c":2779,"s":9489,"w":729,"tf":6450,"sm":1120,"cc":3154,"mp":0,"cb":3166},{"e":4000,"n":24551,"t":324,"c":3429,"s":9489,"w":729,"tf":6120,"sm":1120,"cc":4209,"mp":0,"cb":4221},{"e":5000,"n":25783,"t":404,"c":4083,"s":9489,"w":729,"tf":5790,"sm":1120,"cc":5252,"mp":0,"cb":5276},{"e":6000,"n":27022,"t":485,"c":4733,"s":9489,"w":729,"tf":5460,"sm":1120,"cc":6308,"mp":0,"cb":6332},{"e":7000,"n":23131,"t":566,"c":5383,"s":9489,"w":729,"tf":0,"sm":1120,"cc":7363,"mp":0,"cb":7387},{"e":8000,"n":24692,"t":648,"c":6038,"s":9489,"w":729,"tf":0,"sm":1120,"cc":8406,"mp":0,"cb":8442},{"e":9000,"n":26261,"t":729,"c":6688,"s":9489,"w":729,"tf":0,"sm":1120,"cc":9462,"mp":0,"cb":9498},{"e":10000,"n":27823,"t":809,"c":7342,"s":9489,"w":729,"tf":0,"sm":1120,"cc":10505,"mp":0,"cb":10553},{"e":11000,"n":29392,"t":890,"c":7992,"s":9489,"w":729,"tf":0,"sm":1120,"cc":11560,"mp":0,"cb":11608},{"e":12000,"n":30953,"t":971,"c":8646,"s":9489,"w":729,"tf":0,"sm":1120,"cc":12603,"mp":0,"cb":12663},{"e":13000,"n":32522,"t":1052,"c":9296,"s":9489,"w":729,"tf":0,"sm":1120,"cc":13659,"mp":0,"cb":13719},{"e":14000,"n":34083,"t":1133,"c":9950,"s":9489,"w":729,"tf":0,"sm":1120,"cc":14702,"mp":0,"cb":14774},{"e":15000,"n":35527,"t":1213,"c":10600,"s":9363,"w":729,"tf":0,"sm":1120,"cc":15757,"mp":0,"cb":15829},{"e":16000,"n":36847,"t":1295,"c":11254,"s":9123,"w":729,"tf":0,"sm":1120,"cc":16801,"mp":0,"cb":16885},{"e":17000,"n":38188,"t":1376,"c":11904,"s":8895,"w":729,"tf":0,"sm":1120,"cc":17856,"mp":0,"cb":17940},{"e":18000,"n":39509,"t":1456,"c":12557,"s":8655,"w":729,"tf":0,"sm":1120,"cc":18899,"mp":0,"cb":18995},{"e":19000,"n":40451,"t":1537,"c":12880,"s":8439,"w":729,"tf":0,"sm":1120,"cc":19870,"mp":0,"cb":20050},{"e":20000,"n":41271,"t":1618,"c":13033,"s":8199,"w":729,"tf":0,"sm":1120,"cc":20914,"mp":0,"cb":21106},{"e":21000,"n":42101,"t":1699,"c":13187,"s":7968,"w":729,"tf":0,"sm":1120,"cc":21957,"mp":0,"cb":22161},{"e":22000,"n":42924,"t":1780,"c":13340,"s":7731,"w":729,"tf":0,"sm":1120,"cc":23000,"mp":0,"cb":23216},{"e":23000,"n":43745,"t":1860,"c":13493,"s":7491,"w":729,"tf":0,"sm":1120,"cc":24043,"mp":0,"cb":24271},{"e":24000,"n":44535,"t":1942,"c":13617,"s":7251,"w":729,"tf":0,"sm":1120,"cc":25087,"mp":0,"cb":25327},{"e":25000,"n":45063,"t":2060,"c":13503,"s":7011,"w":729,"tf":0,"sm":1120,"cc":26142,"mp":0,"cb":26382},{"e":26000,"n":45462,"t":2186,"c":13268,"s":6783,"w":729,"tf":0,"sm":1120,"cc":27185,"mp":0,"cb":27437},{"e":27000,"n":45155,"t":2310,"c":12460,"s":6591,"w":729,"tf":0,"sm":1120,"cc":28058,"mp":0,"cb":28493},{"e":28000,"n":45452,"t":2434,"c":12250,"s":6411,"w":729,"tf":0,"sm":1120,"cc":28924,"mp":0,"cb":29548},{"e":29000,"n":45771,"t":2560,"c":12031,"s":6219,"w":729,"tf":0,"sm":1120,"cc":29835,"mp":0,"cb":30603},{"e":30000,"n":46073,"t":2684,"c":11808,"s":6024,"w":729,"tf":0,"sm":1120,"cc":30734,"mp":0,"cb":31658},{"e":31000,"n":46382,"t":2810,"c":11588,"s":5823,"w":729,"tf":0,"sm":1120,"cc":31646,"mp":0,"cb":32714},{"e":32000,"n":46683,"t":2934,"c":11361,"s":5631,"w":729,"tf":0,"sm":1120,"cc":32052,"mp":0,"cb":33276},{"e":33000,"n":47000,"t":3059,"c":11139,"s":5439,"w":729,"tf":0,"sm":1120,"cc":31908,"mp":0,"cb":33276},{"e":34000,"n":47286,"t":3184,"c":10910,"s":5235,"w":729,"tf":0,"sm":1120,"cc":31752,"mp":0,"cb":33276},{"e":35000,"n":47581,"t":3309,"c":10687,"s":5022,"w":729,"tf":0,"sm":1120,"cc":31608,"mp":0,"cb":33276},{"e":36000,"n":47771,"t":3434,"c":10455,"s":4725,"w":729,"tf":0,"sm":1120,"cc":31452,"mp":0,"cb":33276},{"e":37000,"n":47987,"t":3559,"c":10231,"s":4434,"w":729,"tf":0,"sm":1120,"cc":31308,"mp":0,"cb":33276},{"e":38000,"n":46778,"t":3684,"c":9995,"s":4146,"w":729,"tf":0,"sm":1120,"cc":31152,"mp":1404,"cb":33276},{"e":39000,"n":46854,"t":3809,"c":9771,"s":3849,"w":729,"tf":0,"sm":1120,"cc":31008,"mp":1538,"cb":33276},{"e":40000,"n":46905,"t":3934,"c":9532,"s":3558,"w":729,"tf":0,"sm":1120,"cc":30852,"mp":1676,"cb":33276},{"e":41000,"n":47012,"t":4059,"c":9306,"s":3261,"w":729,"tf":0,"sm":1120,"cc":30708,"mp":1777,"cb":33276},{"e":42000,"n":47077,"t":4183,"c":9064,"s":2973,"w":729,"tf":0,"sm":1120,"cc":30552,"mp":1902,"cb":33276},{"e":43000,"n":47162,"t":4308,"c":8837,"s":2682,"w":729,"tf":0,"sm":1120,"cc":30408,"mp":2030,"cb":33276},{"e":44000,"n":47207,"t":4433,"c":8592,"s":2385,"w":729,"tf":0,"sm":1120,"cc":30252,"mp":2162,"cb":33276},{"e":45000,"n":47266,"t":4558,"c":8325,"s":2094,"w":729,"tf":0,"sm":1120,"cc":30108,"mp":2276,"cb":33276},{"e":46000,"n":47267,"t":4683,"c":8034,"s":1806,"w":729,"tf":0,"sm":1120,"cc":29952,"mp":2415,"cb":33276},{"e":47000,"n":47261,"t":4808,"c":7737,"s":1509,"w":729,"tf":0,"sm":1120,"cc":29808,"mp":2558,"cb":33276},{"e":48000,"n":47251,"t":4932,"c":7445,"s":1218,"w":729,"tf":0,"sm":1120,"cc":29652,"mp":2705,"cb":33276},{"e":49000,"n":47261,"t":5058,"c":7149,"s":921,"w":729,"tf":0,"sm":1120,"cc":29508,"mp":2832,"cb":33276},{"e":50000,"n":47247,"t":5182,"c":6858,"s":633,"w":729,"tf":0,"sm":1120,"cc":29352,"mp":2987,"cb":33276},{"e":51000,"n":47232,"t":5307,"c":6561,"s":342,"w":729,"tf":0,"sm":1120,"cc":29208,"mp":3145,"cb":33276},{"e":52000,"n":46285,"t":5432,"c":5870,"s":72,"w":186,"tf":0,"sm":1120,"cc":29052,"mp":3307,"cb":33276},{"e":53000,"n":46320,"t":5558,"c":5573,"s":0,"w":0,"tf":0,"sm":1120,"cc":28908,"mp":3447,"cb":33276},{"e":54000,"n":46592,"t":5682,"c":5282,"s":0,"w":0,"tf":0,"sm":1120,"cc":28752,"mp":3604,"cb":33276},{"e":55000,"n":19063,"t":5807,"c":5777,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":3751,"cb":33276},{"e":56000,"n":19404,"t":5932,"c":5394,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":3902,"cb":33276},{"e":57000,"n":19763,"t":6057,"c":5011,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4035,"cb":33276},{"e":58000,"n":20099,"t":6181,"c":4627,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4191,"cb":33276},{"e":59000,"n":20529,"t":6307,"c":4342,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4350,"cb":33276},{"e":60000,"n":21122,"t":6432,"c":4222,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4512,"cb":33276},{"e":61000,"n":20265,"t":6556,"c":2632,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4655,"cb":33276},{"e":62000,"n":20852,"t":6682,"c":2512,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4822,"cb":33276},{"e":63000,"n":21437,"t":6806,"c":2392,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":4993,"cb":33276},{"e":64000,"n":22019,"t":6931,"c":2272,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5166,"cb":33276},{"e":65000,"n":22621,"t":7056,"c":2152,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5319,"cb":33276},{"e":66000,"n":23197,"t":7181,"c":2032,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5498,"cb":33276},{"e":67000,"n":23775,"t":7306,"c":1912,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5675,"cb":33276},{"e":68000,"n":24508,"t":7431,"c":1792,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":69000,"n":25263,"t":7556,"c":1672,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":70000,"n":26018,"t":7681,"c":1552,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":71000,"n":26773,"t":7806,"c":1432,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":72000,"n":27528,"t":7931,"c":1312,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":5697,"cb":33276},{"e":73000,"n":27309,"t":8055,"c":1192,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":6672,"cb":33276},{"e":74000,"n":27883,"t":8180,"c":1072,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":6853,"cb":33276},{"e":75000,"n":28454,"t":8305,"c":952,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7037,"cb":33276},{"e":76000,"n":28963,"t":8430,"c":772,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7223,"cb":33276},{"e":77000,"n":29553,"t":8555,"c":652,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7388,"cb":33276},{"e":78000,"n":29857,"t":8680,"c":272,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7579,"cb":33276},{"e":79000,"n":30419,"t":8805,"c":152,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7772,"cb":33276},{"e":80000,"n":30918,"t":8958,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":7968,"cb":33276},{"e":81000,"n":31574,"t":9202,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8068,"cb":33276},{"e":82000,"n":32169,"t":9508,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8167,"cb":33276},{"e":83000,"n":32825,"t":9752,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8267,"cb":33276},{"e":84000,"n":33420,"t":10058,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8366,"cb":33276},{"e":85000,"n":34076,"t":10302,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8466,"cb":33276},{"e":86000,"n":34671,"t":10607,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8566,"cb":33276},{"e":87000,"n":35327,"t":10852,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8665,"cb":33276},{"e":88000,"n":35922,"t":11157,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8765,"cb":33276},{"e":89000,"n":36578,"t":11402,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8864,"cb":33276},{"e":90000,"n":37173,"t":11707,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":8964,"cb":33276},{"e":91000,"n":37829,"t":11951,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9064,"cb":33276},{"e":92000,"n":38384,"t":12297,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9163,"cb":33276},{"e":93000,"n":38940,"t":12641,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9263,"cb":33276},{"e":94000,"n":39435,"t":13047,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9362,"cb":33276},{"e":95000,"n":39991,"t":13391,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9462,"cb":33276},{"e":96000,"n":40486,"t":13796,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9562,"cb":33276},{"e":97000,"n":41042,"t":14141,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9661,"cb":33276},{"e":98000,"n":41537,"t":14546,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9761,"cb":33276},{"e":99000,"n":42093,"t":14891,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9860,"cb":33276},{"e":100000,"n":42588,"t":15296,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":9960,"cb":33276},{"e":101000,"n":43144,"t":15640,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10060,"cb":33276},{"e":102000,"n":43639,"t":16046,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10159,"cb":33276},{"e":103000,"n":44195,"t":16390,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10259,"cb":33276},{"e":104000,"n":44690,"t":16796,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10358,"cb":33276},{"e":105000,"n":45246,"t":17140,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10458,"cb":33276},{"e":106000,"n":45801,"t":17485,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":10558,"cb":33276},{"e":107000,"n":43636,"t":17831,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":108000,"n":44292,"t":18175,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":109000,"n":44947,"t":18520,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":110000,"n":45602,"t":18865,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":111000,"n":46257,"t":19210,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":112000,"n":46912,"t":19555,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":113000,"n":47567,"t":19900,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":114000,"n":48222,"t":20245,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":115000,"n":48877,"t":20590,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":116000,"n":49532,"t":20935,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":117000,"n":50187,"t":21280,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":118000,"n":50843,"t":21624,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":119000,"n":51498,"t":21969,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":120000,"n":52153,"t":22314,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":121000,"n":52808,"t":22659,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":122000,"n":53463,"t":23004,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":123000,"n":54118,"t":23349,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":124000,"n":54773,"t":23694,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":125000,"n":55428,"t":24039,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":126000,"n":56083,"t":24384,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":127000,"n":56738,"t":24729,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":128000,"n":57394,"t":25073,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":129000,"n":58049,"t":25418,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":130000,"n":58701,"t":25766,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":131000,"n":59336,"t":26131,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":132000,"n":59971,"t":26496,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":133000,"n":60606,"t":26861,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":134000,"n":61241,"t":27226,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":135000,"n":61876,"t":27591,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":136000,"n":62511,"t":27956,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":137000,"n":63146,"t":28321,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":138000,"n":63782,"t":28685,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":139000,"n":64417,"t":29050,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":140000,"n":65052,"t":29415,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":141000,"n":65687,"t":29780,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":142000,"n":66322,"t":30145,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":143000,"n":66957,"t":30510,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":144000,"n":67592,"t":30875,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":145000,"n":68227,"t":31240,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":146000,"n":68862,"t":31605,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":147000,"n":69497,"t":31970,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":148000,"n":70133,"t":32334,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":149000,"n":70768,"t":32699,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276},{"e":150000,"n":71403,"t":33064,"c":0,"s":0,"w":0,"tf":0,"sm":1120,"cc":0,"mp":13377,"cb":33276}];
+  var HR = 18.27, HOURS = 40, YEAR_H = HOURS * 52, STEP = 1000, TOP = 150000;
+  /* A drop is marked when a $1,000 raise costs at least this much a year; "How to read this picture" says so. */
+  var DROP_MIN = 1000;
+  /* The target merges into her pin within this share of the axis. */
+  var MERGE = 0.04;
+  var PILLS = [["now", 0, "Now $18.27/hr"], ["p1", 1, "+$1/hr"], ["p2", 2, "+$2/hr"], ["p5", 5, "+$5/hr"]];
+
+  function nn(p) { return p.n - p.w; }   /* not enrolled in WIC, so WIC is not money she keeps */
+  function mo(v) { return (v < 0 ? -1 : 1) * Math.round(Math.abs(v) / 12); }
+  function comma(n) { return String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function money(v) { return (v < 0 ? "\u2212" : "") + "$" + comma(v); }
+  function signed(v) { return (v < 0 ? "\u2212" : v > 0 ? "+" : "") + "$" + comma(v); }
+  function hr(e) { return "$" + (e / YEAR_H).toFixed(2); }
+  function snap(e) { return Math.max(0, Math.min(TOP, Math.round(e / STEP) * STEP)); }
+  function at(e) { return CO[snap(e) / STEP]; }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+  var YOU = snap(HR * YEAR_H);
+
+  /* The receipt's rows, each a signed annual amount; with WIC they sum to n at every point (check.mjs). */
+  var ROWS = [
+    { k: "pay", label: "Pay from work", noun: "pay", v: function (p) { return p.e; } },
+    { k: "tax", label: "Taxes", noun: "taxes", v: function (p) { return -p.t; } },
+    { k: "cred", label: "Tax credits", noun: "tax credits", v: function (p) { return p.c; } },
+    { k: "snap", label: "Food help (SNAP)", noun: "food help (SNAP)", v: function (p) { return p.s; } },
+    { k: "tanf", label: "Cash help (TANF)", noun: "cash help (TANF)", v: function (p) { return p.tf; }, opt: true },
+    { k: "sm", label: "School meals", noun: "school meals", v: function (p) { return p.sm; } },
+    { k: "cc", label: "Child care help", noun: "child care help", v: function (p) { return p.cc; } },
+    { k: "mp", label: "Health premiums", noun: "health premiums", v: function (p) { return -p.mp; } },
+    { k: "cb", label: "Child care bill", noun: "the child care bill", v: function (p) { return -p.cb; } }
+  ];
+  function what(k, a, b) {
+    return ({ tanf: b.tf === 0 ? "cash help (TANF) ends" : "cash help (TANF) shrinks",
+      snap: b.s === 0 ? "food help ends" : "food help shrinks",
+      cc: b.cc === 0 ? "child care help ends" : "child care help shrinks",
+      mp: a.mp === 0 ? "health premiums start" : "health premiums rise",
+      cred: "tax credits shrink", tax: "taxes rise", sm: "school meals end", cb: "the child care bill rises" })[k];
+  }
+  /* The row that moved her money most between two points, pay aside. */
+  function driver(a, b) {
+    var best = null;
+    ROWS.forEach(function (r) {
+      if (r.k === "pay") return;
+      var d = r.v(b) - r.v(a);
+      if (!best || Math.abs(d) > Math.abs(best.d)) best = { r: r, d: d };
+    });
+    return best;
+  }
+
+  /* Every drop on the axis, from the data. */
+  var DROPS = [];
+  for (var i = 1; i < CO.length; i++) {
+    var a = CO[i - 1], b = CO[i], d = nn(b) - nn(a);
+    if (d <= -DROP_MIN) {
+      var worstRow = null;
+      ROWS.forEach(function (r) { if (r.k === "pay") return; var x = r.v(b) - r.v(a); if (!worstRow || x < worstRow.x) worstRow = { k: r.k, x: x }; });
+      DROPS.push({ start: a.e, end: b.e, drop: -d, what: what(worstRow.k, a, b) });
+    }
+  }
+  var WORST = DROPS.reduce(function (m, x) { return x.drop > m.drop ? x : m; });
+  var PEAK = WORST.start;
+  var EXIT = null;
+  for (var j = WORST.end / STEP; j < CO.length; j++) if (nn(CO[j]) >= nn(at(PEAK))) { EXIT = CO[j].e; break; }
+  var RATE = Math.round((nn(at(PEAK)) - nn(at(YOU))) / (PEAK - YOU) * 100);
+  var WIC_MO = mo(at(YOU).w);
+  var WIC_UNTIL = 0;
+  CO.forEach(function (p) { if (p.w > 0) WIC_UNTIL = p.e; });
+
+  /* ── Chart geometry: the whole axis at a fixed scale, as live ── */
+  var PX = 14, PADL = 16, PADR = 48, W = PADL + TOP / 1000 * PX + PADR, H = 620, TOPY = 28, BOT = 548, Y0 = 15000, Y1 = 75000, GUT = 56;
+  function px(e) { return PADL + e / 1000 * PX; }
+  function py(v) { return +(BOT - (v - Y0) / (Y1 - Y0) * (BOT - TOPY)).toFixed(1); }
+  function f(n) { return +n.toFixed(1); }
+
+  function verdict() {
+    return "You're fine up to <span class=\"amt-gap\">" + hr(PEAK) + " an hour</span>; past that, earning more costs you up to about " +
+      money(Math.round(WORST.drop / 100) * 100) + " a year until pay reaches about " + hr(EXIT) + " an hour.";
+  }
+
+  function targetE(st) {
+    if (st.sel === "custom") { var v = st.custom; return v > 0 && isFinite(v) ? snap(v * YEAR_H) : null; }
+    for (var k = 0; k < PILLS.length; k++) if (PILLS[k][0] === st.sel && PILLS[k][1] > 0) return snap((HR + PILLS[k][1]) * YEAR_H);
+    return null;
+  }
+  function pillLabel(st) {
+    if (st.sel === "custom") return "$" + (+st.custom).toFixed(2) + " an hour";
+    for (var k = 0; k < PILLS.length; k++) if (PILLS[k][0] === st.sel) return PILLS[k][2].replace("/hr", " an hour");
+    return "";
+  }
+
+  function deltaSentence(st) {
+    var te = targetE(st), A = at(YOU);
+    if (st.sel === "now" || (st.sel && te === YOU)) {
+      return "<p class=\"delta\">At " + hr(YOU) + " an hour, your pay now, you keep about <b>" + money(mo(nn(A))) + " a month</b>.</p>";
+    }
+    if (te === null) return "";
+    var B = at(te), ed = mo(B.e - A.e), kd = mo(nn(B) - nn(A)), s;
+    var lead = "At " + hr(te) + " an hour you'd earn " + money(Math.abs(ed)) + " a month " + (ed > 0 ? "more" : "less") + " than at " + hr(YOU);
+    if (ed > 0) {
+      s = kd >= 0 && kd <= ed ? lead + " and keep about <b>" + money(kd) + "</b> of it." :
+        kd > ed ? lead + " and keep about <b>" + money(kd) + " a month more</b>." :
+        lead + " but keep about <b>" + money(-kd) + " a month less</b>.";
+    } else {
+      s = kd < 0 ? lead + " and keep about <b>" + money(-kd) + " a month less</b>." :
+        kd === 0 ? lead + " and keep about the same." : lead + " but keep about <b>" + money(kd) + " a month more</b>.";
+    }
+    var dr = driver(A, B);
+    if (dr && mo(dr.d) !== 0) s += " Besides pay, the biggest change from now comes from " + dr.r.noun + ": <span class=\"nw\">about " + signed(mo(dr.d)) + " a month</span>.";
+    return "<p class=\"delta\">" + s + "</p>";
+  }
+
+  function hatchDefs() {
+    return "<defs><pattern id=\"hatch\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\">" +
+      "<line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"8\" stroke=\"var(--loss-hatch)\" stroke-width=\"2\"></line></pattern></defs>";
+  }
+  function text(x, y, s, cls, anchor) {
+    return "<text x=\"" + f(x) + "\" y=\"" + f(y) + "\" text-anchor=\"" + (anchor || "start") + "\" class=\"" + cls + "\">" + esc(s) + "</text>";
+  }
+  function diamond(x, y, r, fill) {
+    return "<path d=\"M" + f(x) + " " + f(y - r) + "L" + f(x + r) + " " + f(y) + "L" + f(x) + " " + f(y + r) + "L" + f(x - r) + " " + f(y) + "Z\" fill=\"" + fill + "\" stroke=\"var(--surface)\" stroke-width=\"2\"></path>";
+  }
+
+  function plot(st) {
+    var o = "<svg width=\"" + W + "\" height=\"" + H + "\" viewBox=\"0 0 " + W + " " + H + "\" aria-hidden=\"true\">" + hatchDefs();
+    /* The flat stretch past the worst drop: wash and hatch, the peak rule across it, the way back at its end. */
+    var zx0 = px(PEAK), zx1 = px(EXIT), yPeak = py(nn(at(PEAK)));
+    o += "<rect x=\"" + zx0 + "\" y=\"" + TOPY + "\" width=\"" + (zx1 - zx0) + "\" height=\"" + (BOT - TOPY) + "\" fill=\"var(--loss-wash)\"></rect>";
+    o += "<rect x=\"" + zx0 + "\" y=\"" + TOPY + "\" width=\"" + (zx1 - zx0) + "\" height=\"" + (BOT - TOPY) + "\" fill=\"url(#hatch)\"></rect>";
+    for (var v = 20000; v < Y1; v += 10000) o += "<line x1=\"0\" y1=\"" + py(v) + "\" x2=\"" + W + "\" y2=\"" + py(v) + "\" stroke=\"var(--grid)\" stroke-width=\"1\"></line>";
+    o += "<line x1=\"" + zx0 + "\" y1=\"" + yPeak + "\" x2=\"" + zx1 + "\" y2=\"" + yPeak + "\" stroke=\"var(--loss-3)\" stroke-width=\"1\"></line>";
+    o += "<line x1=\"" + zx1 + "\" y1=\"" + TOPY + "\" x2=\"" + zx1 + "\" y2=\"" + BOT + "\" stroke=\"var(--loss-3)\" stroke-width=\"1\"></line>";
+    for (var h = 0; h * YEAR_H <= TOP; h += 5) o += text(px(h * YEAR_H), BOT + 24, "$" + h, "hg-tick", "middle");
+    o += "<line x1=\"0\" y1=\"" + BOT + "\" x2=\"" + W + "\" y2=\"" + BOT + "\" stroke=\"var(--axis)\" stroke-width=\"1\"></line>";
+    /* The line: every point, 2px, round joins. */
+    o += "<path d=\"" + CO.map(function (p, k) { return (k ? "L" : "M") + f(px(p.e)) + " " + py(nn(p)); }).join("") +
+      "\" fill=\"none\" stroke=\"var(--series-1)\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"></path>";
+    /* Her rule and diamond. */
+    var cx = px(YOU), cy = py(nn(at(YOU)));
+    o += "<line x1=\"" + cx + "\" y1=\"" + cy + "\" x2=\"" + cx + "\" y2=\"" + BOT + "\" stroke=\"var(--ink-3)\" stroke-width=\"1\"></line>";
+    /* Drops: a dot at the last pay before the drop, a dashed pin down to where it lands. */
+    var labels = "";
+    DROPS.forEach(function (dp) {
+      var x = px(dp.start), y = py(nn(at(dp.start))), land = py(nn(at(dp.end)));
+      o += "<line x1=\"" + x + "\" y1=\"" + y + "\" x2=\"" + x + "\" y2=\"" + land + "\" stroke=\"var(--loss-4)\" stroke-width=\"2\" stroke-dasharray=\"4 3\"></line>";
+      o += "<circle cx=\"" + x + "\" cy=\"" + y + "\" r=\"4.5\" fill=\"var(--loss-4)\" stroke=\"var(--surface)\" stroke-width=\"1.5\"></circle>";
+      var big = dp === WORST, cls = "hg-label hg-label--loss hg-label--halo " + (big ? "hg-label--strong" : "hg-label--med");
+      var l1 = "\u2212$" + comma(dp.drop), l2 = dp.what;
+      if (land - y >= 40) {                 /* tall: beside its own pin, halfway down */
+        var mid = (y + land) / 2;
+        labels += text(x + 10, mid - 4, l1, cls) + text(x + 10, mid + 12, l2, cls);
+      } else if (x - 150 > 0) {             /* short: above and to the left, where the curve sits lower */
+        labels += text(x - 10, y - 24, l1, cls, "end") + text(x - 10, y - 9, l2, cls, "end");
+      } else {                              /* no room on the left: above, clear of the climb */
+        labels += text(x + 10, y - 44, l1, cls) + text(x + 10, y - 29, l2, cls);
+      }
+    });
+    labels += text(zx1 + 6, TOPY + 14, "back to what you had at " + hr(PEAK), "hg-label hg-label--loss hg-label--med hg-label--halo");
+    o += diamond(cx, cy, 7, "var(--ink)");
+    var kept = "you keep " + money(mo(nn(at(YOU)))) + " a month, help counted";
+    labels += text(cx + 12, cy - 14, kept, "hg-label hg-label--ink hg-label--strong hg-label--halo");
+    /* The comparison pin, or the merged tag when it would sit on hers. */
+    var te = targetE(st);
+    if (te !== null && te !== YOU && st.sel !== "now") {
+      var B = at(te), kd = mo(nn(B) - nn(at(YOU)));
+      if (Math.abs(te - YOU) < MERGE * TOP) {
+        var tag = "at " + hr(te) + " an hour: " + signed(kd) + " a month vs now", tw = tag.length * 6.9 + 16;
+        o += "<rect x=\"" + (cx + 10) + "\" y=\"" + f(cy + 10) + "\" width=\"" + f(tw) + "\" height=\"22\" rx=\"11\" fill=\"var(--surface)\" stroke=\"var(--series-2)\" stroke-width=\"1.5\"></rect>";
+        labels += text(cx + 18, cy + 25.5, tag, "hg-label hg-label--ink hg-label--med");
+      } else {
+        var tx = px(te), ty = py(nn(B));
+        o += "<line x1=\"" + tx + "\" y1=\"" + ty + "\" x2=\"" + tx + "\" y2=\"" + BOT + "\" stroke=\"var(--series-2)\" stroke-width=\"1.5\"></line>";
+        o += diamond(tx, ty, 7, "var(--series-2)");
+        /* Under the line, reaching back toward her pin: the space above holds the drop labels. */
+        var right = te < YOU;
+        labels += text(right ? tx + 12 : tx - 12, ty + 30, "at " + hr(te) + " an hour you'd keep " + money(mo(nn(B))) + " a month",
+          "hg-label hg-label--ink hg-label--strong hg-label--halo", right ? "start" : "end");
+      }
+    }
+    /* The keep-rate strip under the ticks: her pay to the top of her fine stretch. */
+    var sy = BOT + 42, sa = px(YOU), sb = px(PEAK);
+    o += "<path d=\"M" + sa + " " + (sy - 4) + "V" + (sy + 4) + "M" + sa + " " + sy + "H" + sb + "M" + sb + " " + (sy - 4) + "V" + (sy + 4) +
+      "\" fill=\"none\" stroke=\"var(--rule-strong)\" stroke-width=\"1\"></path>";
+    labels += text((sa + sb) / 2, sy + 18, "you keep " + RATE + "\u00a2 of each extra dollar", "hg-label", "middle");
+    return o + labels + "</svg>";
+  }
+
+  function gutter() {
+    var o = "<svg class=\"hg-chart__gutter\" width=\"" + GUT + "\" height=\"" + H + "\" viewBox=\"0 0 " + GUT + " " + H + "\" aria-hidden=\"true\">";
+    for (var v = 20000; v < Y1; v += 10000) o += text(GUT - 8, py(v) + 4, "$" + v / 1000 + "k", "hg-tick", "end");
+    return o + "</svg>";
+  }
+
+  function pills(st) {
+    return PILLS.map(function (p) {
+      return "<button type=\"button\" class=\"pill\" data-sel=\"" + p[0] + "\" aria-pressed=\"" + (st.sel === p[0]) + "\">" + p[2] + "</button>";
+    }).join("");
+  }
+
+  function receipt(st) {
+    var A = at(YOU), te = targetE(st), B = te !== null && st.sel !== "now" && te !== YOU ? at(te) : null, o = "";
+    o += "<p class=\"receipt-head\">" + (B ?
+      "A month, now and at " + hr(te) + " an hour. In a year you keep " + money(nn(A)) + " now and " + money(nn(B)) + " at " + hr(te) + " an hour." :
+      "A month, at your pay now. In a year you keep " + money(nn(A)) + ".") + "</p>";
+    o += "<table class=\"hg-table receipt\"><thead><tr><th scope=\"col\">Money in and out</th><th scope=\"col\" class=\"num\">Now, " + hr(YOU) + "/hr</th>" +
+      (B ? "<th scope=\"col\" class=\"num\">At " + hr(te) + "/hr</th>" : "") + "</tr></thead><tbody>";
+    ROWS.forEach(function (r) {
+      if (r.opt && r.v(A) === 0 && (!B || r.v(B) === 0)) return;
+      o += "<tr><th scope=\"row\">" + r.label + "</th><td class=\"num\">" + money(mo(r.v(A))) + "</td>" +
+        (B ? "<td class=\"num tgt\">" + money(mo(r.v(B))) + "</td>" : "") + "</tr>";
+    });
+    o += "<tr class=\"total\"><th scope=\"row\">You keep</th><td class=\"num\">" + money(mo(nn(A))) + "</td>" +
+      (B ? "<td class=\"num\">" + money(mo(nn(B))) + "</td>" : "") + "</tr></tbody></table>";
+    o += "<p class=\"hg-source\">WIC isn't in these figures: you told us you aren't signed up.";
+    if (B) o += " We check pay in steps of $1,000 a year, so " + esc(pillLabel(st)) + " is read at the nearest step, " + money(te) + " a year (" + hr(te) + " an hour).";
+    o += "</p><p class=\"timing\">Benefit changes usually land at the next redetermination, not the first paycheck.</p>";
+    return o;
+  }
+
+  function found(st) {
+    if (!st.wic || WIC_MO <= 0) return "";
+    return "<p class=\"found\">You may qualify for WIC and aren't signed up (your setup answer): about " + money(WIC_MO) + " a month until about " + money(WIC_UNTIL) + " a year.</p>";
+  }
+
+  function cw(st) {
+    var cols = [{ sel: "now", e: YOU, head: "Now" }].concat(PILLS.slice(1).map(function (p) {
+      return { sel: p[0], e: snap((HR + p[1]) * YEAR_H), head: p[2] };
+    }));
+    var te = targetE(st);
+    if (st.sel === "custom" && te !== null) cols.push({ sel: "custom", e: te, head: "$" + (+st.custom).toFixed(2) + "/hr" });
+    var A = at(YOU);
+    var cl = function (c) { return st.sel === c.sel ? " sel" : ""; };
+    var o = "<table class=\"hg-table cw-table\"><thead><tr><th scope=\"col\">A month</th>" + cols.map(function (c) {
+      return "<th scope=\"col\" class=\"num" + cl(c) + "\">" + c.head + "<span class=\"sub\">" + hr(c.e) + "/hr</span></th>";
+    }).join("") + "</tr></thead><tbody>";
+    ROWS.forEach(function (r) {
+      if (r.opt && cols.every(function (c) { return r.v(at(c.e)) === 0; })) return;
+      o += "<tr><th scope=\"row\">" + r.label + "</th>" + cols.map(function (c) { return "<td class=\"num" + cl(c) + "\">" + money(mo(r.v(at(c.e)))) + "</td>"; }).join("") + "</tr>";
+    });
+    o += "<tr class=\"total\"><th scope=\"row\">You keep</th>" + cols.map(function (c) { return "<td class=\"num" + cl(c) + "\">" + money(mo(nn(at(c.e)))) + "</td>"; }).join("") + "</tr>";
+    o += "<tr><th scope=\"row\">Kept, compared with now</th>" + cols.map(function (c) {
+      return "<td class=\"num" + cl(c) + "\">" + (c.e === YOU ? "" : signed(mo(nn(at(c.e)) - nn(A)))) + "</td>"; }).join("") + "</tr>";
+    o += "<tr><th scope=\"row\">Biggest change besides pay</th>" + cols.map(function (c) {
+      if (c.e === YOU) return "<td class=\"num" + cl(c) + "\"></td>";
+      var dr = driver(A, at(c.e));
+      return "<td class=\"num" + cl(c) + "\">" + (dr && mo(dr.d) ? dr.r.label + "<span class=\"sub\">" + signed(mo(dr.d)) + "</span>" : "") + "</td>"; }).join("") + "</tr>";
+    return o + "</tbody></table>";
+  }
+
+  function hint() {
+    return "<span>\u2190 $0.00 an hour</span><span>swipe to see more</span><span>" + hr(TOP) + " an hour \u2192</span>";
+  }
+
+  function howto() {
+    var key = [
+      ["<svg viewBox=\"0 0 22 12\"><path d=\"M1 9L8 6L14 7L21 3\" fill=\"none\" stroke=\"var(--series-1)\" stroke-width=\"2\"></path></svg>", "Money you keep"],
+      ["<svg viewBox=\"0 0 22 12\"><rect width=\"22\" height=\"12\" fill=\"var(--loss-wash)\"></rect><rect width=\"22\" height=\"12\" fill=\"url(#hatch)\"></rect></svg>", "A flat stretch: pay where a raise doesn't leave you better off than you were before the drop"],
+      ["<svg viewBox=\"0 0 22 12\"><line x1=\"11\" y1=\"3\" x2=\"11\" y2=\"12\" stroke=\"var(--loss-4)\" stroke-width=\"2\" stroke-dasharray=\"3 2\"></line><circle cx=\"11\" cy=\"4\" r=\"3.5\" fill=\"var(--loss-4)\"></circle></svg>", "A drop: past this pay you keep less"],
+      ["<svg viewBox=\"0 0 22 12\"><path d=\"M11 1L16 6L11 11L6 6Z\" fill=\"var(--ink)\"></path></svg>", "You now"],
+      ["<svg viewBox=\"0 0 22 12\"><path d=\"M11 1L16 6L11 11L6 6Z\" fill=\"var(--series-2)\"></path></svg>", "The pay you're comparing, when you pick one"]
+    ];
+    return "<p class=\"caption\">The line is what you keep in a year, as your pay goes up. <span class=\"chart-unit\">The pay along the bottom is by the hour, at " + HOURS + " hours a week.</span></p>" +
+      "<ul class=\"hg-key\">" + key.map(function (k) { return "<li>" + k[0] + k[1] + "</li>"; }).join("") + "</ul>" +
+      "<p class=\"caption\">The picture covers every pay from $0.00 to " + hr(TOP) + " an hour; slide it sideways to see the rest. The numbers up the side start at " +
+      money(Y0) + ", not $0, so the drops are easy to see. Dots mark drops of " + money(DROP_MIN) + " a year or more. These are estimates, on the 2026 rules in Colorado.</p>";
+  }
+
+  function steps() {
+    return "<ul class=\"hg-rows\">" + DROPS.map(function (dp) {
+      var s = dp.what.charAt(0).toUpperCase() + dp.what.slice(1);
+      return "<li><span class=\"hg-rows__at\">" + hr(dp.end) + "</span><p>" + s + ". At " + hr(dp.end) + " an hour you keep less than at " + hr(dp.start) + ".<span class=\"hg-rows__loss\">\u2212" + money(dp.drop) + " a year</span></p></li>";
+    }).join("") + "</ul>";
+  }
+
+  function assumed() {
+    var A = at(YOU);
+    var rows = [
+      ["Home", "El Paso County, Colorado, from ZIP 80909 (what you told us)."],
+      ["Household", "One parent, kids aged 3 and 7 (what you told us)."],
+      ["Pay", "$18.27 an hour, 40 hours a week: " + money(YOU) + " a year at the nearest step we check (what you told us)."],
+      ["Rent", "$1,735 a month (what you told us)."],
+      ["Child care", money(mo(A.cb)) + " a month at full price, before help: our estimate for two kids in El Paso County, because you didn't give one."],
+      ["Help you get", "Food help, health coverage and child care help, counted as the rules give them. WIC not counted: you told us you aren't signed up."]
+    ];
+    return "<ul class=\"hg-rows\" style=\"--col:7.5rem\">" + rows.map(function (r) {
+      return "<li><span class=\"hg-rows__at\">" + r[0] + "</span><p>" + r[1] + "</p></li>"; }).join("") + "</ul>";
+  }
+
+  /* Regions that never change with the state, and those that do. */
+  function staticRegions() {
+    return { verdict: verdict(), gutter: gutter(), hint: hint(), howto: howto(), steps: steps(), assumed: assumed() };
+  }
+  function render(st) {
+    return { delta: deltaSentence(st), plot: plot(st), pills: pills(st), cwpills: pills(st), receipt: receipt(st), found: found(st), cw: cw(st) };
+  }
+  var DEFAULT = { sel: null, custom: null, wic: true };
+
+  return { CO: CO, ROWS: ROWS, nn: nn, mo: mo, at: at, px: px, snap: snap, hr: hr, money: money, YOU: YOU, YEAR_H: YEAR_H,
+    PEAK: PEAK, EXIT: EXIT, WORST: WORST, RATE: RATE, DROPS: DROPS, WIC_MO: WIC_MO, WIC_UNTIL: WIC_UNTIL, PADL: PADL, PX: PX,
+    targetE: targetE, staticRegions: staticRegions, render: render, DEFAULT: DEFAULT, verdict: verdict };
+})();
+if (typeof module !== "undefined") module.exports = HG;
+</script>
+
+<script>
+/* The page: re-render the default from the model, check it against the baked
+   HTML, then wire the controls. */
+(function () {
+  var st = { sel: HG.DEFAULT.sel, custom: HG.DEFAULT.custom, wic: HG.DEFAULT.wic };
+  function wrap(name, html) { return "<!--r:" + name + "-->" + html + "<!--/r:" + name + "-->"; }
+  function region(name) { return document.querySelector('[data-region="' + name + '"]'); }
+  var probe = document.createElement("div");
+  var all = Object.assign({}, HG.staticRegions(), HG.render(st)), bad = [];
+  Object.keys(all).forEach(function (k) {
+    probe.innerHTML = wrap(k, all[k]);
+    if (probe.innerHTML !== region(k).innerHTML) bad.push(k);
+  });
+  document.documentElement.setAttribute("data-baked-match", String(bad.length === 0));
+  console.log("[launch mock] baked default equals JS render:", bad.length === 0, bad.join(","));
+
+  var scroll = document.getElementById("scroll");
+  var inputs = [document.getElementById("custom"), document.getElementById("custom2")];
+  var wraps = [document.getElementById("customWrap"), document.getElementById("customWrap2")];
+  function update() {
+    var r = HG.render(st);
+    Object.keys(r).forEach(function (k) { region(k).innerHTML = wrap(k, r[k]); });
+    wraps.forEach(function (w) { w.classList.toggle("is-on", st.sel === "custom"); });
+    var te = HG.targetE(st);
+    if (te !== null) {
+      var tx = HG.px(te);
+      if (tx < scroll.scrollLeft + 40 || tx > scroll.scrollLeft + scroll.clientWidth - 40) scroll.scrollLeft = tx - scroll.clientWidth * 0.6;
+    }
+  }
+  scroll.scrollLeft = HG.px(HG.YOU) - scroll.clientWidth * 0.3;
+
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest(".pill[data-sel]");
+    if (!b) return;
+    st.sel = st.sel === b.dataset.sel ? null : b.dataset.sel;
+    if (st.sel !== "custom") inputs.forEach(function (i) { i.value = ""; });
+    update();
+  });
+  inputs.forEach(function (inp, n) {
+    inp.addEventListener("input", function () {
+      var v = parseFloat(inp.value.replace(/[^0-9.]/g, ""));
+      inputs[1 - n].value = inp.value;
+      if (v > 0 && isFinite(v)) { st.sel = "custom"; st.custom = Math.min(v, 150000 / HG.YEAR_H); }
+      else if (st.sel === "custom") st.sel = null;
+      update();
+    });
+  });
+  var demo = document.getElementById("demoWic");
+  demo.addEventListener("click", function () {
+    st.wic = !st.wic;
+    demo.setAttribute("aria-pressed", String(st.wic));
+    demo.textContent = "WIC line: " + (st.wic ? "shown" : "hidden");
+    update();
+  });
+
+  /* CurveReadout: the line under the picture follows the pointer, as live. */
+  var readout = document.getElementById("readout"), HINT = readout.textContent;
+  scroll.addEventListener("pointermove", function (ev) {
+    var svg = scroll.querySelector("svg"); if (!svg) return;
+    var x = ev.clientX - svg.getBoundingClientRect().left;
+    var e = HG.snap((x - HG.PADL) / HG.PX * 1000);
+    readout.innerHTML = "Paid <b>" + HG.hr(e) + " an hour</b>, you keep <b>" + HG.money(HG.nn(HG.at(e))) + "</b> a year.";
+  });
+  scroll.addEventListener("pointerleave", function () { readout.textContent = HINT; });
+})();
+</script>
+</body>
+</html>
