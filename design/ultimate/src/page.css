@@ -1,0 +1,325 @@
+/* Layout for this mock only. Everything reusable is in the design system. */
+
+:where(*) {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  scroll-padding-top: 84px;
+}
+
+.bm-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+main {
+  flex: 1;
+}
+
+main:focus {
+  outline: none;
+}
+
+.page-note {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--bm-space-2) var(--bm-gutter);
+  color: var(--bm-text-soft);
+  font-size: var(--bm-size-small);
+}
+
+.bm-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* ---- Header ---- */
+
+.page-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+}
+
+.page-household {
+  display: flex;
+  align-items: center;
+  gap: var(--bm-space-3);
+  color: var(--bm-text-soft);
+  font-size: var(--bm-size-figure);
+}
+
+.page-household .bm-button {
+  flex-shrink: 0;
+}
+
+.page-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bm-space-2);
+}
+
+.page-language {
+  grid-column: -2;
+  padding: 0 var(--bm-space-1);
+}
+
+/* ---- Setup: in the page, never inside anything pinned ---- */
+
+.page-setup {
+  padding: var(--bm-space-5) var(--bm-gutter) var(--bm-space-6);
+  border-bottom: 1px solid var(--bm-line);
+  background: var(--bm-card);
+}
+
+.page-setup__intro {
+  margin: var(--bm-space-1) 0 var(--bm-space-4);
+}
+
+.page-setup__cards {
+  margin-bottom: var(--bm-space-4);
+}
+
+/* ---- Compare: the one thing that stays in reach, and only where there is room ---- */
+
+.page-compare {
+  padding: var(--bm-space-1) calc(var(--bm-gutter) - var(--bm-space-1));
+  border-bottom: 1px solid var(--bm-line);
+  background: var(--bm-paper);
+}
+
+@media (min-height: 500px) {
+  .page-compare {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+}
+
+/* ---- Main ---- */
+
+.page-narrow {
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+:where(.bm-page__main > p, .bm-page__main .bm-card__footnote) {
+  max-width: 75ch;
+}
+
+.page-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--bm-space-4);
+}
+
+.page-tell {
+  color: var(--bm-ink);
+  font-weight: var(--bm-weight-medium);
+}
+
+.page-not-counted {
+  padding: var(--bm-space-2) var(--bm-space-3);
+  border: var(--bm-border-strong) solid var(--bm-ink);
+  border-radius: var(--bm-radius-control);
+  background: var(--bm-card);
+  color: var(--bm-ink);
+  font-weight: var(--bm-weight-semibold);
+}
+
+.page-summary {
+  font-size: var(--bm-size-title);
+}
+
+.page-compare-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--bm-space-2) var(--bm-space-4);
+}
+
+.page-compare-state .bm-field {
+  flex: 0 1 16em;
+}
+
+.page-toast {
+  position: fixed;
+  bottom: var(--bm-space-4);
+  left: 50%;
+  z-index: 50;
+  max-width: min(92vw, 480px);
+  padding: var(--bm-space-3) var(--bm-space-4);
+  border-radius: var(--bm-radius-control);
+  background: var(--bm-ink);
+  color: var(--bm-paper);
+  transform: translateX(-50%);
+}
+
+/* Invisible rather than gone, so a screen reader is already listening when the words arrive. */
+.page-toast:empty {
+  padding: 0;
+}
+
+.page-handout {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  .page-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-header {
+    grid-template-columns: 1fr auto auto;
+  }
+
+  .page-household {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 700px) {
+  .bm-page__main {
+    gap: var(--bm-space-3);
+    padding-top: var(--bm-space-3);
+  }
+
+  .page-header {
+    grid-template-columns: 1fr auto;
+  }
+
+  .page-header .bm-wordmark__tagline {
+    display: none;
+  }
+
+  .page-household {
+    justify-content: space-between;
+  }
+
+  .page-views {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    padding-bottom: var(--bm-space-1);
+  }
+
+  .page-views .bm-pill {
+    flex: 1;
+  }
+}
+
+/* ---- Paper: the view you are on, or the one-page handout from the calculator ---- */
+
+@media print {
+  @page {
+    size: letter;
+    margin: 0.5in;
+  }
+
+  .bm-root {
+    display: block;
+    min-height: 0;
+    background: #fff;
+  }
+
+  /* Nothing on paper can be pressed. */
+  button,
+  .bm-skip-link,
+  .bm-footer a,
+  .page-note,
+  .page-toast,
+  .page-household,
+  .page-setup,
+  .page-compare,
+  .page-compare-state {
+    display: none !important;
+  }
+
+  .bm-page {
+    max-width: none;
+    box-shadow: none;
+  }
+
+  .bm-page__main {
+    max-width: none;
+    padding: var(--bm-space-3) 0;
+  }
+
+  body[data-print="handout"] > :not(.page-handout) {
+    display: none !important;
+  }
+
+  body[data-print="handout"] .page-handout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bm-space-2);
+    font-size: 12.5px;
+    line-height: 1.35;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .page-handout__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .page-handout__header > p + p {
+    text-align: right;
+  }
+
+  .page-handout__footer {
+    padding-top: var(--bm-space-2);
+    border-top: 1px solid var(--bm-line);
+    color: var(--bm-text-muted);
+    font-size: 12px;
+  }
+
+  .page-handout .bm-wordmark {
+    min-height: 0;
+  }
+
+  .page-handout .bm-band {
+    padding: var(--bm-space-2) var(--bm-space-3);
+  }
+
+  .page-handout .bm-chart {
+    padding-block: var(--bm-space-2) var(--bm-space-1);
+  }
+
+  .page-handout .bm-chart__drop-label {
+    margin-block: 0 var(--bm-space-0);
+  }
+
+  .page-handout .bm-chart__drop-label br {
+    display: none;
+  }
+
+  .page-handout .bm-chart__plot {
+    height: 88px;
+  }
+
+  .page-handout .bm-table :is(th, td) {
+    padding-block: var(--bm-space-0);
+  }
+
+  .page-handout :is(.bm-change, .bm-table__note, .bm-drops__yearly) {
+    display: inline;
+    margin-left: var(--bm-space-2);
+  }
+
+  .page-handout .bm-drops {
+    gap: var(--bm-space-0);
+  }
+
+  .page-handout .bm-drops__item {
+    grid-template-columns: 150px 1fr;
+  }
+}

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="only light" />
+    <title>The Benefits Meter</title>
+    <!-- build:styles -->
+  </head>
+  <body class="bm-root">
+    <a class="bm-skip-link" id="skip" href="#main">Skip to the answer</a>
+    <aside class="page-note" aria-label="About this mock">
+      Design mock. It holds one household, so only pay, hours, WIC and the Medicare question can be changed.
+    </aside>
+
+    <div class="bm-page">
+      <header class="bm-page__header page-header">
+        <a class="bm-wordmark" id="home" href="#helper">
+          <span>The Benefits Meter<span class="bm-wordmark__tagline">Run it before you say yes.</span></span>
+        </a>
+        <div class="page-household" id="household">
+          <p id="household-text"></p>
+          <button class="bm-button" id="edit" type="button" aria-expanded="false" aria-controls="setup">Edit answers</button>
+        </div>
+        <div class="page-views" id="views" role="group" aria-label="Who is this for?">
+          <button class="bm-pill bm-pill--view" type="button" data-view="helper" aria-pressed="true">Helping Maria</button>
+          <button class="bm-pill bm-pill--view" type="button" data-view="maria" aria-pressed="false">Maria’s view</button>
+        </div>
+        <button class="bm-button bm-button--text page-language" id="spanish" type="button" lang="es">Español</button>
+      </header>
+
+      <section class="page-setup" id="setup" aria-labelledby="setup-title" hidden>
+        <h2 class="bm-page-title" id="setup-title" tabindex="-1">Check 6 things. Fix anything wrong.</h2>
+        <p class="page-setup__intro">The answer is only as good as this page. We don’t save what you type.</p>
+        <div class="bm-grid page-setup__cards">
+          <!-- example:setup -->
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">1. Where you live</h3>
+              <label class="bm-field">ZIP code<input class="bm-field__input" inputmode="numeric" autocomplete="postal-code" value="80909" /></label>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span> El Paso County, Colorado</p>
+            </div>
+          </section>
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">2. Who’s home</h3>
+              <div class="bm-row">
+                <label class="bm-field">Adults<input class="bm-field__input" inputmode="numeric" value="1" /></label>
+                <label class="bm-field">Kids’ ages<input class="bm-field__input" value="3, 7" /></label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span> Ages set child care and school meals.</p>
+            </div>
+          </section>
+          <fieldset class="bm-card">
+            <legend class="bm-card__legend"><h3 class="bm-card__title">3. Is anyone in the home on Medicare, SSI or Social Security retirement?</h3></legend>
+            <div class="bm-card__body">
+              <div class="bm-row">
+                <label class="bm-choice"><input class="bm-choice__input" type="radio" name="medicare" value="no" checked />No</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="radio" name="medicare" value="yes" />Yes</label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span></p>
+            </div>
+          </fieldset>
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">4. Pay and work</h3>
+              <div class="bm-row">
+                <label class="bm-field">Hourly pay, $<input class="bm-field__input" id="wage" inputmode="decimal" value="18.27" aria-describedby="wage-error" /></label>
+                <label class="bm-field">Hours a week<input class="bm-field__input" id="hours-a-week" inputmode="numeric" value="40" aria-describedby="hours-error" /></label>
+                <label class="bm-field">Heavy week, if any<input class="bm-field__input" id="heavy-hours" inputmode="numeric" value="50" aria-describedby="heavy-error" /></label>
+              </div>
+              <p class="bm-error" id="wage-error" role="alert"></p>
+              <p class="bm-error" id="hours-error" role="alert"></p>
+              <p class="bm-error" id="heavy-error" role="alert"></p>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span> If your hours swing, use a usual week.</p>
+            </div>
+          </section>
+          <fieldset class="bm-card">
+            <legend class="bm-card__legend"><h3 class="bm-card__title">5. Help you get now</h3></legend>
+            <div class="bm-card__body">
+              <div class="bm-row">
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" checked />Food money (SNAP)</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" checked />Child care help</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" checked />Health coverage</label>
+                <label class="bm-choice"><input class="bm-choice__input" id="gets-wic" type="checkbox" />WIC</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" />Housing help</label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span></p>
+            </div>
+          </fieldset>
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">6. Big bills</h3>
+              <div class="bm-row">
+                <label class="bm-field">Child care, $ a month<input class="bm-field__input" inputmode="numeric" value="2,773" /></label>
+                <label class="bm-field">Rent, $ a month<input class="bm-field__input" inputmode="numeric" value="1,735" /></label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--estimate">Our estimate</span> Typical for El Paso County. Use your real bills if you know them.</p>
+            </div>
+          </section>
+          <!-- /example:setup -->
+        </div>
+        <button class="bm-button bm-button--primary" id="setup-done" type="button">See the answer</button>
+      </section>
+
+      <section class="page-compare" id="compare" aria-label="Compare a pay">
+        <!-- example:compare -->
+        <div class="bm-pill-row" id="pay-row">
+          <span class="bm-label" aria-hidden="true">Compare</span>
+          <div class="bm-row" id="pay-options" role="group" aria-label="Pay to compare"><!-- build:pays --></div>
+          <label class="bm-pill-input">
+            <span class="bm-sr-only">Another hourly pay</span>
+            <span aria-hidden="true">$</span>
+            <input class="bm-pill-input__input" id="other-pay" inputmode="decimal" autocomplete="off" placeholder="Other" aria-describedby="other-pay-error" />
+            <span class="bm-pill-input__unit" aria-hidden="true">/hr</span>
+          </label>
+        </div>
+        <p class="bm-error" id="other-pay-error" role="alert"></p>
+        <!-- /example:compare -->
+      </section>
+
+      <main id="main" tabindex="-1"><!-- build:main --></main>
+
+      <footer class="bm-footer">
+        <p><!-- build:estimate --></p>
+        <a id="to-story" href="#story">For reporters: the same raise in two states</a>
+      </footer>
+    </div>
+
+    <p class="bm-sr-only" id="announcer" role="status"></p>
+    <p class="page-toast" id="toast" role="status"></p>
+    <article class="page-handout" id="handout"></article>
+    <!-- build:script -->
+  </body>
+</html>

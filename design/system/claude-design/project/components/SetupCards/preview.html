@@ -1,0 +1,77 @@
+<!-- @dsCard group="Patterns" height=531 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SetupCards</title>
+</head>
+<body class="bm-root" style="padding: 16px">
+<div class="bm-grid">
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">1. Where you live</h3>
+              <label class="bm-field">ZIP code<input class="bm-field__input" inputmode="numeric" autocomplete="postal-code" value="80909" /></label>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span> El Paso County, Colorado</p>
+            </div>
+          </section>
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">2. Who’s home</h3>
+              <div class="bm-row">
+                <label class="bm-field">Adults<input class="bm-field__input" inputmode="numeric" value="1" /></label>
+                <label class="bm-field">Kids’ ages<input class="bm-field__input" value="3, 7" /></label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span> Ages set child care and school meals.</p>
+            </div>
+          </section>
+          <fieldset class="bm-card">
+            <legend class="bm-card__legend"><h3 class="bm-card__title">3. Is anyone in the home on Medicare, SSI or Social Security retirement?</h3></legend>
+            <div class="bm-card__body">
+              <div class="bm-row">
+                <label class="bm-choice"><input class="bm-choice__input" type="radio" name="medicare" value="no" checked />No</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="radio" name="medicare" value="yes" />Yes</label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span></p>
+            </div>
+          </fieldset>
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">4. Pay and work</h3>
+              <div class="bm-row">
+                <label class="bm-field">Hourly pay, $<input class="bm-field__input" id="wage" inputmode="decimal" value="18.27" aria-describedby="wage-error" /></label>
+                <label class="bm-field">Hours a week<input class="bm-field__input" id="hours-a-week" inputmode="numeric" value="40" aria-describedby="hours-error" /></label>
+                <label class="bm-field">Heavy week, if any<input class="bm-field__input" id="heavy-hours" inputmode="numeric" value="50" aria-describedby="heavy-error" /></label>
+              </div>
+              <p class="bm-error" id="wage-error" role="alert"></p>
+              <p class="bm-error" id="hours-error" role="alert"></p>
+              <p class="bm-error" id="heavy-error" role="alert"></p>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span> If your hours swing, use a usual week.</p>
+            </div>
+          </section>
+          <fieldset class="bm-card">
+            <legend class="bm-card__legend"><h3 class="bm-card__title">5. Help you get now</h3></legend>
+            <div class="bm-card__body">
+              <div class="bm-row">
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" checked />Food money (SNAP)</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" checked />Child care help</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" checked />Health coverage</label>
+                <label class="bm-choice"><input class="bm-choice__input" id="gets-wic" type="checkbox" />WIC</label>
+                <label class="bm-choice"><input class="bm-choice__input" type="checkbox" />Housing help</label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--entered">You entered</span></p>
+            </div>
+          </fieldset>
+          <section class="bm-card">
+            <div class="bm-card__body">
+              <h3 class="bm-card__title">6. Big bills</h3>
+              <div class="bm-row">
+                <label class="bm-field">Child care, $ a month<input class="bm-field__input" inputmode="numeric" value="2,773" /></label>
+                <label class="bm-field">Rent, $ a month<input class="bm-field__input" inputmode="numeric" value="1,735" /></label>
+              </div>
+              <p class="bm-caption"><span class="bm-chip bm-chip--estimate">Our estimate</span> Typical for El Paso County. Use your real bills if you know them.</p>
+            </div>
+          </section>
+          </div>
+</body>
+</html>

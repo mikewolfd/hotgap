@@ -1,0 +1,51 @@
+// Paper shows the view you are on. From the calculator that is a one-page handout.
+import assert from "node:assert/strict";
+import test, { describe } from "node:test";
+import { headline, open, option, shots } from "./browser.mjs";
+
+const pageCount = (pdf) => pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g).length;
+
+describe("the handout", { concurrency: true }, () => {
+  const cases = { today: "#helper", "a raise": "#helper&pay=20.27", "the longest one": "#helper&medicare=2&pins=23.27&pay=20.27" };
+  for (const [name, hash] of Object.entries(cases)) {
+    test(`${name}: one page, and the screen's own headline`, async () => {
+      const page = await open(hash);
+      await page.click("#toggle-wic");
+      const pdf = await page.pdf({ path: `${shots}handout, ${name}.pdf`, preferCSSPageSize: true, printBackground: true });
+      assert.equal(pageCount(pdf), 1);
+      assert.equal(await page.textContent("#handout h1"), await headline(page));
+    });
+  }
+
+  test("without her answers: one page, nothing about her, and it stays that way", async () => {
+    const page = await open();
+    await page.click("#toggle-wic");
+    await page.check("#anonymous");
+    await option(page, "+$5/hr").click();
+    const pdf = await page.pdf({ path: `${shots}handout, anonymous.pdf`, preferCSSPageSize: true, printBackground: true });
+    assert.equal(pageCount(pdf), 1);
+    assert.doesNotMatch(await page.textContent("#handout"), /Maria|\bher\b|\bshe\b|18\.27|3,837/i);
+  });
+});
+
+test("the story prints the story, and a stopped page prints the stop", async () => {
+  const printedTitle = async (hash) => {
+    const page = await open(hash);
+    await page.emulateMedia({ media: "print" });
+    return page.evaluate(() =>
+      [...document.querySelectorAll("h1")]
+        .filter((h) => h.getClientRects().length)
+        .map((h) => h.textContent)
+        .join(),
+    );
+  };
+  assert.equal(await printedTitle("#story"), "The same raise in Colorado and Texas");
+  assert.match(await printedTitle("#helper&medicare=1"), /^This page can’t count help/);
+  assert.match(await printedTitle("#maria"), /^At \$18\.27 an hour you keep/);
+});
+
+test("paper is white", async () => {
+  const page = await open("#story");
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(255, 255, 255)");
+});

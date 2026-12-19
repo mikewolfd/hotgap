@@ -1,0 +1,23 @@
+{
+  "name": "@hotgap/design-system",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The Benefits Meter design system: HTML and CSS, no framework.",
+  "scripts": {
+    "build": "node extract-households.mjs && node build.mjs",
+    "pretest": "npm run build",
+    "test": "node --test 'test/**/*.test.mjs'",
+    "measure": "npm run build && node test/measure-previews.mjs && npm run build"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@guidepup/virtual-screen-reader": "0.33.0",
+    "@playwright/test": "1.65.1",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "postcss": "8.5.33"
+  }
+}

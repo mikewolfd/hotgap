@@ -1,0 +1,35 @@
+<!-- @dsCard group="Figures" height=363 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chart</title>
+</head>
+<body class="bm-root" style="padding: 16px">
+<figure class="bm-card bm-chart">
+  <figcaption class="bm-chart__caption">
+    <h2 class="bm-card__title">A line with one drop</h2>
+    <span class="bm-caption">by yearly pay</span>
+  </figcaption>
+  <p class="bm-chart__drop-label" style="--x: 40" aria-hidden="true">What ends here</p>
+  <div class="bm-chart__plot">
+    <svg class="bm-chart__svg" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Say what the chart shows, with its figures.">
+      <line class="bm-chart__drop" x1="400" y1="0" x2="400" y2="300"></line>
+      <path class="bm-chart__line" d="M0,240 L390,90 L400,220 L1000,40"></path>
+    </svg>
+    <div aria-hidden="true">
+      <span class="bm-chart__dot" style="--x: 20; --y: 54.4"></span>
+      <span class="bm-chart__dot bm-chart__dot--compared" style="--x: 70; --y: 43.3"></span>
+      <span class="bm-chart__tag" style="--x: 70; --y: 43.3">the pay asked about</span>
+    </div>
+  </div>
+  <div class="bm-chart__axis bm-chart__axis--two-lines" aria-hidden="true">
+    <span class="bm-chart__tick" style="--x: 0">$0</span>
+    <span class="bm-chart__tick" style="--x: 50">$75k</span>
+    <span class="bm-chart__tick" style="--x: 100">$150k</span>
+    <span class="bm-chart__tick bm-chart__tick--second-line" style="--x: 20">her pay</span>
+  </div>
+</figure>
+</body>
+</html>

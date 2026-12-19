@@ -1,0 +1,27 @@
+<!-- @dsCard group="Patterns" height=84 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComparePays</title>
+</head>
+<body class="bm-root" style="padding: 16px">
+<div class="bm-pill-row" id="pay-row">
+          <span class="bm-label" aria-hidden="true">Compare</span>
+          <div class="bm-row" id="pay-options" role="group" aria-label="Pay to compare"><button class="bm-pill" type="button" data-option="0" aria-pressed="false">Now<span class="bm-pill__detail">$18.27/hr</span></button>
+<button class="bm-pill" type="button" data-option="1" aria-pressed="false">+$1/hr<span class="bm-pill__detail">$19.27</span></button>
+<button class="bm-pill" type="button" data-option="2" aria-pressed="true">+$2/hr<span class="bm-pill__detail">$20.27</span></button>
+<button class="bm-pill" type="button" data-option="3" aria-pressed="false">+$5/hr<span class="bm-pill__detail">$23.27</span></button>
+<button class="bm-pill" type="button" data-option="4" aria-pressed="false">Heavy weeks<span class="bm-pill__detail">$18.27 × 50</span></button>
+<button class="bm-pill" type="button" data-option="5" aria-pressed="false">Keeps more again<span class="bm-pill__detail">$54.33/hr</span></button></div>
+          <label class="bm-pill-input">
+            <span class="bm-sr-only">Another hourly pay</span>
+            <span aria-hidden="true">$</span>
+            <input class="bm-pill-input__input" id="other-pay" inputmode="decimal" autocomplete="off" placeholder="Other" aria-describedby="other-pay-error" />
+            <span class="bm-pill-input__unit" aria-hidden="true">/hr</span>
+          </label>
+        </div>
+        <p class="bm-error" id="other-pay-error" role="alert"></p>
+</body>
+</html>
