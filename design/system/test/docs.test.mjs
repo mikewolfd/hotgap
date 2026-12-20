@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { COPY, HOME, fieldMessages } from "../../ultimate/src/facts.js";
-import { calculator, story } from "../../ultimate/src/views.js";
+import { story } from "../../ultimate/src/story-views.js";
+import { calculator } from "../../ultimate/src/views.js";
 import { exampleFrom } from "../build.mjs";
 import { catalog } from "../catalog.mjs";
 import { classesIn, components, folders, readProject, tokenNames, tokens } from "./helpers.mjs";
@@ -23,7 +24,7 @@ for (const [name, text] of Object.entries(readmes)) {
 /** Everything the product itself says: whole pages, every pattern, and its messages. A README can't vouch for its own figures. */
 const product = [
   ...["helper", "maria"].map((view) => calculator({ ...HOME, view })),
-  story(),
+  ...[[], ["CO"], ["CO", "TX"]].map((codes) => story(codes)),
   ...Object.values(catalog).flatMap(({ render }) => (render ? render() : [])),
   ...Object.values(fieldMessages(HOME)),
 ].join(" ");
@@ -83,7 +84,7 @@ test("every page follows the template", () => {
   for (const [name, text] of Object.entries(readmes)) {
     assert.ok(text.startsWith(`# ${name}\n\n`), `${name}: title`);
     const sections = [...text.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading);
-    const inOrder = ["Classes", "States", "Positions", "The sentences", "Accessibility", "Rules"].filter((heading) =>
+    const inOrder = ["Classes", "States", "Positions", "The sentences", "Accessibility", "Rules", "How it was chosen"].filter((heading) =>
       sections.includes(heading),
     );
     assert.deepEqual(sections, inOrder, `${name}: sections`);
@@ -130,7 +131,7 @@ test("every sentence with a figure that the docs quote is one the product says",
   const said = plain(product);
   for (const [name, text] of [["README", brandBook], ...Object.entries(readmes)]) {
     const prose = text.replace(/```[\s\S]*?```/g, "").replace(/`[^`]*`/g, "");
-    const quotes = [...prose.matchAll(/"([^"]*\$\d[^"]*)"/g)].map(([, quote]) => quote);
+    const quotes = [...prose.matchAll(/"([^"]*)"/g)].map(([, quote]) => quote).filter((quote) => /\$\d/.test(quote));
     const examples = [...exampleFrom(text).matchAll(/>([^<]*\$\d[^<]*)</g)].map(([, words]) => words);
     for (const sentence of [...quotes, ...examples]) {
       if (sentence.trim().split(/\s+/).length > 4)
@@ -144,7 +145,7 @@ test("the footer example carries the real date and version", () => {
 });
 
 test("no em dashes, and nothing loads from another company", () => {
-  const sources = ["facts.js", "views.js", "page.js", "page.css", "index.html"].map((file) =>
+  const sources = ["facts.js", "story-facts.js", "html.js", "views.js", "story-views.js", "page.js", "page.css", "index.html"].map((file) =>
     readFileSync(new URL(`../../ultimate/src/${file}`, import.meta.url), "utf8"),
   );
   for (const text of [

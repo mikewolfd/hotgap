@@ -41,11 +41,14 @@ export const option = (page, label) => page.locator("#pay-options .bm-pill", { h
 export const views = {
   "helper, today": "#helper",
   "helper, a raise": "#helper&pay=20.27",
-  "helper, beside a drop": "#helper&pay=26.3",
-  "helper, two pins": "#helper&pins=23.27+26.5",
-  "Maria, a loss": "#maria&pay=26.5",
+  "helper, beside a drop": "#helper&pay=49.75",
+  "helper, two pins": "#helper&pins=23.27+50.25",
+  "Maria, a loss": "#maria&pay=50.25",
   "Maria, near the top of the scale": "#maria&wage=70",
   "helper, an 80-hour week": "#helper&hours=80&wage=10",
   "a stopped page": "#helper&medicare=1",
-  "two states": "#story",
+  "every state": "#story",
+  "one state": "#story&state=CO",
+  "two states": "#story&state=CO&with=TX",
+  "two states, labels stacked": "#story&state=VT&with=IL",
 };

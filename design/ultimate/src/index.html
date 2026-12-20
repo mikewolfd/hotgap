@@ -11,6 +11,7 @@
     <a class="bm-skip-link" id="skip" href="#main">Skip to the answer</a>
     <aside class="page-note" aria-label="About this mock">
       Design mock. It holds one household, so only pay, hours, WIC and the Medicare question can be changed.
+      <a id="to-story" href="#story">Open the reporters’ page.</a>
     </aside>
 
     <div class="bm-page">
@@ -23,8 +24,8 @@
           <button class="bm-button" id="edit" type="button" aria-expanded="false" aria-controls="setup">Edit answers</button>
         </div>
         <div class="page-views" id="views" role="group" aria-label="Who is this for?">
-          <button class="bm-pill bm-pill--view" type="button" data-view="helper" aria-pressed="true">Helping Maria</button>
-          <button class="bm-pill bm-pill--view" type="button" data-view="maria" aria-pressed="false">Maria’s view</button>
+          <button class="bm-pill bm-pill--view" type="button" data-view="helper" aria-pressed="true">Helping someone</button>
+          <button class="bm-pill bm-pill--view" type="button" data-view="maria" aria-pressed="false">For me</button>
         </div>
         <button class="bm-button bm-button--text page-language" id="spanish" type="button" lang="es">Español</button>
       </header>
@@ -103,7 +104,17 @@
         <button class="bm-button bm-button--primary" id="setup-done" type="button">See the answer</button>
       </section>
 
-      <section class="page-compare" id="compare" aria-label="Compare a pay">
+      <section class="page-strip page-states" id="states" aria-label="Choose a state" hidden>
+        <!-- example:states -->
+        <div class="bm-row">
+          <label class="bm-field"><span class="bm-sr-only">State</span><select class="bm-field__input" id="first-state"><!-- build:first-state --></select></label>
+          <label class="bm-field" id="beside"><span class="bm-sr-only">Compare it with</span><select class="bm-field__input" id="second-state"><!-- build:second-state --></select></label>
+        </div>
+        <!-- /example:states -->
+        <a class="bm-button page-try" id="try-it">Try it with your pay</a>
+      </section>
+
+      <section class="page-strip page-compare" id="compare" aria-label="Compare a pay">
         <!-- example:compare -->
         <div class="bm-pill-row" id="pay-row">
           <span class="bm-label" aria-hidden="true">Compare</span>
@@ -123,7 +134,6 @@
 
       <footer class="bm-footer">
         <p><!-- build:estimate --></p>
-        <a id="to-story" href="#story">For reporters: the same raise in two states</a>
       </footer>
     </div>
 

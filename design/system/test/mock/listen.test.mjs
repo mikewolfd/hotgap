@@ -17,7 +17,7 @@ async function startReader(page) {
 const readAll = (page) =>
   page.evaluate(async () => {
     const heard = [];
-    while (heard.at(-1) !== "end of document" && heard.length < 900) {
+    while (heard.at(-1) !== "end of document" && heard.length < 4000) {
       heard.push(await window.reader.lastSpokenPhrase());
       await window.reader.next();
     }
@@ -42,8 +42,8 @@ test("a program is heard as whole phrases, not loose numbers", async () => {
   const page = await open("#helper");
   await startReader(page);
   const heard = await readAll(page);
-  assert.ok(heard.includes("Lasts to $54,000 a year."));
-  assert.ok(heard.includes("$2,596 a month now."));
+  assert.ok(heard.includes("Lasts to $103,000 a year."));
+  assert.ok(heard.includes("$2,602 a month now."));
   assert.ok(!heard.includes("to $54k"));
 });
 
@@ -59,7 +59,7 @@ describe("after an action", { concurrency: true }, () => {
     const page = await open("#maria");
     assert.match(
       await heardAfter(page, () => page.locator("#pay-options .bm-pill", { hasText: "+$5/hr" }).click()),
-      /polite: At \$23\.27 an hour you’d earn/,
+      /polite: At \$23\.27 an hour you’d keep/,
     );
   });
 

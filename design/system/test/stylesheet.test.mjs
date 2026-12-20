@@ -99,7 +99,7 @@ test("no color is named and no corner is measured outside the tokens", () => {
 });
 
 test("every custom property used is defined, and every token is used", () => {
-  const positions = new Set(["--x", "--y", "--to", "--after"]);
+  const positions = new Set(["--x", "--y", "--from", "--to", "--after", "--row", "--column"]);
   const used = new Set(declarations.flatMap(({ value }) => [...value.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name)));
   const aliased = tokens.flatMap(({ value }) => /^\{(.+)\}$/.exec(value.light ?? "")?.[1] ?? []);
   const defined = new Set([...tokenNames, ...rootPatterns]);
@@ -159,7 +159,6 @@ test("text reaches 4.5:1 and outlines and figures reach 3:1 on every ground they
   for (const [a, b] of [
     ["bm-bar-off", "bm-card"],
     ["bm-bar-off", "bm-paper"],
-    ["bm-stripe", "bm-stripe-fill"],
     ["bm-bar", "bm-good-line"],
     ["bm-on-ink", "bm-ink"],
     ["bm-on-accent", "bm-accent"],

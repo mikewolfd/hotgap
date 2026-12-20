@@ -32,6 +32,12 @@ main:focus {
   font-size: var(--bm-size-small);
 }
 
+.page-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--bm-hit);
+}
+
 .bm-page {
   display: flex;
   flex: 1;
@@ -85,12 +91,32 @@ main:focus {
   margin-bottom: var(--bm-space-4);
 }
 
-/* ---- Compare: the one thing that stays in reach, and only where there is room ---- */
+/* ---- The strip under the header says what is being compared. Pays stay in reach; states are picked once. ---- */
 
-.page-compare {
-  padding: var(--bm-space-1) calc(var(--bm-gutter) - var(--bm-space-1));
+.page-strip {
+  padding: var(--bm-space-2) var(--bm-gutter);
   border-bottom: 1px solid var(--bm-line);
   background: var(--bm-paper);
+}
+
+.page-strip .bm-field {
+  flex: 0 1 14em;
+}
+
+/* The menus, and the way to the calculator for someone who came for their own answer. */
+.page-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bm-space-2);
+  justify-content: space-between;
+}
+
+.page-states > .bm-row {
+  flex: 1 1 auto;
+}
+
+.page-compare {
+  padding: var(--bm-space-1) calc(var(--bm-gutter) - var(--bm-space-1)); /* the pill row brings its own 4px */
 }
 
 @media (min-height: 500px) {
@@ -137,15 +163,15 @@ main:focus {
   font-size: var(--bm-size-title);
 }
 
-.page-compare-state {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--bm-space-2) var(--bm-space-4);
+/* Narrow enough that the eye can cross from the pay to the difference. */
+.page-figures {
+  max-width: 45rem;
 }
 
-.page-compare-state .bm-field {
-  flex: 0 1 16em;
+.page-finding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bm-space-2);
 }
 
 .page-toast {
@@ -168,6 +194,35 @@ main:focus {
 
 .page-handout {
   display: none;
+}
+
+.page-columns--map {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+/* The map needs the whole width before anything else does. What was beside it goes below, side by side. */
+@media (max-width: 1200px) {
+  .page-columns--map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1200px) {
+  .page-columns--map > .bm-stack {
+    flex-direction: row;
+    align-items: start;
+  }
+
+  .page-columns--map > .bm-stack > * {
+    flex: 1;
+  }
+}
+
+/* On a phone a row is thinner than a fingertip, so the whole picture is one target: it opens the menu. */
+@media (max-width: 700px) {
+  .bm-gains__row {
+    pointer-events: none;
+  }
 }
 
 @media (max-width: 1000px) {
@@ -212,6 +267,23 @@ main:focus {
   .page-views .bm-pill {
     flex: 1;
   }
+
+  .page-strip .bm-field {
+    flex: 1 1 8em;
+  }
+
+  .page-states {
+    flex-wrap: nowrap;
+  }
+
+  .page-try {
+    flex: none;
+  }
+
+  /* Two menus leave it no room, and the chart has to stay on the first screen. The same button ends the page. */
+  .page-states:has(.bm-field + .bm-field:not([hidden])) > .page-try {
+    display: none;
+  }
 }
 
 /* ---- Paper: the view you are on, or the one-page handout from the calculator ---- */
@@ -236,8 +308,7 @@ main:focus {
   .page-toast,
   .page-household,
   .page-setup,
-  .page-compare,
-  .page-compare-state {
+  .page-strip {
     display: none !important;
   }
 
@@ -258,7 +329,7 @@ main:focus {
   body[data-print="handout"] .page-handout {
     display: flex;
     flex-direction: column;
-    gap: var(--bm-space-2);
+    gap: var(--bm-space-1); /* close, so the longest one is still a single page */
     font-size: 12.5px;
     line-height: 1.35;
     -webkit-print-color-adjust: exact;
@@ -303,7 +374,7 @@ main:focus {
   }
 
   .page-handout .bm-chart__plot {
-    height: 88px;
+    height: 80px;
   }
 
   .page-handout .bm-table :is(th, td) {

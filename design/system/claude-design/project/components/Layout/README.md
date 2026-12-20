@@ -21,6 +21,7 @@ The frame of a page, and the helpers for arranging things inside it.
         <span class="bm-label">Compare</span>
         <span>Things in a row, 8px apart, wrapping when they must.</span>
       </div>
+      <div class="bm-frame"><p>A figure that changes with its room goes in here.</p></div>
       <p class="bm-caption">A caption<span class="bm-sr-only">, with words only a screen reader hears</span>.</p>
     </div>
   </main>
@@ -40,6 +41,7 @@ The frame of a page, and the helpers for arranging things inside it.
 | `bm-grid` | Cards side by side, as many as fit. |
 | `bm-stack` | A column with 16px between items. |
 | `bm-row` | A row with 8px between items that wraps. |
+| `bm-frame` | Around a figure that is drawn one way where there is room and another where there isn't, so it can tell: StateMap and Gains. |
 | `bm-page-title` | The title of a page or panel that has no verdict. |
 | `bm-label` | The one small uppercase label. Used for "Compare" and nothing else so far. |
 | `bm-caption` | Small muted text under or beside something. |

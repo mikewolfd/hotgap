@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
 import { COPY, HOME } from "../ultimate/src/facts.js";
+import { stateOptions } from "../ultimate/src/story-views.js";
 import { calculator, payPills } from "../ultimate/src/views.js";
 import { catalog } from "./catalog.mjs";
 
@@ -74,11 +75,13 @@ function build() {
   const parts = {
     styles: `<style>\n${stylesheet(inlineFont)}\n${read(source("page.css"))}</style>`,
     pays: payPills(HOME),
+    "first-state": stateOptions("Every state"),
+    "second-state": stateOptions("Compare with…"),
     main: calculator(HOME), // so the page reads without scripts
     estimate: `${COPY.estimate} ${COPY.rules}`,
     script: `<script>\n${outputFiles[0].text}</script>`,
   };
-  const page = read(source("index.html")).replace(/<!-- build:(\w+) -->/g, (_, part) => parts[part]);
+  const page = read(source("index.html")).replace(/<!-- build:([\w-]+) -->/g, (_, part) => parts[part]);
   writeFileSync(
     here("../ultimate/index.html"),
     page.replace("<!doctype html>", "<!doctype html>\n<!-- Generated from design/ultimate/src by design/system/build.mjs. Edit there. -->"),

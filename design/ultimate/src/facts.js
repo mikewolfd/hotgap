@@ -1,11 +1,22 @@
 // Every figure and sentence the product shows, with no HTML and no DOM.
 // The page, the printed handout and the design system's previews all read from here,
 // so the same question gets the same answer everywhere.
-import households from "./households.json" with { type: "json" };
+import data from "./states.json" with { type: "json" };
 
-export const { colorado, texas, rules } = households;
+export const STEP = 1000;
 export const HIGHEST_YEARLY_PAY = 150000;
-const STEP = 1000;
+export const { rules } = data;
+
+/** Every state and DC, by name. `points` is the family there at every $1,000 of yearly pay. */
+export const states = data.states.map(({ columns, ...state }) => ({
+  ...state,
+  points: columns.net.map((_, i) => ({
+    pay: i * STEP,
+    ...Object.fromEntries(Object.entries(columns).map(([key, values]) => [key, values[i]])),
+  })),
+}));
+/** The state the calculator's family lives in. */
+export const { points: colorado, newFamilyLimit } = states.find(({ code }) => code === "CO");
 
 /** The household the mock opens on, and the shape of every `state` passed around below. */
 export const HOME = {
@@ -18,20 +29,43 @@ export const HOME = {
   continueAnyway: false,
   pick: null, // the pay being compared: { kind: "pay", wage } | { kind: "heavy" } | null
   pins: [],
-  wicOnHandout: false,
+  wicOnHandout: true,
   anonymousHandout: false,
 };
 
 const longDate = (day) => new Date(day).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export const COPY = {
-  tell: "Some programs require telling them about a raise within days. The letter that came with each benefit says which.",
-  scope: "For working families: food, cash, health, child care. Not yet for Medicare or aging services.",
+  scope: "For working families: food, cash, health, child care. Not yet for Medicare, SSI or aging services.",
   privacy: "We don’t save what you type. No sign up, no tracking.",
   rules: `Rules as of ${longDate(rules.date)}, from PolicyEngine US ${rules.version}.`,
   estimate: "These are estimates from public rules, not a decision from any agency.",
+  kept: "Pay plus benefits, minus taxes, health premiums and child care. Rent isn’t subtracted.",
+  assumes: "Assumes they already have child care help, and no health plan through work. Some counties have waiting lists.",
+  careLimit: "Child care help ends here at the limit for families already getting it. New families are often cut off sooner.",
   notCounted: "Not counted here: help for anyone in the home on Medicare, SSI or Social Security retirement.",
 };
+
+/** Who to ask. The mock knows its one county; the product needs an office for each, and 211 where it has none. */
+export const OFFICE = { name: "El Paso County Human Services", phone: "719-636-0000" };
+/**
+ * When Colorado has to be told about a raise. From the state, read on 2026-12-19:
+ *   SNAP, by the 10th of the month after pay goes over the limit: 10 CCR 2506-1, 4.603, and the state's Timelines desk aid, December 2025
+ *   Health First Colorado, within 10 days: healthfirstcolorado.gov/uya
+ *   CCCAP, within 10 days of going over 85% of state median income: Boulder County's client agreement, August 2023.
+ *   Until the yearly renewal a family's share of the bill can't go up: 45 CFR 98.21(a)(3)
+ * A social worker has not checked these yet.
+ */
+const REPORTS = [
+  { program: "Food money (SNAP)", gets: (p) => p.snap > 0, by: "by the 10th of the month after the first bigger paycheck" },
+  { program: "Health coverage", gets: (p) => p.kidsCoverage > 0 || p.ownCoverage > 0, by: "within 10 days of that paycheck" },
+  {
+    program: "Child care help",
+    gets: (p) => p.childcareHelp > 0,
+    by: () =>
+      `at the yearly renewal, when the family’s share can go up. Sooner, within 10 days, only if pay passes about ${money(careEnds)} a year`,
+  },
+];
 
 // ---- formatting ----
 
@@ -40,7 +74,7 @@ export const perMonth = (yearly) => Math.sign(yearly) * Math.round(Math.abs(year
 export const money = (n) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
 export const signedMoney = (n) => (n > 0 ? "+" : "") + money(n);
 export const rate = (wage) => `$${wage.toFixed(2).replace(/\.00$/, "")}`;
-export const thousands = (yearly) => `$${Math.round(yearly / 1000)}k`;
+export const thousands = (yearly) => (yearly ? `$${Math.round(yearly / 1000)}k` : "$0");
 export const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
 
 // ---- pay ----
@@ -63,22 +97,32 @@ export const fieldMessages = (state) => ({
 export const ROWS = [
   { name: "Pay from work", amount: (p) => p.pay },
   { name: "Taxes", note: "payroll, federal, state", plural: true, amount: (p) => -p.taxes },
-  { name: "Tax credits", note: "EITC and CTC, the part paid out", plural: true, amount: (p) => p.credits },
+  { name: "Tax credits", note: "EITC and CTC, paid once a year", plural: true, amount: (p) => p.credits },
   { name: "Food money (SNAP)", amount: (p) => p.snap },
   { name: "School meals", note: "age-7 child", plural: true, amount: (p) => p.meals },
   { name: "Child care help (CCCAP)", amount: (p) => p.childcareHelp },
   { name: "Health premiums", plural: true, cost: true, amount: (p) => -p.premium },
   { name: "Child care bill", article: "the ", cost: true, amount: (p) => -p.childcareBill },
   { name: "Cash help (Colorado Works)", onlyWhenPresent: true, amount: (p) => p.cash },
+  { name: "Other state help", onlyWhenPresent: true, amount: (p) => p.other },
   { name: "WIC", onlyWhenPresent: true, amount: (p, state) => (state.getsWic ? p.wic : 0) },
 ];
 const PAY_ROW = ROWS[0];
+/** The yearly pay at which the family in Colorado stops getting child care help. */
+const careEnds = colorado[colorado.findLastIndex((p) => p.childcareHelp > 0) + 1].pay;
+/** What she gets now that has to hear about a raise, and by when. */
+export const reports = (state) =>
+  REPORTS.filter(({ gets }) => gets(today(state))).map(({ program, by }) => ({ program, by: typeof by === "string" ? by : by() }));
 
-const netOf = (p) => p.pay - p.taxes + p.credits + p.snap + p.wic + p.cash + p.meals + p.childcareHelp - p.premium - p.childcareBill;
+const netOf = (p) =>
+  p.pay - p.taxes + p.credits + p.snap + p.wic + p.cash + p.meals + p.other + p.childcareHelp - p.premium - p.childcareBill;
 
 /** Yearly money kept. Help the household isn't signed up for is never counted. */
 export const kept = (p, state) => p.net - (state.getsWic ? 0 : p.wic);
 export const monthly = (amount, p, state) => perMonth(amount(p, state));
+/** What is kept arrives in two ways: most of it each month, and the tax credits once, as a refund. Yearly, like every amount. */
+export const keptEachMonth = (p, state) => kept(p, state) - p.credits;
+export const atTaxTime = (p) => Math.round(p.credits);
 /** A change is always the two figures shown, subtracted, so nobody finds a dollar missing. */
 export const change = (amount, from, to, state) => monthly(amount, to, state) - monthly(amount, from, state);
 
@@ -118,48 +162,74 @@ export function reader(state) {
         isMaria: true,
         keeps: "you keep",
         would: "you’d",
+        comes: "you come",
         name: "You",
         axis: "you",
         own: "your own",
-        mayQualify: "You may qualify. You told us you aren’t signed up.",
+        mayQualify: "You said you aren’t signed up. You may qualify",
         gets: "you told us you get",
       }
     : {
         isMaria: false,
         keeps: "she keeps",
         would: "she’d",
+        comes: "she comes",
         name: "Maria",
         axis: "her",
         own: "her own",
-        mayQualify: "Maria may qualify. Her answers say she isn’t signed up.",
+        mayQualify: "Her answers say she isn’t signed up. She may qualify",
         gets: "Maria’s answers say she gets",
       };
 }
 
 // ---- drops ----
 
-/** What can end at a drop. The cause is the first of these paid just before it and not after. A test fails if none is. */
-const DROP_CAUSES = [
-  { help: (p) => p.cash, words: () => "cash help (Colorado Works) ends" },
-  { help: (p) => p.ownCoverage, words: (who) => `${who.own} Medicaid ends and a health premium starts` },
-  { help: (p) => p.childcareHelp, words: () => "child care help ends", immediate: true },
-  { help: (p) => p.premiumHelp, words: () => "help with health premiums ends" },
+const CHILD_CARE = { amount: (p) => p.childcareHelp, name: "child care help" };
+/** Help that can fall at a drop. A fall in any of these is a loss. */
+const HELP = [
+  CHILD_CARE,
+  { amount: (p) => p.cash, name: "cash help" },
+  { amount: (p) => p.snap, name: "food money (SNAP)" },
+  { amount: (p) => p.wic, name: "WIC" },
+  { amount: (p) => p.meals, name: "school meals", plural: true },
+  { amount: (p) => p.credits, name: "tax credits", plural: true },
+  { amount: (p) => p.other, name: "other state help" },
 ];
+
+/** What the step down to `points[i]` is mostly made of, in words. `whose` is whose Medicaid it is, such as "her own". */
+export function causeOf(points, i, whose) {
+  const [before, after] = [points[i - 1], points[i]];
+  const premiumRise = after.premium - before.premium;
+  const fall = ({ amount }) => amount(before) - amount(after);
+  const most = HELP.reduce((a, b) => (fall(b) > fall(a) ? b : a));
+  if (premiumRise > fall(most)) {
+    if (before.ownCoverage && !after.ownCoverage) return { words: `${whose} Medicaid ends and a health premium starts` };
+    return { words: before.premiumHelp && !after.premiumHelp ? "help with health premiums ends" : "health premiums go up" };
+  }
+  const ended = most.amount(after) === 0;
+  const isCare = most === CHILD_CARE;
+  const startsAgain = (ended && points.slice(i).find((p) => most.amount(p) > 0)?.pay) || null;
+  const verb = () => {
+    if (startsAgain) return `${most.plural ? "stop" : "stops"} until ${money(startsAgain)}`;
+    return most.plural ? (ended ? "end" : "go down") : ended ? "ends" : "goes down";
+  };
+  return { words: `${most.name} ${verb()}`, help: most.amount, isCare, startsAgain };
+}
 
 /** Every drop in Colorado, lowest pay first. */
 export function drops(state) {
   return colorado
     .slice(1)
-    .map((after, i) => ({ before: colorado[i], after }))
+    .map((after, i) => ({ before: colorado[i], after, cause: () => causeOf(colorado, i + 1, reader(state).own) }))
     .filter(({ before, after }) => isDrop(before, after, state))
-    .map(({ before, after }) => {
-      const cause = DROP_CAUSES.find(({ help }) => help(before) > 0 && !help(after));
+    .map(({ before, after, cause }) => {
+      const { words, isCare } = cause();
       return {
         from: before.pay,
         to: after.pay,
         lossPerMonth: -change(kept, before, after, state),
-        words: cause?.words(reader(state)),
-        immediate: Boolean(cause?.immediate),
+        words: words.replace("cash help", "cash help (Colorado Works)"),
+        isCare: Boolean(isCare),
       };
     });
 }
@@ -207,7 +277,7 @@ export function payOptions(state) {
     { label: "Now", detail: `${rate(state.wage)}/hr`, pick: null },
     ...[1, 2, 5].flatMap((raise) => option(`+$${raise}/hr`, +(state.wage + raise).toFixed(2))),
     ...(heavy ? [{ label: "Heavy weeks", detail: heavy.detail, pick: { kind: "heavy" } }] : []),
-    ...(recovery ? option("Keeps more again", recoveryWage, `${rate(recoveryWage)}/hr`) : []),
+    ...(recovery && recoveryWage <= 2 * state.wage ? option("Keeps more again", recoveryWage, `${rate(recoveryWage)}/hr`) : []),
   ];
 }
 
@@ -227,13 +297,17 @@ function describeChange(row, from, to) {
   const name = (row.article ?? "") + (row.name === "WIC" ? row.name : row.name[0].toLowerCase() + row.name.slice(1));
   const verb = (singular, plural) => (row.plural ? plural : singular);
   const [was, is] = [Math.abs(from), Math.abs(to)];
-  if (!is) return `${name} of ${money(was)} a month ${row.cost ? verb("goes away", "go away") : verb("ends", "end")}`;
+  if (!is) return `${name} ${row.cost ? verb("goes away", "go away") : verb("ends", "end")}`;
   if (!was) return `${name} of ${money(is)} a month ${verb("starts", "start")}`;
   return `${name} ${verb("goes", "go")} ${is > was ? "up" : "down"} ${money(Math.abs(is - was))} a month`;
 }
 
+/** The biggest change in a month. Tax credits are left out, because they come once a year and the answer says so separately. */
 function biggestChange(from, to, state) {
-  const changes = ROWS.filter((row) => row !== PAY_ROW).map((row) => ({ row, size: Math.abs(change(row.amount, from, to, state)) }));
+  const changes = ROWS.filter((row) => row !== PAY_ROW && row.name !== "Tax credits").map((row) => ({
+    row,
+    size: Math.abs(change(row.amount, from, to, state)),
+  }));
   const { row, size } = changes.reduce((a, b) => (b.size > a.size ? b : a));
   return size ? describeChange(row, monthly(row.amount, from, state), monthly(row.amount, to, state)) : null;
 }
@@ -262,12 +336,14 @@ export function verdict(state) {
       };
     }
     const drop = nextDrop(state);
+    const refund = atTaxTime(now);
+    const ahead = drop
+      ? `Next drop: ${rate(hourlyPay(drop.from, state))} to ${rate(hourlyPay(drop.to, state))} an hour, when ${drop.words}.`
+      : `No drops ahead on this page, which goes up to ${money(HIGHEST_YEARLY_PAY)} a year.`;
     return {
       tone: "good",
-      title: `${at} ${money(keptNow)} a month`,
-      detail: drop
-        ? `${capitalize(drop.words)} ${payRange(drop, state)}. Past that, ${who.would} keep about ${money(drop.lossPerMonth)} a month less than just before it.`
-        : `No drops ahead on this page, which goes up to ${money(HIGHEST_YEARLY_PAY)} a year.`,
+      title: `${at} ${money(monthly(keptEachMonth, now, state))} a month${refund ? `, plus ${money(refund)} at tax time` : ""}`,
+      detail: [refund && `That averages ${money(keptNow)} a month.`, ahead].filter(Boolean).join(" "),
     };
   }
 
@@ -291,19 +367,28 @@ export function verdict(state) {
     };
   }
 
-  const title = () => {
-    if (gain < 0) return `${lead} keep about ${money(-gain)} a month less than ${than}`;
-    if (raise > 0 && gain > raise)
-      return `${lead} earn ${money(raise)} a month more and keep about ${money(gain)} a month more than ${than}`;
-    if (raise > 0) return `${lead} earn ${money(raise)} a month more than ${than} and keep ${gain ? `about ${money(gain)}` : "none"} of it`;
-    if (gain > 0) return `${lead} earn ${money(-raise)} a month less but keep about ${money(gain)} a month more than ${than}`;
-    return `${lead} keep about the same each month as ${than}`;
-  };
+  // What arrives each month leads, then the refund, then the two together: one figure that mixed them was read as the paycheck.
+  const each = change(keptEachMonth, now, household, state);
+  const refund = atTaxTime(household) - atTaxTime(now);
+  const amount = (n, up, down) => `${money(Math.abs(n))} ${n < 0 ? down : up}`;
+  const paycheck = each
+    ? `keep about ${amount(each, "a month more", "a month less")} than ${than}`
+    : `keep about the same each month as ${than}`;
+  const taxTime = refund
+    ? `, ${each > 0 === refund > 0 ? "and" : "but"} get a tax refund about ${amount(refund, "bigger", "smaller")}`
+    : "";
   const reason = biggestChange(now, household, state);
+  const says = [
+    raise && `${capitalize(who.would)} earn ${amount(raise, "a month more", "a month less")}.`,
+    refund &&
+      `With the refund counted in, ${who.comes} out ${gain ? `about ${amount(gain, "a month ahead", "a month behind")}` : "about even"}.`,
+    reason && `The biggest change besides pay: ${reason}.`,
+    caveat.trim(),
+  ];
   return {
-    tone: gain < -50 ? "bad" : raise > 0 && gain < raise / 4 ? "warn" : "good",
-    title: title(),
-    detail: ((reason ? `The biggest change besides pay: ${reason}.` : "") + caveat).trim(),
+    tone: gain < -50 ? "bad" : gain <= 50 ? "warn" : "good",
+    title: `${lead} ${paycheck}${taxTime}`,
+    detail: says.filter(Boolean).join(" "),
   };
 }
 
@@ -323,7 +408,8 @@ export function programs(state) {
     const drop = dropAfter(last);
     const note = () => {
       if (value && could) return "could get, not signed up";
-      if (value && drop) return `${letterName}. Ends in a drop of ${money(drop.lossPerMonth)} a month.`;
+      const newFamily = drop?.isCare ? ` New families are cut off at ${money(newFamilyLimit)} a year.` : "";
+      if (value && drop) return `${letterName}. Ends in a drop of ${money(drop.lossPerMonth)} a month.${newFamily}`;
       return letterName;
     };
     const status = !value ? "off" : could ? "could" : "on";
@@ -341,7 +427,7 @@ export function programs(state) {
     benefit("School meals", "age-7 child", (p) => p.meals),
     coverage("Maria’s own coverage", "Health First Colorado (Medicaid). After it, a plan with a premium.", (p) => p.ownCoverage),
     coverage("Kids’ coverage", "Health First Colorado (Medicaid), then CHP+", (p) => p.kidsCoverage),
-    benefit("Tax credits", "EITC and CTC, the part paid out", (p) => p.credits),
+    benefit("Tax credits", "EITC and CTC, paid once a year", (p) => p.credits),
     benefit("Cash help", "Colorado Works", (p) => p.cash),
   ];
 }
@@ -355,7 +441,10 @@ export function unclaimedWic(state) {
 
 // ---- hours ----
 
-/** Money kept for each week length. `keepsLess` marks a week that keeps less than some shorter one. */
+/** A month. Weeks this close to the best one are named beside it, so a small difference never reads as a reason to work less. */
+export const NEARLY = 200;
+
+/** Money kept for each week length, which keeps the most, and the run of weeks around it that keep nearly as much. */
 export function weeks(state) {
   const compared = comparison(state);
   const wage = compared && !compared.isHeavy ? compared.wage : state.wage;
@@ -367,44 +456,13 @@ export function weeks(state) {
     const orKeeps = household.besideDrop && monthly(kept, householdAt(colorado, household.pay, state, { nearSide: true }), state);
     return { hours, keeps: monthly(kept, household, state), orKeeps };
   };
-  let peak = -Infinity;
-  const list = Array.from({ length: last - first + 1 }, (_, i) => {
-    const week = weekOf(first + i);
-    const compared = { ...week, keepsLess: week.keeps < peak, isFlat: week.keeps === peak };
-    peak = Math.max(peak, week.keeps);
-    return compared;
-  });
-
-  const lessRanges = [];
-  for (const { hours, keepsLess } of list) {
-    if (!keepsLess) continue;
-    const range = lessRanges.at(-1);
-    if (range?.to === hours - 1) range.to = hours;
-    else lessRanges.push({ from: hours, to: hours });
-  }
-  return { wage, first, last, list, lessRanges, now: weekOf(state.hours), best: list.reduce((a, b) => (b.keeps > a.keeps ? b : a)) };
-}
-
-// ---- two states ----
-
-/** Colorado beside Texas with every program taken up, for the reporters' page. Figures are monthly. */
-export function twoStates() {
-  const at = (points, pay) => perMonth(points.find((p) => p.pay === pay).net);
-  const coloradoLead = (pay) => at(colorado, pay) - at(texas, pay);
-  const careEnds = (points) => {
-    const before = lastPaid(points, (p) => p.childcareHelp);
-    return { before, at: before + STEP, loss: at(points, before) - at(points, before + STEP) };
+  const list = Array.from({ length: last - first + 1 }, (_, i) => weekOf(first + i));
+  const best = list.reduce((a, b) => (b.keeps > a.keeps ? b : a));
+  const isNear = ({ keeps }) => keeps >= best.keeps - NEARLY;
+  const at = list.indexOf(best);
+  const near = {
+    from: list[list.slice(0, at).findLastIndex((week) => !isNear(week)) + 1].hours,
+    to: (list.slice(at).find((week, i, rest) => !rest[i + 1] || !isNear(rest[i + 1])) ?? best).hours,
   };
-  const roundToTen = (n) => Math.round(n / 10) * 10;
-  const [from, to] = [20000, 40000];
-  const leads = colorado.filter((p) => p.pay >= from && p.pay <= to).map((p) => coloradoLead(p.pay));
-  return {
-    coloradoLeads: { from, to, least: roundToTen(Math.min(...leads)), most: roundToTen(Math.max(...leads)) },
-    coloradoCare: careEnds(colorado),
-    texasCare: careEnds(texas),
-    texasLead: -coloradoLead(careEnds(colorado).at),
-    coloradoBill: perMonth(Math.max(...colorado.map((p) => p.childcareBill))),
-    texasBill: perMonth(Math.max(...texas.map((p) => p.childcareBill))),
-    wicGap: perMonth(Math.max(...colorado.map((p) => p.wic))),
-  };
+  return { wage, first, last, list, now: weekOf(state.hours), best, near };
 }

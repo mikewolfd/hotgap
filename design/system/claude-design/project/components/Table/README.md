@@ -32,8 +32,8 @@ Figures in columns, with the change from the first column under each one.
         </tr>
         <tr class="bm-table__total">
           <th scope="row">She keeps</th>
-          <td>$3,837</td>
-          <td>$3,863<span class="bm-change bm-change--up"><span class="bm-sr-only">, change </span>+$26</span></td>
+          <td>$3,839</td>
+          <td>$3,866<span class="bm-change bm-change--up"><span class="bm-sr-only">, change </span>+$27</span></td>
         </tr>
       </tbody>
     </table>

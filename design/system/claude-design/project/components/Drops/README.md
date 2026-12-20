@@ -5,8 +5,8 @@ The drops on a chart, each one in a full sentence.
 ```html
 <ul class="bm-drops" role="list">
   <li class="bm-drops__item">
-    <span class="bm-drops__pay">$26/hr<span class="bm-drops__yearly">$55k a year</span></span>
-    <span>Child care help ends. She’d keep about $2,294 a month less at $55,000 a year than at $54,000.</span>
+    <span class="bm-drops__pay">$50/hr<span class="bm-drops__yearly">$104k a year</span></span>
+    <span>Child care help ends. She’d keep about $1,749 a month less at $104,000 a year than at $103,000.</span>
   </li>
 </ul>
 ```

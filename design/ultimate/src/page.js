@@ -1,23 +1,22 @@
 // What the page does: reads the address, keeps the state, redraws, and says what changed.
 import {
-  COPY,
   HIGHEST_YEARLY_PAY,
   HOME,
-  colorado,
   comparison,
   fieldMessages,
   highestWage,
   payOptions,
   rate,
   samePick,
-  texas,
   verdict,
   yearlyPay,
 } from "./facts.js";
-import { calculator, handout, isStopped, payPills, story } from "./views.js";
+import { USUAL_RAISE, asCsv, citation, findState, finding, raiseFinding } from "./story-facts.js";
+import { shareImage, story } from "./story-views.js";
+import { calculator, handout, isStopped, payPills } from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { ...HOME, cameFrom: "helper" };
+const state = { ...HOME, cameFrom: "helper", codes: [], raise: USUAL_RAISE }; // the last two are the reporters' page: its states, and the raise it asks about
 const isStory = () => state.view === "story";
 
 // ---- the address is the record: everything that changes a figure lives after the # ----
@@ -29,8 +28,21 @@ function textToPick(text) {
   return wage >= 1 && yearlyPay(wage, state.hours) <= HIGHEST_YEARLY_PAY ? { kind: "pay", wage } : null;
 }
 
-function addressFor(view) {
+/** A reporters' page never carries the calculator's answers, because its link is made to be passed on. */
+function addressFor(view, codes = state.codes) {
   const query = new URLSearchParams();
+  if (view !== "story") addAnswers(query);
+  else {
+    if (codes[0]) query.set("state", codes[0]);
+    if (codes[1]) query.set("with", codes[1]);
+    if (state.raise.from !== USUAL_RAISE.from || state.raise.to !== USUAL_RAISE.to)
+      query.set("raise", `${state.raise.from}-${state.raise.to}`);
+    if (state.cameFrom !== "helper") query.set("from", state.cameFrom);
+  }
+  return `#${[view, query.toString()].filter(Boolean).join("&")}`;
+}
+
+function addAnswers(query) {
   if (state.wage !== HOME.wage) query.set("wage", state.wage);
   if (state.hours !== HOME.hours) query.set("hours", state.hours);
   if (state.heavyHours !== HOME.heavyHours) query.set("heavy", state.heavyHours);
@@ -38,8 +50,6 @@ function addressFor(view) {
   if (state.hasMedicare) query.set("medicare", state.continueAnyway ? 2 : 1);
   if (state.pick) query.set("pay", pickToText(state.pick));
   if (state.pins.length) query.set("pins", state.pins.map(pickToText).join(" "));
-  if (view === "story") query.set("from", state.cameFrom);
-  return `#${[view, query.toString()].filter(Boolean).join("&")}`;
 }
 
 function readAddress() {
@@ -51,6 +61,12 @@ function readAddress() {
   };
   state.view = ["helper", "maria", "story"].includes(view) ? view : "helper";
   state.cameFrom = isStory() ? (query.get("from") === "maria" ? "maria" : "helper") : state.view;
+  const [from, to] = (query.get("raise") ?? "").split("-").map(Number);
+  const isRaise = [from, to].every((pay) => pay >= 10000 && pay <= HIGHEST_YEARLY_PAY && pay % 10000 === 0) && from < to;
+  state.raise = isRaise ? { from, to } : USUAL_RAISE;
+  const codes = [query.get("state"), query.get("with")].filter(findState);
+  state.codes = query.has("state") ? [...new Set(codes)] : [];
+  if (isStory()) return; // the answers stay as they are, for the way back
   state.hours = number("hours", 1, 80, HOME.hours);
   state.wage = number("wage", 1, HIGHEST_YEARLY_PAY / (state.hours * 52), HOME.wage);
   state.heavyHours = number("heavy", 0, 80, HOME.heavyHours);
@@ -62,6 +78,8 @@ function readAddress() {
 }
 
 // ---- drawing ----
+
+const storyFinding = () => finding(state.codes.map(findState));
 
 /** Redraws from `state`, keeping focus and open details where they were. */
 function draw({ announce = false } = {}) {
@@ -78,21 +96,32 @@ function draw({ announce = false } = {}) {
   $("home").href = addressFor(state.cameFrom);
   $("to-story").href = addressFor("story");
   $("to-story").hidden = isStory();
+  $("states").hidden = !isStory();
+  $("try-it").href = addressFor(state.cameFrom);
+  $("beside").hidden = !state.codes.length;
+  $("first-state").value = state.codes[0] ?? "";
+  $("second-state").value = state.codes[1] ?? "";
   $("household-text").innerHTML =
     `<strong>Maria</strong>, kids 3 and 7, El Paso County, Colorado, ${rate(state.wage)} an hour, ${state.hours} hours`;
   for (const button of $("views").children) button.setAttribute("aria-pressed", button.dataset.view === state.view);
   drawPayOptions();
 
-  $("main").innerHTML = isStory() ? story({ backTo: addressFor(state.cameFrom) }) : calculator(state);
+  $("main").innerHTML = isStory()
+    ? story(state.codes, {
+        calculatorAddress: addressFor(state.cameFrom),
+        addressOf: (codes) => addressFor("story", codes),
+        raise: state.raise,
+      })
+    : calculator(state);
   const printsHandout = !isStory() && !stopped;
   $("handout").innerHTML = printsHandout ? handout(state) : "";
   document.body.dataset.print = printsHandout ? "handout" : "view";
-  document.title = `${isStory() ? "Colorado and Texas, " : ""}The Benefits Meter`;
+  document.title = isStory() ? `${storyFinding().title}. The Benefits Meter` : "The Benefits Meter";
 
   for (const id of openIds) if ($(id)) $(id).open = true;
   if (focusedId && $(focusedId) !== document.activeElement) $(focusedId)?.focus();
   if (announce) {
-    const { title, detail } = verdict(state);
+    const { title, detail } = isStory() ? storyFinding() : verdict(state);
     $("announcer").textContent = stopped ? "This page can’t count help for them yet." : [title, detail].filter(Boolean).join(". ");
   }
   try {
@@ -228,14 +257,44 @@ async function copy(text, message) {
   }
 }
 
-function downloadStates() {
-  const rows = colorado.map((p, i) => [p.pay, p.net, texas[i].net].join());
-  const csv = ["yearly_pay,colorado_kept_yearly,texas_kept_yearly", ...rows].join("\n");
+function save(file, message) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  link.download = "colorado-texas.csv";
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
   link.click();
-  toast("Data downloaded.");
+  toast(message);
+}
+
+const shownStates = () => state.codes.map(findState);
+const fileName = (
+  kind,
+  about = state.codes.length
+    ? shownStates()
+        .map(({ name }) => name)
+        .join(" and ")
+    : "every state",
+) => `benefits-meter-${about.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${kind}`;
+
+/** The page's picture as a PNG. An image can't see the page's styles, so the fonts and colors go in with it. */
+async function asPng({ svg, width, height }, name) {
+  const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+  const needed = rules.filter((rule) => rule instanceof CSSFontFaceRule || rule.selectorText === ":root");
+  const complete = svg.replace("<rect", `<style>${needed.map((rule) => rule.cssText).join("")}</style><rect`);
+  const picture = new Image(width, height);
+  picture.src = URL.createObjectURL(new Blob([complete], { type: "image/svg+xml" }));
+  await picture.decode();
+  const canvas = Object.assign(document.createElement("canvas"), { width, height });
+  canvas.getContext("2d").drawImage(picture, 0, 0);
+  const png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  return new File([png], name, { type: "image/png" });
+}
+
+/** On a phone, the share sheet can save to photos or go straight to a post. Elsewhere it downloads. */
+async function saveImage(drawing, name) {
+  const file = await asPng(drawing, name);
+  const canShare = matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] });
+  if (!canShare) return save(file, "Picture saved.");
+  await navigator.share({ files: [file] }).catch(() => {}); // closing the sheet is not an error
 }
 
 const pageAddress = () => location.href.split("#")[0];
@@ -270,15 +329,48 @@ const mainButtons = {
     showSetup(true);
     document.querySelector('[name="medicare"]:checked').focus();
   },
-  cite: () => copy(`The Benefits Meter, “The same raise in Colorado and Texas.” ${COPY.rules} ${pageAddress()}#story`, "Citation copied."),
-  download: downloadStates,
+  "save-image": () => saveImage(shareImage(shownStates(), { site: location.host }), fileName("png")),
+  "save-raise": () =>
+    saveImage(
+      shareImage([], { site: location.host, raise: state.raise }),
+      fileName("png", `raise ${state.raise.from} to ${state.raise.to}`),
+    ),
+  cite: () => copy(citation(shownStates(), pageAddress() + addressFor("story")), "Citation copied."),
+  download: () => save(new File([asCsv(shownStates(), state.raise)], fileName("csv"), { type: "text/csv" }), "Data downloaded."),
 };
 
 $("main").addEventListener("click", ({ target }) => mainButtons[target.closest("button")?.id]?.());
 $("main").addEventListener("change", ({ target }) => {
+  if (target.closest("#raise")) {
+    const from = Number($("raise-from").value);
+    state.raise = { from, to: Math.max(Number($("raise-to").value), from + 10000) }; // a raise goes up
+    draw();
+    $("announcer").textContent = raiseFinding(state.raise).title;
+    return;
+  }
   if (target.id !== "anonymous") return;
   state.anonymousHandout = target.checked;
   draw();
+});
+
+// ---- the reporters' page ----
+
+// Choosing in a menu keeps the focus there and says the new finding. Each choice is a step Back can undo.
+$("states").addEventListener("change", () => {
+  const codes = [$("first-state").value, $("second-state").value];
+  history.pushState(
+    null,
+    "",
+    addressFor("story", codes[0] && codes[0] !== codes[1] ? codes.filter(Boolean) : codes.slice(0, 1).filter(Boolean)),
+  );
+  readAddress();
+  draw({ announce: true });
+});
+$("main").addEventListener("click", ({ target }) => {
+  if (!target.closest("#map, #raise-bars")) return;
+  const code = target.closest("[data-state]")?.dataset.state;
+  if (code) location.hash = addressFor("story", [code]);
+  else $("first-state").focus(); // the map as a whole, or a phone, where a square is too small to aim for
 });
 
 $("edit").addEventListener("click", () => {

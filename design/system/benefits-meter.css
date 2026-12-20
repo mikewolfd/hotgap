@@ -60,9 +60,7 @@
   --bm-drop: #c03d1d;
   --bm-bar: #2e8b57;
   --bm-bar-off: #998a76;
-  --bm-stripe: #c25a44;
-  --bm-stripe-fill: #fae6e1;
-  --bm-compare: #2a3d49;
+  --bm-compare: #2d5f8b;
   --bm-size-small: 0.75rem;
   --bm-size-figure: 0.8125rem;
   --bm-size-body: 0.875rem;
@@ -91,6 +89,7 @@
   --bm-border-strong: 2px;
   --bm-hit: 44px;
   --bm-gutter: clamp(16px, 2.2vw, 28px);
+  --bm-chart-scale: 3.75rem;
   --bm-shadow-page: 0 0 60px rgba(26,22,19,.12);
 }
 
@@ -111,7 +110,6 @@
 .bm-root {
   /* The two patterns. Pattern, not color, is what carries the meaning. */
   --bm-pattern-could: repeating-linear-gradient(45deg, var(--bm-bar) 0 6px, var(--bm-good-line) 6px 10px);
-  --bm-pattern-less: repeating-linear-gradient(45deg, var(--bm-stripe) 0 4px, var(--bm-stripe-fill) 4px 8px);
 
   color-scheme: only light;
   background: var(--bm-paper);
@@ -242,6 +240,13 @@
   font-size: var(--bm-size-page);
 }
 
+/* On a phone, what comes after the title matters more than its size. */
+@media (max-width: 700px) {
+  .bm-page-title {
+    font-size: var(--bm-size-verdict);
+  }
+}
+
 .bm-card__title,
 .bm-disclosure__title {
   color: var(--bm-ink);
@@ -251,6 +256,7 @@
 }
 
 .bm-caption,
+.bm-chart__key,
 .bm-card__note,
 .bm-programs__note,
 .bm-table__note,
@@ -266,7 +272,6 @@
 .bm-pill-input__unit,
 .bm-table__rate,
 .bm-programs__end,
-.bm-hours__now-label,
 .bm-chart__tag,
 .bm-chart__axis,
 .bm-chart__gridline,
@@ -489,6 +494,18 @@
   padding: 0 var(--bm-space-3);
   border-radius: var(--bm-radius-control);
   font-size: var(--bm-size-title);
+}
+
+/* The browser's own arrow sits hard against the edge. This is the same one, in the right place. */
+select.bm-field__input {
+  appearance: none;
+  padding-right: var(--bm-space-6);
+  background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(-45deg, transparent 50%, currentcolor 50%);
+  background-position:
+    right 17px center,
+    right 12px center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
 }
 
 :is(.bm-field__input[aria-invalid="true"], .bm-pill-input:has([aria-invalid="true"])) {
@@ -755,28 +772,14 @@
   border-radius: var(--bm-radius-chip);
 }
 
-.bm-legend__swatch--line {
-  height: 0;
-  border-top: 3px solid var(--bm-ink);
-  border-radius: 0;
-}
-
-.bm-legend__swatch--dashed {
-  height: 0;
-  border-top: 2px dashed var(--bm-compare);
-  border-radius: 0;
-}
-
 /* ---- Bars: one set of fills for programs, hours and their legends ---- */
 
 .bm-programs__bar,
-.bm-hours__week,
 .bm-legend__swatch--on {
   background: var(--bm-bar);
 }
 
 .bm-programs__bar--off,
-.bm-hours__week--flat,
 .bm-legend__swatch--off {
   background: var(--bm-bar-off);
 }
@@ -784,11 +787,6 @@
 .bm-programs__bar--could,
 .bm-legend__swatch--could {
   background: var(--bm-pattern-could);
-}
-
-.bm-hours__week--less,
-.bm-legend__swatch--less {
-  background: var(--bm-pattern-less);
 }
 
 /* ---- Programs: how far up the pay scale each one lasts ---- */
@@ -874,40 +872,6 @@
   }
 }
 
-/* ---- Hours: one segment per week length ---- */
-
-.bm-hours {
-  display: flex;
-  position: relative;
-  height: 22px;
-  margin-top: var(--bm-space-6);
-}
-
-.bm-hours__week {
-  flex: 1;
-}
-
-/* A gap where a run starts or ends, so two fills never touch. */
-.bm-hours__week--less + .bm-hours__week:not(.bm-hours__week--less),
-.bm-hours__week:not(.bm-hours__week--less) + .bm-hours__week--less {
-  border-left: 2px solid var(--bm-paper);
-}
-
-.bm-hours__now {
-  position: absolute;
-  inset-block: -4px;
-  left: calc(var(--x) * 1%);
-  border-left: var(--bm-border-strong) solid var(--bm-ink);
-}
-
-.bm-hours__now-label {
-  position: absolute;
-  bottom: 100%;
-  translate: calc(var(--x) * -1%);
-  color: var(--bm-ink);
-  font-weight: var(--bm-weight-semibold);
-}
-
 /* ---- Chart ---- */
 
 .bm-chart {
@@ -920,6 +884,11 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0 var(--bm-space-3);
+}
+
+/* What the figures include. On its own line under the title. */
+.bm-chart__key {
+  flex-basis: 100%;
 }
 
 /* Ordinary text above the plot, so it can grow and wrap without covering anything. */
@@ -938,9 +907,37 @@
   text-align: right;
 }
 
+/* Two drops on one line: the earlier one ends at its mark, the later one starts at its own. */
+.bm-chart__drop-labels {
+  display: grid;
+  align-items: end;
+}
+
+.bm-chart__drop-labels > .bm-chart__drop-label {
+  grid-area: 1 / 1;
+  translate: var(--bm-space-1); /* clear of the mark, so two drops at the same pay don't run together */
+}
+
+.bm-chart__drop-labels > .bm-chart__drop-label--before {
+  translate: calc(var(--bm-space-1) * -1);
+}
+
+/* No room side by side: one under the other, each in a line of its own */
+.bm-chart__drop-labels--stacked {
+  margin-block: var(--bm-space-2) var(--bm-space-1);
+}
+
+.bm-chart__drop-labels--stacked > .bm-chart__drop-label {
+  grid-area: auto;
+  margin-block: 0;
+  translate: none;
+  text-wrap: balance; /* keeps a minus sign with its figure */
+}
+
 .bm-chart__plot {
+  container-type: inline-size;
   position: relative;
-  height: clamp(150px, 22vw, 230px);
+  height: clamp(10em, 22vw, 230px); /* in em, so larger text gets a taller plot to sit in */
 }
 
 .bm-chart__svg {
@@ -953,26 +950,22 @@
 
 .bm-chart__line,
 .bm-chart__drop {
+  color: var(--bm-ink);
   fill: none;
-  stroke: var(--bm-ink);
+  stroke: currentcolor;
   stroke-linejoin: round;
   stroke-width: 2.2;
   vector-effect: non-scaling-stroke;
 }
 
 .bm-chart__drop {
-  stroke: var(--bm-drop);
+  color: var(--bm-drop);
   stroke-dasharray: 4 3;
   stroke-width: 1.3;
 }
 
 .bm-chart__line--compare {
-  stroke: var(--bm-compare);
   stroke-dasharray: 7 4;
-}
-
-.bm-chart__drop--compare {
-  stroke: var(--bm-compare);
 }
 
 .bm-chart__dot {
@@ -982,7 +975,8 @@
   width: 13px;
   height: 13px;
   translate: -50% -50%;
-  border: 3px solid var(--bm-ink);
+  border: 3px solid currentcolor;
+  color: var(--bm-ink);
   border-radius: 50%;
   background: var(--bm-card);
 }
@@ -1017,6 +1011,23 @@
   translate: calc(var(--x) * -1%) var(--bm-space-3);
 }
 
+/* The name of a line, beside it: over a rising line it ends at --x, under one it starts there, so it never crosses. */
+.bm-chart__name {
+  position: absolute;
+  top: calc(var(--y) * 1%);
+  left: calc(var(--x) * 1%);
+  padding: var(--bm-space-1);
+  translate: -100% -100%;
+  color: var(--bm-ink);
+  font-size: var(--bm-size-figure);
+  font-weight: var(--bm-weight-bold);
+  line-height: 1.35;
+}
+
+.bm-chart__name--under {
+  translate: none;
+}
+
 .bm-chart__axis {
   container-type: inline-size;
   position: relative;
@@ -1039,15 +1050,25 @@
 }
 
 /* With a money scale, whose labels stand outside the plot so no line crosses them. */
-.bm-chart--scaled :is(.bm-chart__plot, .bm-chart__axis) {
-  margin-left: 4.5em;
+.bm-chart--scaled :is(.bm-chart__drop-labels, .bm-chart__plot, .bm-chart__axis) {
+  margin-left: var(--bm-chart-scale);
+}
+
+.bm-chart--scaled .bm-chart__drop-label--before {
+  margin-left: calc(var(--bm-chart-scale) * -1); /* the empty corner over the scale is room for it */
+}
+
+.bm-chart--tall .bm-chart__tag {
+  font-size: var(--bm-size-figure);
 }
 
 .bm-chart--scaled .bm-chart__plot {
-  height: clamp(220px, 30vw, 360px);
-  margin-top: var(--bm-space-4);
   border: solid var(--bm-control);
   border-width: 0 0 var(--bm-border-line) var(--bm-border-line);
+}
+
+.bm-chart--tall .bm-chart__plot {
+  height: clamp(220px, 30vw, 360px);
 }
 
 .bm-chart__gridline {
@@ -1065,10 +1086,25 @@
 }
 
 /* In em, so larger text drops them as well as a narrow chart. */
-@container (max-width: 36em) {
-  .bm-chart__tick--optional {
+@container (max-width: 18em) {
+  .bm-chart__optional {
     display: none;
   }
+}
+
+/* Too little room beside the lines: the drop labels above still name them. */
+@container (max-width: 15em) {
+  .bm-chart__name {
+    display: none;
+  }
+}
+
+/* ---- Share image: an SVG that carries its own sizes ---- */
+
+.bm-share-image {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 /* ---- Drops: each one in words ---- */
@@ -1092,6 +1128,260 @@
 
 .bm-drops__yearly {
   display: block;
+}
+
+/* ---- Reports: who has to hear about a raise, and by when ---- */
+
+.bm-reports {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--bm-space-2) var(--bm-space-4);
+}
+
+.bm-reports__item {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+
+/* ---- Two lines: everything that belongs to one of them takes its color ---- */
+
+.bm-line-one {
+  color: var(--bm-ink);
+}
+
+.bm-line-two {
+  color: var(--bm-compare);
+}
+
+/* ---- State map: one square a state. A grid in reading order, and a map once there is room for figures on it ---- */
+
+/* Around a figure that is drawn one way where there is room and another where there isn't, so it can tell. */
+.bm-frame {
+  container-type: inline-size;
+}
+
+.bm-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5em, 1fr));
+  gap: var(--bm-space-0);
+  cursor: pointer;
+}
+
+.bm-map__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bm-space-0);
+  padding: var(--bm-space-0);
+  border: var(--bm-border-line) solid var(--bm-line);
+  border-radius: var(--bm-radius-chip);
+  background: var(--bm-card);
+  font-size: var(--bm-size-body);
+  font-weight: var(--bm-weight-bold);
+  line-height: 1.2;
+}
+
+.bm-map__tile:hover {
+  outline: var(--bm-border-strong) solid var(--bm-ink);
+  outline-offset: 1px;
+}
+
+.bm-map__value {
+  font-size: var(--bm-size-small);
+  font-weight: var(--bm-weight-semibold);
+}
+
+@container (min-width: 50em) {
+  .bm-map {
+    grid-template-columns: repeat(12, 1fr);
+  }
+
+  .bm-map__tile {
+    grid-row: var(--row);
+    grid-column: var(--column);
+  }
+
+  .bm-map__tile > .bm-help-shape {
+    height: 3em;
+  }
+}
+
+/* ---- Help shape: how much of a bill is covered as pay rises ---- */
+
+.bm-help-shape {
+  display: block;
+  width: 100%;
+  height: 2.5em;
+  background: var(--bm-fill);
+  fill: var(--bm-bar);
+}
+
+/* Where a new family is cut off. */
+.bm-help-shape__mark {
+  stroke: var(--bm-card);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.bm-help-shapes {
+  display: grid;
+  gap: var(--bm-space-3);
+}
+
+.bm-help-shapes__item {
+  display: grid;
+  grid-template-columns: 7em 1fr;
+  gap: var(--bm-space-3);
+  align-items: center;
+}
+
+.bm-help-shapes__item > .bm-help-shape {
+  height: 4.5em;
+}
+
+/* ---- Gains: what is kept before and after a raise, a row each ---- */
+
+.bm-gains {
+  font-size: var(--bm-size-small);
+  cursor: pointer;
+}
+
+.bm-gains__row {
+  display: grid;
+  grid-template-columns: 8em minmax(0, 1fr) 4.5em 4em;
+  align-items: center;
+  line-height: 1.8;
+  white-space: nowrap;
+}
+
+/* From the first dot to the second, whichever way that is. */
+.bm-gains__track {
+  position: relative;
+  height: 0.8em;
+  margin-inline: 0.4em;
+  color: var(--bm-bar);
+}
+
+.bm-gains__row--loss > .bm-gains__track {
+  color: var(--bm-drop);
+}
+
+.bm-gains__track > * {
+  position: absolute;
+}
+
+.bm-gains__span {
+  top: calc(50% - 1.5px);
+  right: calc(100% - max(var(--from), var(--to)) * 1%);
+  left: calc(min(var(--from), var(--to)) * 1%);
+  height: 3px;
+  background: currentColor;
+}
+
+.bm-gains__dot {
+  display: inline-block;
+  top: 0;
+  left: calc(var(--from) * 1%);
+  width: 0.8em;
+  height: 0.8em;
+  border: 2px solid var(--bm-bar);
+  border-radius: 50%;
+  background: var(--bm-card);
+}
+
+/* Small enough to sit inside the ring, so two amounts nearly alike still show as two. */
+.bm-gains__dot--after {
+  top: 0.15em;
+  left: calc(var(--to) * 1%);
+  width: 0.5em;
+  height: 0.5em;
+  border: 0;
+  background: var(--bm-bar);
+}
+
+.bm-gains__track > .bm-gains__dot {
+  border-color: currentColor;
+  translate: -50%;
+}
+
+.bm-gains__track > .bm-gains__dot--after {
+  background: currentColor;
+}
+
+.bm-gains__amount,
+.bm-gains__value {
+  font-family: var(--font-bm-mono);
+  text-align: right;
+}
+
+.bm-gains__value {
+  color: var(--bm-good);
+  font-weight: var(--bm-weight-semibold);
+}
+
+.bm-gains__row--loss > .bm-gains__value {
+  color: var(--bm-bad);
+}
+
+/* What the two dots and the two figures are. */
+.bm-gains__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bm-space-1) var(--bm-space-5);
+  margin-bottom: var(--bm-space-2);
+  font-size: var(--bm-size-small);
+}
+
+@container (min-width: 50em) {
+  .bm-gains {
+    columns: 2;
+    column-gap: var(--bm-space-6);
+  }
+
+  .bm-gains__row {
+    break-inside: avoid;
+  }
+}
+
+/* ---- Small curves: many charts of the same thing, side by side ---- */
+
+.bm-small-curves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bm-space-2);
+}
+
+@media (min-width: 700px) {
+  .bm-small-curves {
+    grid-template-columns: repeat(auto-fill, minmax(11em, 1fr));
+  }
+}
+
+.bm-small-curve {
+  display: block;
+  padding: var(--bm-space-2);
+  border: var(--bm-border-line) solid var(--bm-line);
+  border-radius: var(--bm-radius-control);
+  background: var(--bm-card);
+  color: var(--bm-ink);
+}
+
+.bm-small-curve__name {
+  display: block;
+  font-size: var(--bm-size-small);
+  font-weight: var(--bm-weight-semibold);
+}
+
+.bm-small-curve__detail {
+  display: block;
+  font-size: var(--bm-size-small);
+}
+
+.bm-small-curve__svg {
+  display: block;
+  width: 100%;
+  height: 48px;
 }
 
 /* ---- Wordmark ---- */
@@ -1151,8 +1441,9 @@
 
 @media (forced-colors: active) {
   .bm-programs__bar,
-  .bm-hours__week,
-  .bm-legend__swatch {
+  .bm-legend__swatch,
+  .bm-help-shape,
+  .bm-gains__track {
     forced-color-adjust: none;
   }
 
@@ -1177,11 +1468,6 @@
   .bm-chart__line,
   .bm-chart__drop {
     stroke: CanvasText;
-  }
-
-  .bm-legend__swatch--line,
-  .bm-legend__swatch--dashed {
-    border-color: CanvasText;
   }
 
   .bm-chart__dot--compared {

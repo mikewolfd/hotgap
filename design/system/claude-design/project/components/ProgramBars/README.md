@@ -7,11 +7,11 @@ One bar per program, showing how far up the pay scale it lasts.
   <li class="bm-programs__item">
     <span class="bm-programs__name">Child care help<span class="bm-programs__note">CCCAP</span></span>
     <span class="bm-programs__track">
-      <span class="bm-programs__bar" style="--to: 36"></span>
-      <span class="bm-programs__end bm-programs__end--drop" style="--to: 36"><span aria-hidden="true">to $54k</span><span class="bm-sr-only">Lasts to $54,000 a year.</span></span>
+      <span class="bm-programs__bar" style="--to: 68.7"></span>
+      <span class="bm-programs__end bm-programs__end--drop" style="--to: 68.7"><span aria-hidden="true">to $103k</span><span class="bm-sr-only">Lasts to $103,000 a year.</span></span>
       <span class="bm-programs__now" style="--x: 25.3"></span>
     </span>
-    <span class="bm-programs__value"><span aria-hidden="true">$2,596</span><span class="bm-sr-only">$2,596 a month now.</span></span>
+    <span class="bm-programs__value"><span aria-hidden="true">$2,602</span><span class="bm-sr-only">$2,602 a month now.</span></span>
   </li>
   <li class="bm-programs__item">
     <span class="bm-programs__name">WIC<span class="bm-programs__note">could get, not signed up</span></span>
@@ -63,7 +63,7 @@ One bar per program, showing how far up the pay scale it lasts.
 ## Accessibility
 
 - Keep `role="list"`. It looks redundant, but Safari stops announcing a list that has no bullets.
-- Short for the eye, a whole phrase for the ear: hide "to $54k" and give "Lasts to $54,000 a year." in `bm-sr-only`.
+- Short for the eye, a whole phrase for the ear: hide "to $103k" and give "Lasts to $103,000 a year." in `bm-sr-only`.
 
 ## Rules
 

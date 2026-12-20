@@ -4,7 +4,7 @@ import test from "node:test";
 import * as facts from "../../../ultimate/src/facts.js";
 import * as views from "../../../ultimate/src/views.js";
 
-const { HOME, HIGHEST_YEARLY_PAY, colorado, comparison, texas, today, verdict } = facts;
+const { HOME, HIGHEST_YEARLY_PAY, colorado, comparison, states, today, verdict } = facts;
 
 // A small seeded generator, so a failure can be repeated.
 let seed = 7;
@@ -67,19 +67,29 @@ test("6,000 households: every view and the handout agree", () => {
       where,
     );
 
+    // What comes each month and what comes at tax time make up the whole. The headline has those two, and the line under it the whole.
+    const [eachMonth, , monthlyChange] = rowOf(table, "Of that, each month");
+    const [refund, , refundChange] = rowOf(table, "And once, at tax time");
+    assert.ok(Math.abs(eachMonth * 12 + refund - keptNow * 12) <= 12, where);
+    const says = (text, ...figures) => figures.every((figure) => !figure || moneyIn(text).includes(Math.abs(figure)));
+    if (!/ or about /.test(title)) {
+      assert.ok(compared ? says(title, monthlyChange, refundChange) : says(title, eachMonth, refund), `${title} / ${where}`);
+      if (compared ? refundChange : refund) assert.ok(says(detail, compared ? gain : keptNow), `${detail} / ${where}`);
+    }
+    assert.doesNotMatch(detail, /tax credits (go|end)/, where);
+
     const household = compared?.household ?? today(state);
     assert.equal(/ or about /.test(title), household.besideDrop !== null, `gives both answers beside a drop: ${where}`);
     if (!compared) {
-      assert.ok(moneyIn(title).includes(keptNow), `${title} / ${keptNow}`);
+      if (household.besideDrop) assert.ok(says(title, keptNow), `${title} / ${keptNow}`);
       assert.equal(toNumber(tag), keptNow, where);
     } else {
       const [payNow, payThen] = rowOf(table, "Pay from work");
       const raise = payThen - payNow;
       assert.equal(keptThen - keptNow, gain, where);
       assert.equal(toNumber(tag), gain, where);
-      if (gain) assert.ok(moneyIn(title).includes(Math.abs(gain)), `${title} / ${gain}`);
-      if (/earn \$/.test(title)) assert.ok(moneyIn(title).includes(Math.abs(raise)), `${title} / ${raise}`);
-      if (/of it$/.test(title)) assert.ok(gain <= raise, title);
+      if (household.besideDrop) assert.ok(says(title, gain), `${title} / ${gain}`);
+      else assert.ok(says(detail, raise), `${detail} / ${raise}`);
       const dot = Number(/bm-chart__dot--compared" style="--x:([\d.]+)/.exec(curve)[1]);
       assert.ok(Math.abs(dot - (compared.household.pay / HIGHEST_YEARLY_PAY) * 100) < 0.01, `the dot sits on the compared pay: ${where}`);
     }
@@ -91,12 +101,12 @@ test("6,000 households: every view and the handout agree", () => {
 });
 
 test("the rows add up to the total at every pay, on a step and between steps", () => {
-  const sum = (p) => facts.ROWS.slice(0, 9).reduce((total, row) => total + row.amount(p, HOME), 0);
+  const sum = (p) => facts.ROWS.reduce((total, row) => total + row.amount(p, HOME), 0);
   for (let pay = 0; pay < HIGHEST_YEARLY_PAY; pay += 137.3) {
     const household = facts.householdAt(colorado, pay, HOME);
     assert.ok(Math.abs(sum(household) - facts.kept(household, HOME)) < 1e-6, `at ${pay}`);
   }
-  for (const points of [colorado, texas]) {
+  for (const { points } of states) {
     for (const point of points)
       assert.ok(Math.abs(facts.householdAt(points, point.pay, HOME).net - point.net) < 1e-6, `the data is unchanged at ${point.pay}`);
   }
@@ -106,9 +116,4 @@ test("every drop has words, with and without WIC, for both readers", () => {
   for (const getsWic of [false, true])
     for (const view of ["helper", "maria"])
       for (const drop of facts.drops({ ...HOME, getsWic, view })) assert.ok(drop.words, `at ${drop.to}`);
-});
-
-test("what the two-state page says about the lines is true", () => {
-  const lead = (i) => colorado[i].net - texas[i].net;
-  colorado.forEach(({ pay }, i) => assert.ok(pay < 55000 ? lead(i) > 0 : lead(i) < 0, `at ${pay}`));
 });

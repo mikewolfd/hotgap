@@ -8,18 +8,17 @@ Built from Band. The preview is the product's own markup: copy it from `preview.
 
 | When | Sentence |
 | --- | --- |
-| Today | "At $18.27 an hour she keeps about $3,837 a month" |
-| A raise | "At $20.27 an hour she'd earn $346 a month more than at $18.27 and keep about $26 of it" |
-| A loss | "At $26.50 an hour she'd keep about $2,245 a month less than at $18.27" |
-| Beside a drop | "At $26.30 an hour she'd keep about $97 a month more or about $2,270 a month less than at $18.27" |
-| Beside a drop, one side equal | "At $51.38 an hour she'd keep about $235 a month more than at $11.38, or about the same" |
-| More than the raise | "At $13 an hour she'd earn $87 a month more and keep about $136 a month more than at $12" |
-| Less pay, less kept | "At $12 an hour she'd keep about $136 a month less than at $13" |
-| Longer weeks | "If every week were 50 hours at $18.27, she'd earn $792 a month more than at 40 hours and keep about $40 of it" |
+| Today | "At $18.27 an hour she keeps about $3,008 a month, plus $9,976 at tax time" |
+| A raise | "At $20.27 an hour she'd keep about $107 a month more than at $18.27, but get a tax refund about $967 smaller" |
+| A raise that ends up behind | "At $50.25 an hour she'd keep about $740 a month more than at $18.27, but get a tax refund about $9,976 smaller" |
+| Beside a drop | "At $49.75 an hour she'd keep about $1,658 a month more or about $141 a month less than at $18.27" |
+| Beside a drop, one side equal | "At $51 an hour she'd keep about $235 a month more than at $11.07, or about the same" |
+| Less pay, less kept | "At $12 an hour she'd keep about $79 a month less than at $13, and get a tax refund about $678 smaller" |
+| Longer weeks | "If every week were 50 hours at $18.27, she'd keep about $240 a month more than at 40 hours, but get a tax refund about $2,428 smaller" |
 
-Under a comparison, the biggest other change, in a verb: "The biggest change besides pay: food money (SNAP) goes down $101 a month."
+Under it, the two together, so a smaller refund is never left out: "That averages $3,839 a month", or "She'd earn $346 a month more. With the refund counted in, she comes out about $27 a month ahead." Then the biggest other change in a month, in a verb: "The biggest change besides pay: food money (SNAP) goes down $101 a month."
 
-The tone is `bad` when she would keep over $50 a month less, or might. It is `warn` when she keeps under a quarter of the raise, or the page can't tell which side of a drop she is on. Otherwise it is `good`.
+The tone is `bad` when she comes out over $50 a month behind, or might. It is `warn` when she comes out about even, or the page can't tell which side of a drop she is on. Otherwise it is `good`.
 
 ## Accessibility
 
@@ -33,3 +32,5 @@ The tone is `bad` when she would keep over $50 a month less, or might. It is `wa
 - Both sides of a comparison go in the headline.
 - When the data can't say which side of a drop a pay is on, give both answers and say why.
 - Say what happens, never what to do.
+- The paycheck first, then the refund, then the total. With the total in the headline, people read it as the paycheck, and asked which of the two figures was true.
+- Never say tax credits go down by the month. They come once, as a refund, and that is when a smaller one is felt.

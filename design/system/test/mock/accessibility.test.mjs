@@ -10,7 +10,7 @@ describe("accessibility", { concurrency: true }, () => {
   for (const [name, hash] of Object.entries(views)) {
     test(name, async () => {
       const page = await open(hash);
-      const isStory = hash === "#story";
+      const isStory = hash.startsWith("#story");
       if (!isStory) await page.click("#edit");
       await openEverything(page);
 
@@ -64,18 +64,18 @@ describe("high contrast", { concurrency: true }, () => {
           ground: style(".bm-chart").backgroundColor,
         };
       });
-      const story = await open("#story", { forcedColors: "active", colorScheme });
-      const swatches = await story.evaluate(() =>
-        [...document.querySelectorAll(".bm-legend__swatch")].map((swatch) => getComputedStyle(swatch).borderTopColor),
+      const story = await open("#story&state=CO&with=TX", { forcedColors: "active", colorScheme });
+      const names = await story.evaluate(() =>
+        [...document.querySelectorAll(".bm-chart__name")].map((name) => getComputedStyle(name).color),
       );
-      assert.equal(swatches.length, 2);
+      assert.equal(names.length, 2);
       const brightness = (color) =>
         color
           .match(/[\d.]+/g)
           .slice(0, 3)
           .reduce((sum, channel) => sum + Number(channel), 0) / 3;
       assert.notEqual(chosen, notChosen);
-      for (const drawn of [line, ...swatches]) assert.ok(Math.abs(brightness(drawn) - brightness(ground)) > 150, `${drawn} on ${ground}`);
+      for (const drawn of [line, ...names]) assert.ok(Math.abs(brightness(drawn) - brightness(ground)) > 150, `${drawn} on ${ground}`);
     });
   }
 });

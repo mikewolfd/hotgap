@@ -19,8 +19,8 @@ This is its design system: **HTML and CSS, with no framework and no JavaScript.*
     <main class="bm-page__main" id="main">
       <div class="bm-band bm-band--good">
         <div class="bm-band__body">
-          <h1 class="bm-band__title">At $18.27 an hour she keeps about $3,837 a month</h1>
-          <p>Child care help ends between $25.96 and $26.44 an hour.</p>
+          <h1 class="bm-band__title">At $18.27 an hour she keeps about $3,008 a month, plus $9,976 at tax time</h1>
+          <p>That averages $3,839 a month.</p>
         </div>
       </div>
       <div class="bm-row">
@@ -89,12 +89,14 @@ Write like a person who did the math, to a person deciding about their own money
 
 - Sentence case everywhere.
 - The helper's view says "she" and "Maria's". Her own view says "you" and "your". The figures never change.
-- "About" before a rounded figure: "about $3,837 a month".
+- "About" before a rounded figure: "about $3,008 a month".
 - Say what happened with a verb, not a sign: "food money (SNAP) goes down $101 a month". A minus sign on a bill reads backwards.
-- Say when the page can't tell, and give both answers: "This page can't tell which side of that $26.30 is on."
+- Work out the figures for who the person says they are. One who already gets child care help is priced as already getting it, and the new family's limit comes second. No wording makes up for a figure that is about somebody else.
+- Wherever the page says to ask, it says who, the number, and the question.
+- Say when the page can't tell, and give both answers: "This page can't tell which side of that $49.75 is on."
 - Plain program names first, the name on the letter beside them: "Child care help (CCCAP)".
 - "May qualify", never "qualify".
-- Never say a change waits until renewal. Some programs require a raise to be reported within days: "The letter that came with each benefit says which."
+- Never say a change waits until renewal. Some programs have to hear about a raise within days. Say which, and by when. Never send anyone to "the letter that came with it": nobody has the letter.
 - No em dashes, emoji or exclamation marks. Ranges use "to". Negative money takes a true minus sign: "−$101".
 - Every page has an Español switch. Spanish ships only after a native speaker has reviewed it; today's is a draft.
 
@@ -116,11 +118,13 @@ Write like a person who did the math, to a person deciding about their own money
 2. ComparePays, the only thing that may stay pinned.
 3. Verdict.
 4. MoneyCurve.
-5. When a raise is picked, the line about telling the programs.
+5. When a raise is picked, Reports: who has to hear about it, by when, and who to call.
 6. For the helper: MoneyTable, HelpOffer, WhereProgramsEnd, Drops.
 7. Everything else in Disclosures.
 8. "We don't save what you type. No sign up, no tracking." and who the page is for.
 9. Footer.
+
+The reporters' page follows the same order: PickStates, the finding, the map or the chart, what the picture can't say, one raise in every state, then what to take away. Its links never carry anyone's answers, and nothing on a family's page links to it: nobody wants to feel like a story.
 
 Setup opens between 1 and 2. Maria's view stays under 120 words before anything is opened.
 
@@ -130,6 +134,13 @@ Setup opens between 1 and 2. Maria's view stays under 120 words before anything 
 - Drops come from the data: every step where $1,000 more pay leaves the household at least $1,000 a year worse off.
 - The model is checked every $1,000. A pay between two steps reads the line between them. A drop is given as the range it falls in, and a pay inside that range gets both answers.
 - Monthly is yearly divided by 12. Round the size, then put the sign back.
+- Never rank places by what they take away. A state can only take away help it gave, so the most generous come out worst. Show the help, then how it ends.
+- Draw the amount, not a verdict on it. Red for "less" makes a loss of a few dollars look like a loss of thousands.
+- When there is no room, change the form, never drop the figures: the map becomes a grid. A mark with no name and no number answers nothing.
+- Say when money comes. The headline has what arrives each month, then the tax refund, and the line under it has the two together.
+- Every curve has a money scale, and says "before rent".
+- A condition that changes the headline goes in the very next sentence, and on the saved picture.
+- Beside the best of anything, name everything that is nearly as good. Otherwise a few dollars read as a reason to act.
 - Nothing rests on color alone: solid against dashed, ring against filled, stripes against plain.
 
 ## Accessibility

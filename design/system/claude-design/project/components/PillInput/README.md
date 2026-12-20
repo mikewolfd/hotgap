@@ -45,5 +45,5 @@ A typed value at the end of a row of pills.
 ## Rules
 
 - Answer as the person types, after a pause of about half a second. Don't wait for Enter.
-- Never change what was typed. Say what would fit: "Enter an hourly pay from $1 to $72."
+- Never change what was typed. Say what would fit: "Enter an hourly pay from $1 to $72"
 - A value you can't answer takes the old answer away with it: go back to today's.

@@ -21,12 +21,15 @@ The tests open a real browser. If Playwright says it has none, run `npx playwrig
 | How a component looks | `claude-design/project/components/bundle.css` | everything |
 | How a component is used | `claude-design/project/components/<Name>/README.md` | its preview, which is the README's own example |
 | A sentence, or how a figure is worked out | `design/ultimate/src/facts.js` | the mock, the handout, the pattern previews |
-| The product's markup | `design/ultimate/src/views.js` | the same |
+| The calculator's markup | `design/ultimate/src/views.js` | the same |
+| The reporters' page | `design/ultimate/src/story-facts.js` and `story-views.js` | the same |
 | What's in the system, and the order | `catalog.mjs` | the previews |
 
-The figures themselves come from the live site's own data, `app/public/data/states`. `extract-households.mjs` copies one family out of it, along with the date and version of the rules. After that data is refreshed, expect failing tests: they point at every sentence and figure in the docs that is now out of date. Correct those by hand, so someone reads them again.
+The figures come from `pricing/families.json`: one family in every state, worked out as already getting child care help. `pricing/price.mts` makes it with the pipeline's own code and a local copy of PolicyEngine, and takes about two minutes. The live site's data, `app/public/data/states`, prices a family applying for the first time, so it supplies only where that family would be cut off. `extract-states.mjs` puts the two together in `states.json`.
 
-`npm run build` writes everything else: `benefits-meter.css`, every `preview.html`, `households.json`, and the mock at `design/ultimate/index.html`. Don't edit those. `npm test` builds first.
+After the figures are refreshed, expect failing tests: they point at every sentence and figure in the docs that is now out of date. Correct those by hand, so someone reads them again.
+
+`npm run build` writes everything else: `benefits-meter.css`, every `preview.html`, `states.json`, and the mock at `design/ultimate/index.html`. Don't edit those. `npm test` builds first.
 
 ## Adding a component
 
@@ -43,7 +46,7 @@ The tests fail if a class has no documentation, an example uses a class that doe
 | --- | --- |
 | `stylesheet.test.mjs` | Naming, nothing leaking out, tokens everywhere, no repeats, every contrast ratio |
 | `docs.test.mjs` | The docs match the stylesheet. Every dollar figure in them, and every sentence with one, is something the product shows |
-| `data.test.mjs` | The figures are the model's own, read from the live site's files. And the model is right where the law can be worked out by hand: taxes, the earned income credit and the coverage limits |
+| `data.test.mjs` | The figures are the model's own, read from `pricing/families.json`. And the model is right where the law can be worked out by hand: taxes, the earned income credit and the coverage limits |
 | `mock/system.test.mjs` | The stylesheet by itself: it leaves a host page alone, states look different, combined classes stay readable |
 | `mock/accessibility.test.mjs` | axe, text size, 44px targets, headings, high contrast colors |
 | `mock/layout.test.mjs` | Six screen sizes, doubled text, wider spacing, no label cut off or run into another, nothing covered by what's pinned |
@@ -56,4 +59,4 @@ What they can't tell you: whether it looks right, whether the words make sense t
 
 ## Updating Claude Design
 
-`claude-design/project/` is what it holds. Claude Design makes its own `tokens.css` from `tokens.json`, so there isn't one here. Someone may have edited the live copy, so compare it before sending changes.
+`claude-design/project/` is what it holds. Claude Design makes its own `tokens.css` from `tokens.json`, so there isn't one here. Someone may have edited the live copy, so compare it before sending changes. Take away what is no longer here, too, or a retired component stays on show.

@@ -4,7 +4,10 @@ import {
   COPY,
   HIGHEST_YEARLY_PAY,
   HOME,
+  NEARLY,
+  OFFICE,
   ROWS,
+  atTaxTime,
   capitalize,
   change,
   colorado,
@@ -14,7 +17,9 @@ import {
   householdAt,
   kept,
   money,
+  keptEachMonth,
   monthly,
+  newFamilyLimit,
   nextDrop,
   payOptions,
   perMonth,
@@ -22,51 +27,39 @@ import {
   programs,
   rate,
   reader,
+  reports,
   samePick,
   signedMoney,
-  texas,
   thousands,
   today,
-  twoStates,
   unclaimedWic,
   verdict,
   weeks,
 } from "./facts.js";
-
-// ---- small helpers ----
-
-const when = (condition, html) => (condition ? html : "");
-const each = (list, render) => list.map(render).join("\n");
-const forScreenReaders = (text) => `<span class="bm-sr-only">${text}</span>`;
-/** Short for the eye, a whole phrase for the ear. */
-const twice = (seen, said) => `<span aria-hidden="true">${seen}</span>${forScreenReaders(said)}`;
-const highestPay = money(HIGHEST_YEARLY_PAY);
-/** Where a pay sits on the whole scale, from 0 to 100. */
-const onScale = (yearly) => +((yearly / HIGHEST_YEARLY_PAY) * 100).toFixed(2);
+import {
+  card,
+  disclosure,
+  dropLine,
+  each,
+  explainedButton,
+  forScreenReaders,
+  gridlines,
+  highestPay,
+  linePath,
+  listOf,
+  moneyScale,
+  onScale,
+  payTicks,
+  plotSvg,
+  scrollRegion,
+  twice,
+  when,
+} from "./html.js";
 
 const signedChange = (n) => {
   const tone = n > 0 ? " bm-change--up" : n < 0 ? " bm-change--down" : "";
   return `<span class="bm-change${tone}">${n ? forScreenReaders(", change ") + signedMoney(n) : twice("–", ", no change")}</span>`;
 };
-
-/** Lets a keyboard scroll a table that is wider than its space, as any comparison is with doubled text on a phone. */
-const scrollRegion = (label) => ` role="region" aria-label="${label}" tabindex="0"`;
-
-const disclosure = (id, title, body) => `
-<details class="bm-disclosure" id="${id}">
-  <summary class="bm-disclosure__summary"><h2 class="bm-disclosure__title">${title}</h2></summary>
-  <div class="bm-disclosure__body">${body}</div>
-</details>`;
-
-const card = (title, body, { note = "", actions = "" } = {}) => `
-<section class="bm-card">
-  <header class="bm-card__header">
-    <h2 class="bm-card__title">${title}</h2>
-    ${when(note, `<p class="bm-card__note" aria-hidden="true">${note}</p>`)}
-    ${when(actions, `<div class="bm-row">${actions}</div>`)}
-  </header>
-  ${body}
-</section>`;
 
 // ---- verdict and offers ----
 
@@ -91,7 +84,7 @@ export function helpBand(state, { anonymous = false } = {}) {
     : `Help ${isMaria ? "you" : "she"} may not be getting: WIC, about ${money(wic.perMonth)} a month`;
   const detail = anonymous
     ? `Food help for pregnant people, new mothers and children under 5. A family this size may qualify up to about ${money(wic.until)} a year.`
-    : `${mayQualify} It lasts until about ${money(wic.until)} a year.`;
+    : `${mayQualify}, up to about ${money(wic.until)} a year.`;
   const button = `
   <button class="bm-button" id="toggle-wic" type="button" aria-pressed="${state.wicOnHandout}">
     ${state.wicOnHandout ? "On the handout" : "Add to handout"}
@@ -115,22 +108,8 @@ export const payPills = (state) =>
 
 // ---- charts ----
 
-const PLOT = { width: 1000, height: 300 };
-const linePath = (points, value, highest) =>
-  points
-    .map((p, i) => {
-      const x = (p.pay / HIGHEST_YEARLY_PAY) * PLOT.width;
-      const y = PLOT.height * (1 - value(p) / highest);
-      return `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-const dropLine = (yearly, variant = "") => {
-  const x = ((yearly / HIGHEST_YEARLY_PAY) * PLOT.width).toFixed(1);
-  return `<line class="bm-chart__drop${variant}" x1="${x}" y1="0" x2="${x}" y2="${PLOT.height}"></line>`;
-};
-const plotSvg = (label, shapes) =>
-  `<svg class="bm-chart__svg" viewBox="0 0 ${PLOT.width} ${PLOT.height}" preserveAspectRatio="none" role="img" aria-label="${label}">${shapes}</svg>`;
-const listOf = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0]);
+/** A tag goes under its dot when there is no room over it. One with two answers is longer, and wraps in large text, so it needs more. */
+const sitsUnder = (y, hasTwoAnswers) => y < (hasTwoAnswers ? 55 : 24);
 
 /** Money kept at every pay. `showPins: false` leaves out anything about this household's own pay. */
 export function moneyCurve(state, { showPins = true } = {}) {
@@ -138,13 +117,17 @@ export function moneyCurve(state, { showPins = true } = {}) {
   const now = today(state);
   const compared = showPins ? comparison(state) : null;
   const value = (p) => monthly(kept, p, state);
-  const highest = Math.ceil(Math.max(...colorado.map(value)) / 1500) * 1500;
-  const position = (p) => `--x:${onScale(p.pay)};--y:${+(100 - (value(p) / highest) * 100).toFixed(2)}`;
+  const scale = moneyScale(colorado.map(value));
+  const place = (p) => [onScale(p.pay), scale.yOf(value(p))];
+  const position = (p) => {
+    const [x, y] = place(p);
+    return `--x:${x};--y:${y}`;
+  };
   const upcoming = nextDrop(state);
 
   const pinned = compared?.household ?? now;
   const showBothDots = compared && Math.abs(onScale(pinned.pay) - onScale(now.pay)) >= 4;
-  const isNearTop = 100 - (value(pinned) / highest) * 100 < 24;
+  const isNearTop = sitsUnder(scale.yOf(value(pinned)), pinned.besideDrop);
   const tag = () => {
     const pay = compared?.isHeavy ? `${compared.hours}h` : rate(compared?.wage ?? state.wage);
     const figure = (p) => (compared ? signedMoney(value(p) - value(now)) : money(value(p)));
@@ -170,81 +153,45 @@ export function moneyCurve(state, { showPins = true } = {}) {
 
   const labelBefore = upcoming && onScale(upcoming.to) > 58;
   const dropLabel = () => `
-  <p class="bm-chart__drop-label${labelBefore ? " bm-chart__drop-label--before" : ""}" style="--x:${onScale(upcoming.to)}" aria-hidden="true">
-    ${capitalize(upcoming.words.replace(/ and a health premium starts$/, ""))} <br>${signedMoney(-upcoming.lossPerMonth)} a month
-  </p>`;
+  <div class="bm-chart__drop-labels" aria-hidden="true">
+    <p class="bm-chart__drop-label${labelBefore ? " bm-chart__drop-label--before" : ""}" style="--x:${onScale(upcoming.to)}">
+      ${capitalize(upcoming.words.replace(/ and a health premium starts$/, ""))} ${when(pinned.pay < upcoming.to, `<br>${signedMoney(-upcoming.lossPerMonth)} a month`)}
+    </p>
+  </div>`;
 
   return `
-<figure class="bm-card bm-chart">
+<figure class="bm-card bm-chart bm-chart--scaled">
   <figcaption class="bm-chart__caption">
     <h2 class="bm-card__title">Money ${who.keeps} as pay rises</h2>
-    <span class="bm-caption">by yearly pay</span>
+    <span class="bm-caption">averaged over a year, before rent</span>
   </figcaption>
   ${upcoming ? dropLabel() : ""}
   <div class="bm-chart__plot">
-    ${plotSvg(label, each(drops(state), ({ to }) => dropLine(to)) + `<path class="bm-chart__line" d="${linePath(colorado, value, highest)}"></path>`)}
+    ${gridlines(scale)}
+    ${plotSvg(label, each(drops(state), ({ to }) => dropLine(to)) + `<path class="bm-chart__line" d="${linePath(colorado.map(place))}"></path>`)}
     ${showPins ? pins() : ""}
   </div>
   <div class="bm-chart__axis${showPins ? " bm-chart__axis--two-lines" : ""}" aria-hidden="true">
-    <span class="bm-chart__tick" style="--x:0">$0</span>
-    <span class="bm-chart__tick" style="--x:50">$75k</span>
-    <span class="bm-chart__tick" style="--x:100">$150k</span>
+    ${payTicks([0, 75000, 150000])}
     ${when(showPins, `<span class="bm-chart__tick bm-chart__tick--second-line" style="--x:${onScale(now.pay)}">${thousands(now.pay)} = ${who.axis}</span>`)}
   </div>
 </figure>`;
 }
 
-export function twoStateChart() {
-  const highest = 7500;
-  const value = (p) => perMonth(p.net);
-  const { coloradoCare, texasCare } = twoStates();
-  const label =
-    `Money kept each month in Colorado and Texas as yearly pay rises from $0 to ${highestPay}. ` +
-    `Colorado is ahead of Texas until it drops at ${money(coloradoCare.at)}. Texas drops at ${money(texasCare.at)} and stays ahead of Colorado after that.`;
-  const gridline = (amount) =>
-    `<span class="bm-chart__gridline" style="--y:${(100 - (amount / highest) * 100).toFixed(1)}" aria-hidden="true"><span class="bm-chart__gridline-label">${money(amount)}</span></span>`;
-  const stateDrop = (name, what, { before, at, loss }) =>
-    `<li class="bm-drops__item"><span class="bm-drops__pay">${name}<span class="bm-drops__yearly">at ${money(at)}</span></span><span>${what} They keep ${money(loss)} a month less there than at ${money(before)}.</span></li>`;
-  const shapes =
-    dropLine(coloradoCare.at) +
-    dropLine(texasCare.at, " bm-chart__drop--compare") +
-    `<path class="bm-chart__line bm-chart__line--compare" d="${linePath(texas, value, highest)}"></path>` +
-    `<path class="bm-chart__line" d="${linePath(colorado, value, highest)}"></path>`;
-  return `
-<figure class="bm-card bm-chart bm-chart--scaled">
-  <figcaption class="bm-chart__caption"><h2 class="bm-card__title">Money kept each month</h2><span class="bm-caption">by yearly pay</span></figcaption>
-  <div class="bm-chart__plot">
-    ${each([7500, 5000, 2500], gridline)}
-    ${plotSvg(label, shapes)}
-  </div>
-  <div class="bm-chart__axis" aria-hidden="true">
-    <span class="bm-chart__tick" style="--x:0">$0</span>
-    <span class="bm-chart__tick bm-chart__tick--optional" style="--x:25.33">$38k</span>
-    <span class="bm-chart__tick" style="--x:50">$75k</span>
-    <span class="bm-chart__tick bm-chart__tick--optional" style="--x:75">$112k</span>
-    <span class="bm-chart__tick" style="--x:100">$150k</span>
-  </div>
-  <p class="bm-legend">
-    <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--line"></span>Colorado, El Paso County</span>
-    <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--dashed"></span>Texas, Harris County</span>
-  </p>
-</figure>
-<ul class="bm-drops" role="list">
-  ${stateDrop("Colorado", "Child care help ends.", coloradoCare)}
-  ${stateDrop("Texas", "Its child care help ends.", texasCare)}
-</ul>`;
-}
-
 // ---- lists and tables ----
 
-export function dropList(state) {
+/** Every drop in words. `aheadOnly` leaves out the ones today's pay is already past. */
+export function dropList(state, { aheadOnly = false } = {}) {
   const { would } = reader(state);
-  const item = ({ from, to, lossPerMonth, words, immediate }) => `
+  const item = ({ from, to, lossPerMonth, words, isCare }) => `
   <li class="bm-drops__item">
     <span class="bm-drops__pay">$${Math.floor(hourlyPay(to, state))}/hr<span class="bm-drops__yearly">${thousands(to)} a year</span></span>
-    <span>${capitalize(words)}. ${capitalize(would)} keep about ${money(lossPerMonth)} a month less at ${money(to)} a year than at ${money(from)}.${when(immediate, " It can stop as soon as the raise is reported.")}</span>
+    <span>${capitalize(words)}. ${capitalize(would)} keep about ${money(lossPerMonth)} a month less at ${money(to)} a year than at ${money(from)}.${when(isCare, ` New families are cut off sooner, at ${money(newFamilyLimit)}.`)}</span>
   </li>`;
-  return `<ul class="bm-drops" role="list">${each(drops(state), item)}</ul>`;
+  return `<ul class="bm-drops" role="list">${each(
+    drops(state).filter(({ to }) => !aheadOnly || to > today(state).pay),
+    item,
+  )}</ul>`;
 }
 
 export function moneyTable(state) {
@@ -280,6 +227,8 @@ export function moneyTable(state) {
     <tbody>
     ${each(rows, (r) => row(r))}
     ${row({ name: capitalize(reader(state).keeps), amount: kept }, "bm-table__total")}
+    ${row({ name: "Of that, each month", amount: keptEachMonth })}
+    <tr><th scope="row">And once, at tax time</th>${each(columns, ({ household }, i) => `<td>${money(atTaxTime(household))}${i ? signedChange(atTaxTime(household) - atTaxTime(now)) : ""}</td>`)}</tr>
     </tbody>
   </table>
 </div>
@@ -323,32 +272,46 @@ export function programBars(state) {
   );
 }
 
-export function hoursStrip(state) {
-  const { wage, first, last, list, lessRanges, now, best } = weeks(state);
-  const x = (hours) => +(((hours - first + 0.5) / list.length) * 100).toFixed(1);
-  const ranges = lessRanges.map(({ from, to }) => (from === to ? `${from}` : `${from} to ${to}`)).join(" and ");
-  const label = `Weeks of ${first} to ${last} hours at ${rate(wage)} an hour. ${ranges ? `Weeks of ${ranges} hours keep less than a shorter week does.` : "Every extra hour keeps more."}`;
-  const fill = ({ keepsLess, isFlat }) => when(keepsLess, " bm-hours__week--less") || when(isFlat, " bm-hours__week--flat");
+/** Money kept at every week length, at one hourly pay. */
+export function hoursCurve(state) {
+  const { wage, first, last, list, now, best, near } = weeks(state);
+  const x = (hours) => +(((hours - first) / (last - first || 1)) * 100).toFixed(1);
+  const scale = moneyScale(list.map(({ keeps, orKeeps }) => Math.max(keeps, orKeeps ?? 0)));
+  // A week beside a drop has two answers, so the line falls there instead of sloping.
+  const line = list.flatMap(({ hours, keeps, orKeeps }) =>
+    [orKeeps, keeps].filter((amount) => amount !== null).map((amount) => [x(hours), scale.yOf(amount)]),
+  );
+  const answer = ({ keeps, orKeeps }) => `${when(orKeeps, `${money(orKeeps)} or `)}${money(keeps)}`;
+  const label =
+    `Money kept each month for weeks of ${first} to ${last} hours at ${rate(wage)} an hour: ${answer(list[0])} at ${first} hours, ` +
+    `${money(best.keeps)} at ${best.hours}, the most, and ${answer(list.at(-1))} at ${last}.`;
   const ticks = list.filter(({ hours }) => hours % 10 === 0 && hours > first + 1 && hours < last - 3);
   const landmarks = list.filter(({ hours }) => (hours % 5 === 0 && hours >= 20) || hours === best.hours);
   const rows = [...landmarks.filter(({ hours }) => hours !== now.hours), now].sort((a, b) => a.hours - b.hours);
+  const position = `--x:${x(now.hours)};--y:${scale.yOf(now.keeps)}`;
   return `
-<p>At ${rate(wage)} an hour, <strong>${best.hours} hours a week</strong> keeps the most of any week from ${first} to ${last} hours: about <strong>${money(best.keeps)} a month</strong>.${when(ranges, " Striped hours keep less than a shorter week does.")}</p>
-<div>
-  <div class="bm-hours" role="img" aria-label="${label}">
-    ${list.map((week) => `<span class="bm-hours__week${fill(week)}"></span>`).join("")}
-    <span class="bm-hours__now" style="--x:${x(state.hours)}"><span class="bm-hours__now-label">${state.hours}h now</span></span>
+<p>${near.from < near.to ? `At ${rate(wage)} an hour, <strong>any week from ${near.from} to ${near.to} hours</strong> keeps about the same, within ${money(NEARLY)} a month. The most is ${money(best.keeps)}, at ${best.hours} hours.` : `At ${rate(wage)} an hour, <strong>${best.hours} hours a week</strong> keeps the most of any week from ${first} to ${last} hours: about ${money(best.keeps)} a month.`}</p>
+<figure class="bm-chart bm-chart--scaled">
+  <div class="bm-chart__plot">
+    ${gridlines(scale)}
+    ${plotSvg(label, `<path class="bm-chart__line" d="${linePath(line)}"></path>`)}
+    <div aria-hidden="true">
+      <span class="bm-chart__dot" style="${position}"></span>
+      <span class="bm-chart__tag${when(sitsUnder(scale.yOf(now.keeps), now.orKeeps), " bm-chart__tag--below")}" style="${position}">${now.hours}h now: ${answer(now)}</span>
+    </div>
   </div>
-  <div class="bm-chart__axis" aria-hidden="true">
-    ${each(ticks, ({ hours }) => `<span class="bm-chart__tick${when(hours % 20, " bm-chart__tick--optional")}" style="--x:${x(hours)}">${hours}h</span>`)}
-    <span class="bm-chart__tick" style="--x:100">${last}h</span>
+  <div class="bm-chart__axis bm-chart__axis--two-lines" aria-hidden="true">
+    <span class="bm-chart__tick" style="--x:0">${first}h</span>
+    ${each(ticks, ({ hours }) => `<span class="bm-chart__tick bm-chart__optional" style="--x:${x(hours)}">${hours}h</span>`)}
+    ${when(last > first, `<span class="bm-chart__tick" style="--x:100">${last}h</span>`)}
+    <span class="bm-chart__tick bm-chart__tick--second-line" style="--x:50">hours a week</span>
   </div>
-</div>
+</figure>
 <div class="bm-table-scroll"${scrollRegion("Money kept each month by weekly hours")}>
   <table class="bm-table">
     <caption class="bm-sr-only">Money kept each month by weekly hours</caption>
     <thead><tr><th scope="col">Hours a week</th><th scope="col">${capitalize(reader(state).keeps)} each month</th></tr></thead>
-    <tbody>${each(rows, ({ hours, keeps, orKeeps }) => `<tr><th scope="row">${hours}${when(hours === now.hours, ", now")}</th><td>${when(orKeeps, `${money(orKeeps)} or `)}${money(keeps)}</td></tr>`)}</tbody>
+    <tbody>${each(rows, (week) => `<tr><th scope="row">${week.hours}${when(week.hours === now.hours, ", now")}</th><td>${answer(week)}</td></tr>`)}</tbody>
   </table>
 </div>
 <p class="bm-caption">Counts hours as a change in pay only, with every week the same. Some programs also have their own rules about hours.</p>`;
@@ -360,29 +323,30 @@ const whatCounts = (state) =>
   `Counted here: the food money (SNAP), child care help${state.getsWic ? ", health coverage and WIC" : " and health coverage"} ${reader(state).gets}.${when(!state.getsWic, " WIC isn’t counted.")}`;
 
 const howItsMade = (state) => `
-<p>${whatCounts(state)}</p>
+<p>${COPY.kept} ${whatCounts(state)}</p>
 <p>Each monthly figure is a year’s total divided by 12, with every week the same. If your hours swing, use a usual week, and add a heavy week to see both.</p>
-<p>Tax credits are only the part paid out as a refund. The rest already lowers the taxes line.</p>
-<p>${COPY.tell}</p>
-<p>Child care and rent are typical bills for El Paso County.</p>
+<p>Tax credits are only the part paid out as a refund, once a year at tax time. The rest already lowers the taxes line.</p>
+<p>No health plan through work is counted.</p>
+<p>The child care bill is a typical one for El Paso County. Child care help is worked out for a family already getting it. A new family is cut off sooner, at ${money(newFamilyLimit)} a year.</p>
 <p>2026 program rules, checked at every $1,000 of yearly pay. That is why a drop is given as a range of pay, not an exact one.</p>`;
-
-const explainedButton = (id, label, explanation) => `
-<button class="bm-button bm-button--explained" id="${id}" type="button">${label}<span class="bm-button__detail">${explanation}</span></button>`;
 
 export const shareButtons = () =>
   explainedButton("copy-answers", "Copy link with my answers", "Anyone with the link sees what you entered.") +
   explainedButton("copy-blank", "Copy blank link", "Opens the questions fresh, nothing about you in it.");
+
+const callOffice = `<a class="bm-button bm-button--explained" href="tel:${OFFICE.phone.replaceAll("-", "")}">Call ${OFFICE.name}<span class="bm-button__detail">${OFFICE.phone}</span></a>`;
 
 export const stopCard = () => `
 <section class="bm-card bm-card--stop">
   <div class="bm-card__body">
     <h1 class="bm-card__headline">This page can’t count help for them yet</h1>
     <p>Someone in the home is on Medicare, SSI or Social Security retirement. Their help follows different rules, so their part of the picture would be wrong.</p>
-    <p>Free help that does cover it:</p>
+    <p><strong>Kids in the home may still get help</strong> with food, health coverage and school meals.</p>
+    <p>${callOffice}</p>
+    <p>For the person on Medicare, SSI or Social Security, free help near you:</p>
     <div class="bm-row">
+      <a class="bm-button" href="tel:18006771116">Eldercare Locator: 1-800-677-1116</a>
       <a class="bm-button" href="https://www.shiphelp.org">Medicare: shiphelp.org</a>
-      <a class="bm-button" href="https://www.ssa.gov">SSI and Social Security: ssa.gov</a>
     </div>
     <div class="bm-row">
       <button class="bm-button bm-button--primary" id="change-medicare" type="button">Change that answer</button>
@@ -420,7 +384,7 @@ function helperView(state) {
     <div class="bm-stack">${helpBand(state)}${programBars(state)}${card("What happens at each drop", `<div class="bm-card__body">${dropList(state)}</div>`)}</div>
   </div>
   <div>
-    ${disclosure("hours", "Which hours keep the most", hoursStrip(state))}
+    ${disclosure("hours", "Which hours keep the most", hoursCurve(state))}
     ${disclosure("made", "How these numbers are made", howItsMade(state))}
     ${disclosure("share", "Share this", shareButtons())}
   </div>
@@ -443,17 +407,34 @@ const mariaView = (state) => `
   <div>
     ${disclosure("money", "Where the money goes", moneyTable(state))}
     ${disclosure("drops", "What happens at each drop", dropList(state))}
-    ${disclosure("hours", "Which hours keep the most", hoursStrip(state))}
+    ${disclosure("hours", "Which hours keep the most", hoursCurve(state))}
     ${disclosure("made", "How these numbers are made", howItsMade(state))}
     ${disclosure("share", "Share this", shareButtons())}
   </div>
   ${notes}
 </div>`;
 
+/** What to ask about a raise. `pay` is the raise, when there is one to name. */
+function question(state, pay) {
+  const isHers = state.view !== "maria" && pay;
+  const raise = pay ? `If ${isHers ? "her" : "my"} pay goes to ${pay}` : "If my pay goes up";
+  return `“${raise}, what happens to ${isHers ? "her" : "my"} child care help, and when?”`;
+}
+const raiseNamed = (compared) => (compared.isHeavy ? `${compared.hours} hours a week` : `${rate(compared.wage)} an hour`);
+
 /** Shown only when the compared pay is a raise: the moment it matters. */
 function tellThem(state) {
   const compared = comparison(state);
-  return when(compared && compared.household.pay > today(state).pay, `<p class="page-tell">${COPY.tell}</p>`);
+  if (!compared || compared.household.pay <= today(state).pay) return "";
+  const row = ({ program, by }) => `<li class="bm-reports__item"><strong>${program}</strong><span>${by}</span></li>`;
+  return card(
+    "Who to tell about the raise",
+    `<div class="bm-card__body">
+      <ul class="bm-reports" role="list">${each(reports(state), row)}</ul>
+      <p>Not sure? Call and ask: ${question(state, raiseNamed(compared))}</p>
+      <p>${callOffice}</p>
+    </div>`,
+  );
 }
 
 /** The calculator's main area, for the helper or for Maria. */
@@ -462,31 +443,12 @@ export function calculator(state) {
   return state.view === "maria" ? mariaView(state) : helperView(state);
 }
 
-/** The reporters' page. `backTo` is the link to the calculator, with its answers. */
-export function story({ backTo = "#helper" } = {}) {
-  const { coloradoLeads, coloradoCare, texasLead, coloradoBill, texasBill, wicGap } = twoStates();
-  return `
-<div class="bm-page__main">
-  <p><a class="bm-button bm-button--text" href="${backTo}">Back to the calculator</a></p>
-  <h1 class="bm-page-title">The same raise in Colorado and Texas</h1>
-  <div class="page-compare-state">
-    <label class="bm-field">Compare Colorado with<select class="bm-field__input" id="other-state"><option>Texas</option></select></label>
-    <p class="bm-caption">Texas is picked to start because its line crosses Colorado’s: each state keeps more at different pay.</p>
-  </div>
-  <p class="page-summary">One parent, kids 3 and 7, 40 hours a week. From ${money(coloradoLeads.from)} to ${money(coloradoLeads.to)} a year they keep <strong>about ${money(coloradoLeads.least)} to ${money(coloradoLeads.most)} a month more in Colorado than in Texas</strong>. At ${money(coloradoCare.at)} Colorado’s child care help has ended, and they keep <strong>${money(texasLead)} a month more in Texas than in Colorado</strong>.</p>
-  ${twoStateChart()}
-  <p class="bm-caption">Both lines count every program the family qualifies for and each state’s typical child care bill (${money(coloradoBill)} a month in Colorado, ${money(texasBill)} in Texas). That puts Colorado ${money(wicGap)} a month above Maria’s own page, where WIC isn’t counted.</p>
-  <div class="bm-row">
-    <button class="bm-button bm-button--primary" id="cite" type="button">Copy citation</button>
-    <button class="bm-button" id="download" type="button">Download the data</button>
-  </div>
-</div>`;
-}
-
 /** One letter page with the screen's own verdict, curve, table and drops. */
 export function handout(state) {
   const anonymous = state.anonymousHandout;
   const household = anonymous ? { ...HOME, view: "maria", getsWic: state.getsWic } : state;
+  const compared = comparison(household);
+  const raise = compared?.household.pay > today(household).pay ? compared : null;
   return `
 <header class="page-handout__header">
   <p class="bm-wordmark"><span>The Benefits Meter<span class="bm-wordmark__tagline">Run it before you say yes.</span></span></p>
@@ -496,8 +458,12 @@ ${notCounted(state)}
 ${anonymous ? '<h1 class="bm-page-title">What changes as pay rises</h1><p>For one parent with two young children in El Paso County, Colorado, working 40 hours a week.</p>' : verdictBand(state)}
 ${moneyCurve(household, { showPins: !anonymous })}
 ${when(!anonymous, `<section>${moneyTable(state)}</section>`)}
-<section><h2 class="bm-card__title">What happens at each drop</h2>${dropList(household)}</section>
+${when(anonymous || nextDrop(state), `<section><h2 class="bm-card__title">${anonymous ? "What happens at each drop" : "The drops ahead"}</h2>${dropList(household, { aheadOnly: !anonymous })}</section>`)}
 ${when(state.wicOnHandout, helpBand(state, { anonymous }))}
-<section><h2 class="bm-card__title">Before a raise starts</h2><p>${COPY.tell}</p></section>
+<section><h2 class="bm-card__title">Who to tell about a raise</h2><p>${reports(household)
+    .map(({ program, by }) => `<strong>${program}</strong> ${by}.`)
+    .join(
+      " ",
+    )} Not sure? Call ${OFFICE.name}, <strong>${OFFICE.phone}</strong>, and ask: ${question(household, raise && raiseNamed(raise))}</p></section>
 <p class="page-handout__footer">${COPY.estimate} ${COPY.rules} ${COPY.scope}</p>`;
 }

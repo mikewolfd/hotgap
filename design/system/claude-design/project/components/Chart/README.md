@@ -1,6 +1,6 @@
 # Chart
 
-The parts of a line chart: lines, drops, pins and an axis. MoneyCurve and TwoStates are built from it.
+The parts of a line chart: lines, drops, pins and an axis. MoneyCurve, BestHours and StateStory are built from it.
 
 ```html
 <figure class="bm-card bm-chart">
@@ -37,22 +37,29 @@ The parts of a line chart: lines, drops, pins and an axis. MoneyCurve and TwoSta
 | `bm-chart__caption` | Title and unit. |
 | `bm-chart__drop-label` | Names the next drop. Sits above the plot as ordinary text. |
 | `bm-chart__drop-label--before` | The same, to the left of its drop, when there is no room on the right. |
+| `bm-chart__drop-labels` | Holds two drop labels side by side: the earlier one takes `--before`. StateStory shows it. |
+| `bm-chart__drop-labels--stacked` | One under the other instead, each in a line of its own, when there is no room side by side. |
+| `bm-chart__key` | What the figures include, under the title. |
 | `bm-chart__plot` | The box everything is positioned in. |
 | `bm-chart__svg` | The `<svg>`. Always `viewBox="0 0 1000 300"` with `preserveAspectRatio="none"`. |
 | `bm-chart__line` | The line. |
 | `bm-chart__line--compare` | A second line, dashed. |
+| `bm-line-one` | On everything that belongs to the first line: the line, its drop, its labels, its name, its row in Drops. |
+| `bm-line-two` | The same, for the second line. |
 | `bm-chart__drop` | A dashed vertical at a drop. |
-| `bm-chart__drop--compare` | The same, for the second line. |
 | `bm-chart__dot` | A pin: a ring. |
 | `bm-chart__dot--compared` | The pay being asked about: filled. |
 | `bm-chart__tag` | A figure above a pin. |
 | `bm-chart__tag--below` | Under it instead, for a pin in the top quarter. |
+| `bm-chart__name` | The name of a line, over it. Ends at `--x`. |
+| `bm-chart__name--under` | The name under its line. Starts at `--x`. |
 | `bm-chart__axis` | The scale under the plot. |
 | `bm-chart__axis--two-lines` | Room for a second line of ticks. |
 | `bm-chart__tick` | One label, at its value. |
 | `bm-chart__tick--second-line` | On the second line. |
-| `bm-chart__tick--optional` | Dropped on a phone. |
-| `bm-chart--scaled` | A taller chart with a money scale down the left. |
+| `bm-chart__optional` | On a tick, or on part of a name: dropped when there is no room for it. |
+| `bm-chart--scaled` | With a money scale down the left. |
+| `bm-chart--tall` | Taller, where the chart is the page. |
 | `bm-chart__gridline` | One line of that scale. |
 | `bm-chart__gridline-label` | Its label. |
 
@@ -73,6 +80,8 @@ Anything placed on a chart takes its position from custom properties, as plain n
 
 ## Rules
 
+- One color per line, everywhere it is mentioned. A drop takes its line's color when there are two.
+- With two lines, name each one beside it. Never send the reader to a legend and back.
 - Show the whole scale, $0 to $150k. Never crop it.
 - A label sits at its own value. Never space labels out evenly.
 - Never place a drop by eye. Work it out from the data.

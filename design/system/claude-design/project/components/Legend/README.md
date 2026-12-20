@@ -1,6 +1,6 @@
 # Legend
 
-Says what the fills and lines in a figure mean.
+Says what the fills in a figure mean.
 
 ```html
 <div class="bm-stack">
@@ -8,11 +8,6 @@ Says what the fills and lines in a figure mean.
     <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--on"></span>She gets it now</span>
     <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--off"></span>Not at her pay</span>
     <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--could"></span>Could get, not signed up</span>
-    <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--less"></span>Keeps less than a shorter week</span>
-  </p>
-  <p class="bm-legend">
-    <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--line"></span>Colorado</span>
-    <span class="bm-legend__item"><span class="bm-legend__swatch bm-legend__swatch--dashed"></span>Texas</span>
   </p>
 </div>
 ```
@@ -27,9 +22,6 @@ Says what the fills and lines in a figure mean.
 | `bm-legend__swatch--on` | A solid bar. |
 | `bm-legend__swatch--off` | A grey bar. |
 | `bm-legend__swatch--could` | Green stripes. |
-| `bm-legend__swatch--less` | Red stripes. |
-| `bm-legend__swatch--line` | A solid line. |
-| `bm-legend__swatch--dashed` | A dashed line. |
 
 ## Accessibility
 
@@ -37,5 +29,6 @@ Says what the fills and lines in a figure mean.
 
 ## Rules
 
+- For bars only. Lines are named on the chart.
 - Leave out anything that isn't in the figure right now.
-- Words say "striped" or "dashed", never a color.
+- Words say "striped", never a color.
