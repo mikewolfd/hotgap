@@ -5,7 +5,7 @@
   "type": "module",
   "description": "The Benefits Meter design system: HTML and CSS, no framework.",
   "scripts": {
-    "build": "node extract-states.mjs && node build.mjs",
+    "build": "node extract-states.mjs && node build.mjs && node ../state-profile/build.mjs",
     "pretest": "npm run build",
     "test": "node --test 'test/**/*.test.mjs'",
     "measure": "npm run build && node test/measure-previews.mjs && npm run build"
