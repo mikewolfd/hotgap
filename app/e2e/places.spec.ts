@@ -5,9 +5,8 @@
 // is printed; a failed check fails the test at its end, after the rest
 // have been taken (support.ts `check`).
 //
-// Dark mode is the OS's (prefers-color-scheme), the path a reader's browser
-// takes; the PDF is printed from it, because that is the path a reporter's
-// "Save as PDF" takes, and a raster print check cannot see it (review B1).
+// The PDF is the path a reporter's "Save as PDF" takes, and a raster print
+// check cannot see it (review B1).
 import { CHILDCARE_MAX_AGE, CLIFF_MIN, keepRateWords, LIHEAP_VINTAGE, STATE_NAMES, type LiheapCoverage, type StateMetrics, type SummaryJson } from "@hotgap/core";
 import { test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -311,7 +310,7 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
       `the ${substituted.length} states priced from a median, not their own county, say so on the tile; Ohio, priced from its own county, does not (B8)`, careTitles);
 
     /* Contrast, as the audit measured it, from the resolved colours. */
-    const measureContrast = async (mode: string) => {
+    const measureContrast = async () => {
       const c = await page.evaluate(() => {
         const cs = (el: Element, pseudo?: string) => getComputedStyle(el, pseudo);
         /* The legend draws its hatch swatch only while some state is
@@ -348,13 +347,13 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
         noCliffEdge: c.noneEdge ? contrast(rgb(c.noneEdge), rgb(c.fig)) : null,
       };
       const two = (n: number | null) => (n === null ? null : n.toFixed(2));
-      check(out.hatchStripeOnGround >= 4.5, `${mode}: hatch stripe against its ground ≥ 4.5:1`, two(out.hatchStripeOnGround));
-      check(out.rampOnFigure.every((r) => r >= 2), `${mode}: every bin on the scale against the figure ground ≥ 2:1`, out.rampOnFigure.map(two));
-      check(out.labelOnBins.every((r) => r === null || r >= 4.5), `${mode}: tile label on every shaded bin present ≥ 4.5:1`, out.labelOnBins.map(two));
-      check(out.noCliffEdge === null || out.noCliffEdge >= 3, `${mode}: the no-cliff tile's edge ≥ 3:1 on the map ground (N10)`, two(out.noCliffEdge));
+      check(out.hatchStripeOnGround >= 4.5, "hatch stripe against its ground ≥ 4.5:1", two(out.hatchStripeOnGround));
+      check(out.rampOnFigure.every((r) => r >= 2), "every bin on the scale against the figure ground ≥ 2:1", out.rampOnFigure.map(two));
+      check(out.labelOnBins.every((r) => r === null || r >= 4.5), "tile label on every shaded bin present ≥ 4.5:1", out.labelOnBins.map(two));
+      check(out.noCliffEdge === null || out.noCliffEdge >= 3, "the no-cliff tile's edge ≥ 3:1 on the map ground (N10)", two(out.noCliffEdge));
       return out;
     };
-    await measureContrast("light");
+    await measureContrast();
 
     /**
      * THE GREYSCALE CHECK (review B1). The defect that sent this palette back
@@ -375,9 +374,8 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
      *
      * Two things are checked, because the end-to-end gap alone would not have
      * caught the interior: the ends stand GREY_FLOOR apart, and the greyscale
-     * never inverts the ranking — for every pair of shaded states, the one
-     * that keeps more is the lighter tone in light mode and the darker one in
-     * dark, where severity is distance from the ground.
+     * never inverts the ranking: for every pair of shaded states, the one
+     * that keeps more is the lighter tone.
      */
     const GREY_FLOOR = 25;
     /**
@@ -425,7 +423,7 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
         return { tones: out, grey: url.split(",")[1] };
     }, { png, sts });
 
-    const measureGrey = async (mode: string, archId: string) => {
+    const measureGrey = async (archId: string) => {
       const shaded = STATES.filter((st) => !expectIncompleteFor(st, archId) && typeof metrics(st, archId).keepRate === "number");
       /* TWO PASSES SINCE 2026-09-19, because the map swipes on a phone
          (charts.md § A tile is a 44px control). An element screenshot captures
@@ -445,33 +443,30 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
         grey ||= pass.grey;
       }
       await page.locator("#grid").evaluate((el) => { el.scrollLeft = 0; });
-      check(shaded.every((st) => st in tones), `${mode}: every shaded tile was sampled from a pass that holds it whole`,
+      check(shaded.every((st) => st in tones), "every shaded tile was sampled from a pass that holds it whole",
         `${Object.keys(tones).length} of ${shaded.length}`);
-      writeFileSync(`${OUT}/journalist-${width}-${mode}-map-grey.png`, Buffer.from(grey, "base64"));
+      writeFileSync(`${OUT}/journalist-${width}-light-map-grey.png`, Buffer.from(grey, "base64"));
 
       const rate = (st: string) => metrics(st, archId).keepRate!;
       const worst = shaded.reduce((a, st) => (rate(st) < rate(a) ? st : a));
       const best = shaded.reduce((a, st) => (rate(st) > rate(a) ? st : a));
       const L = (st: string) => greyL(tones[st]);
       const ends = Math.abs(L(best) - L(worst));
-      check(ends >= GREY_FLOOR, `${mode}: in greyscale the best state and the worst stand ${GREY_FLOOR} L* apart (B1)`,
+      check(ends >= GREY_FLOOR, `in greyscale the best state and the worst stand ${GREY_FLOOR} L* apart (B1)`,
         { worst: `${worst} ${L(worst).toFixed(1)}`, best: `${best} ${L(best).toFixed(1)}`, apart: ends.toFixed(1) });
-      /* Light: keeping more is lighter. Dark: severity is distance from the
-         ground, so keeping more is darker — the loss ramp's own reversal. */
-      const dir = mode === "dark" ? -1 : 1;
       let worstPair: [string, string, number] | null = null;
       for (const a of shaded) for (const b of shaded) {
         if (rate(a) >= rate(b)) continue;
-        const slip = dir * (L(a) - L(b));                    // ≤ 0 when the order holds
+        const slip = L(a) - L(b);                            // ≤ 0 when the order holds
         if (slip > 0 && (!worstPair || slip > worstPair[2])) worstPair = [a, b, slip];
       }
-      check(worstPair === null, `${mode}: greyscale never inverts the ranking — a state that keeps more is never drawn as the worse tone`,
+      check(worstPair === null, "greyscale never inverts the ranking: a state that keeps more is never drawn as the worse tone",
         worstPair ? { [`${worstPair[0]} keeps less than ${worstPair[1]}`]: `${L(worstPair[0]).toFixed(1)} vs ${L(worstPair[1]).toFixed(1)} L*`, by: worstPair[2].toFixed(1) } : "no inversion in any of the " + shaded.length + " states");
       const steps = [...new Set(shaded.slice().sort((a, b) => rate(a) - rate(b)).map((st) => L(st).toFixed(1)))];
-      console.log(`     ${mode} greyscale rungs, worst state first: ${steps.join(" → ")} L*`);
+      console.log(`     greyscale rungs, worst state first: ${steps.join(" → ")} L*`);
       return { ends, steps };
     };
-    await measureGrey("light", "single-2");
+    await measureGrey("single-2");
 
     /* THE DIVERGING MAP (Plan 9). The page opens on it, so this is measured
        before anything changes the view. Every expected value is read from the
@@ -488,9 +483,8 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
     const shortOf = (st: string) => `${say(st).sign} ${say(st).cents}¢`;
     const phraseOf = (st: string) => `${say(st).sign} ${say(st).cents}¢ of each extra dollar on average`;
     const ramps = await page.evaluate(() => {
-      /* The two ramps as the stylesheet resolves them in this theme, read off
-         a probe rather than from a token's declared text, which is a
-         light-dark() pair and not a colour. */
+      /* The two ramps as the stylesheet resolves them, read off a probe, so
+         they are written the way a tile's own computed colour is. */
       const probe = document.createElement("span");
       document.body.append(probe);
       const read = (hue: string, steps: number) => Array.from({ length: steps }, (_, i) => { probe.style.background = `var(--${hue}-${i + 1})`; return getComputedStyle(probe).backgroundColor; });
@@ -1291,11 +1285,6 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
     await page.click(`.tile[data-st="${width === 390 ? "CO" : "TX"}"]`);
     await page.evaluate(OPEN_ALL);
     await page.locator("#statePanel").screenshot({ path: `${OUT}/journalist-${width}-light-${width === 390 ? "CO" : "TX"}.png` });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await measureContrast("dark");
-    await measureGrey("dark", "single-2");
-    await page.screenshot({ path: `${OUT}/journalist-${width}-dark.png`, fullPage: true });
-    await page.locator(".picture").screenshot({ path: `${OUT}/journalist-${width}-dark-map${width === 390 ? "-legend" : ""}.png` });
     if (width === 1280) {
       /* The table's header stays in view while its rows scroll by (S8). */
       await page.evaluate(OPEN_ALL);
@@ -1304,7 +1293,6 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
       const sticky = await page.$eval(".hg-table thead th", (el) => ({ position: getComputedStyle(el).position, top: el.getBoundingClientRect().top }));
       check(sticky.position === "sticky" && near(sticky.top, 0), "at 1280 the table header is stuck to the top of the viewport with row 30 in view", sticky);
 
-      await page.emulateMedia({ colorScheme: "light" });
       await page.selectOption("#arch", "single-0");
       await page.selectOption("#metric", "safeExit");
       await page.locator(".picture").screenshot({ path: `${OUT}/journalist-1280-light-childless-safe-exit.png` });
@@ -1316,8 +1304,8 @@ for (const [width, height] of [[390, 844], [1280, 900]] as const) {
       const cautionThen = await page.evaluate(() => ({ hidden: (document.querySelector("#mapCaution") as HTMLElement).hidden !== false, text: document.querySelector("#mapCaution")!.textContent!.trim() }));
       check(bounded.length > 0 && !cautionThen.hidden && cautionThen.text === `Past the axis is not a number. ${bounded.length} states' figures run off the top of the earnings scale, so they are bounds and must not be charted as values.`,
         `on safe exit the ${bounded.length} bounded states bring the caution out of the disclosure, in one line`, cautionThen);
-      await page.emulateMedia({ colorScheme: "dark", media: "print" });
-      await page.screenshot({ path: `${OUT}/journalist-1280-print-from-dark.png`, fullPage: true });
+      await page.emulateMedia({ media: "print" });
+      await page.screenshot({ path: `${OUT}/journalist-1280-print.png`, fullPage: true });
       await page.emulateMedia({ media: null });
       await checkPdf(page);
     }
@@ -1371,9 +1359,9 @@ test("on a failed fetch the page shows the masthead and one alert line, in the r
 });
 
 /**
- * Print from OS dark to Letter and read the PDF's own drawing ops (B1): a
+ * Print to Letter and read the PDF's own drawing ops (B1): a
  * hatched tile must be drawn as a form whose stripes are an --ink-3 fill
- * through a striped soft mask, on the light sunk ground, and the NM
+ * through a striped soft mask, on the sunk ground, and the NM
  * (no-cliff) tile must carry no such form. Positions come from the print
  * layout, so the check finds the tile, not a tile.
  *
@@ -1391,12 +1379,6 @@ async function checkPdf(page: Page): Promise<void> {
   const subject = fromData ?? "WA";
   if (!fromData) await page.$eval(`.tile[data-st="${subject}"]`, (el) => el.classList.add("hg-tile--incomplete", "hg-hatch-incomplete"));
   const label = fromData ? `the ${subject} tile (hatched by the data)` : `the ${subject} tile (hatched for the print only: no state is incomplete on this sweep)`;
-  /* OS dark with no data-theme attribute: the path the audit's B2 proof did
-     not take (it printed through the theme button), and the one on which
-     tokens.css's print rule lost to its own OS-dark rule until 30d7e99. */
-  await page.emulateMedia({ colorScheme: "dark" });
-  const hasTheme = await page.evaluate(() => document.documentElement.hasAttribute("data-theme"));
-  const darkInk = await page.$eval("body", (el) => getComputedStyle(el).color);
   /* PAPER OPENS EVERYTHING. A closed <details> prints nothing and on paper
      there is nobody to press anything, so the printed page is the whole page
      in the screen's order. Proved on the handler itself rather than on the
@@ -1411,7 +1393,7 @@ async function checkPdf(page: Page): Promise<void> {
   });
   check(beforePrint.shut > 0 && beforePrint.open === beforePrint.total, "beforeprint opens every disclosure, so paper carries what the screen folded away", beforePrint);
   const pdf = await page.pdf({ format: "Letter", printBackground: true });
-  writeFileSync(`${OUT}/journalist-letter-from-dark.pdf`, pdf);
+  writeFileSync(`${OUT}/journalist-letter.pdf`, pdf);
   /* The print layout at Letter's width, which is where the PDF's positions
      come from — as long as nothing overflows it: Chromium shrinks the whole
      page to fit an overflowing table, and every position with it. */
@@ -1433,13 +1415,12 @@ async function checkPdf(page: Page): Promise<void> {
   });
   check(onPaper.answer.top < onPaper.map.top && onPaper.legend.bottom <= 980 && onPaper.controls === "none",
     "on paper the sentence, the whole map and its key are on page 1, and the two controls are gone as screen chrome", onPaper);
-  const lightInk = await page.$eval("body", (el) => getComputedStyle(el).color);
+  const ink = await page.$eval("body", (el) => getComputedStyle(el).color);
   const objects = pdfObjects(pdf);
   const pages = pdfPages(objects);
   const p1 = pages[0];
   const inks = textInks(pageContent(objects, p1));
-  check(!hasTheme && lightInk !== darkInk && inks.includes(rgb(lightInk).join()) && !inks.includes(rgb(darkInk).join()),
-    "printed from OS dark with no data-theme, page 1's text is in the light-scheme ink and none is in the dark-scheme ink", { inks, lightInk, darkInk, hasTheme });
+  check(inks.includes(rgb(ink).join()), "page 1's text is in the page's ink", { inks, ink });
   const forms = formsDrawn(pageContent(objects, p1), pageHeight(p1));
   const atTile = (t: { x: number; y: number }) => forms.filter((f) => near(f.x, t.x) && near(f.y, t.y));
   const [wa] = atTile(want.WA);
@@ -1448,8 +1429,8 @@ async function checkPdf(page: Page): Promise<void> {
   const masks = inner.filter((o) => /\/Subtype \/Image/.test(o.dict) && /\/DeviceGray/.test(o.dict)).map(greyRowTransitions);
   const found = { pages: pages.length, formsOnPage1: forms.length, wa: wa && { x: wa.x.toFixed(1), y: wa.y.toFixed(1), ground: wa.ground?.fill?.join() }, fills: [...new Set(fills)], maskTransitions: masks, nm: atTile(want.NM).length };
   check(pages.length >= 2 && wa !== undefined, `the PDF's first page draws a form at ${label}'s print position`, found);
-  check(!!wa?.ground && wa.ground.fill!.join() === rgb(want.ground).join() && near(wa.ground.w, want.WA.w) && near(wa.ground.h, want.WA.h), `${label}'s ground is the light sunk colour, at the tile's size (print from dark is light)`, { pdf: wa?.ground, want: [want.ground, want.WA.w] });
-  check(fills.includes(rgb(want.stripe).join()), `${label}'s form fills in the light --ink-3 the stripes are drawn in`, { fills: found.fills, want: rgb(want.stripe).join() });
+  check(!!wa?.ground && wa.ground.fill!.join() === rgb(want.ground).join() && near(wa.ground.w, want.WA.w) && near(wa.ground.h, want.WA.h), `${label}'s ground is the sunk colour, at the tile's size`, { pdf: wa?.ground, want: [want.ground, want.WA.w] });
+  check(fills.includes(rgb(want.stripe).join()), `${label}'s form fills in the --ink-3 the stripes are drawn in`, { fills: found.fills, want: rgb(want.stripe).join() });
   check(masks.some((n) => n >= 4), `${label}'s soft mask alternates along its middle row: stripes, not a smear`, masks);
   check(atTile(want.NM).length === 0, "the NM (no-cliff) tile draws no such form", found.nm);
 }

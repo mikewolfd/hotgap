@@ -46,8 +46,8 @@ measures step size, and nothing is a card.
 
 ## Files
 
-- `tokens.css` — type (with the self-hosted `@font-face`), colour (light and
-  dark, print), space, shape, motion, and the shared `hg-*` classes every
+- `tokens.css` — type (with the self-hosted `@font-face`), colour (one
+  light set, and print), space, shape, motion, and the shared `hg-*` classes every
   surface uses instead of declaring its own
 - `fonts/` — Archivo, weights 400–600, three woff2 subsets and the OFL licence
 - `charts.md` — the money curve and the state map
@@ -85,28 +85,20 @@ run through the `dataviz` skill's `validate_palette.js`, and every contrast
 figure below was recomputed on 2026-09-16 from the hex values in `tokens.css`
 with the WCAG 2.x relative-luminance formula:
 
-- Categorical, light `#2A6FD0`, `#D2611F`, `#1E8E6A`; dark `#4C8DE0`, `#D4722F`,
-  `#22A87C` — all six checks pass in both modes under
-  `--pairs all` (worst CVD ΔE 9.1 light / 9.7 dark; worst normal-vision ΔE 20.4 /
-  19.3). Three slots only: that is the all-pairs cap, and a fourth series is a
+- Categorical `#2A6FD0`, `#D2611F`, `#1E8E6A`: all six checks pass under
+  `--pairs all` (worst CVD ΔE 9.1; worst normal-vision ΔE 20.4). Three slots only: that is the all-pairs cap, and a fourth series is a
   signal to facet, not to invent a hue.
-- Loss ramp, five plum steps, validated `--ordinal` in both modes: monotone
-  lightness, adjacent ΔL ≥ 0.06, light end 2.15:1 on the light surface and
-  2.27:1 on the dark one. The dark ramp reverses its anchor — on a dark ground
-  the *smallest* loss is the step nearest the surface.
+- Loss ramp, five plum steps, validated `--ordinal`: monotone lightness,
+  adjacent ΔL ≥ 0.06, light end 2.15:1 on the surface.
 - Every ink level clears WCAG AA against both the surface and the plane. The
-  lightest, `--ink-3`, measures 5.49:1 on surface and 4.75:1 on plane in light
-  (6.60:1 and 7.22:1 in dark), so even captions and axis ticks are AA at small
+  lightest, `--ink-3`, measures 5.49:1 on surface and 4.75:1 on plane, so even captions and axis ticks are AA at small
   sizes.
 - `--control-edge` is the boundary of anything that can be pressed: 3.49:1 on
-  surface and 3.02:1 on plane in light, 3.74:1 and 4.09:1 in dark, clearing
-  the 3:1 that WCAG 1.4.11 asks of a control's only visible edge. `--rule`
+  surface and 3.02:1 on plane, clearing the 3:1 that WCAG 1.4.11 asks of a control's only visible edge. `--rule`
   (hairlines) and `--rule-strong` stay on things that cannot be pressed.
-- The light set is defined once, plain; the dark set once, as the second
-  value of `light-dark()` beside its light twin; print reasserts light with
-  one `color-scheme` declaration rather than a third copy of any token. A
-  browser without `light-dark()` keeps the plain light set and never goes
-  dark, which is the correct degradation: a half-dark page is worse than none.
+- One light set, defined once. There is no dark theme, and no page follows a
+  device's dark setting (owner, 2026-12-19). `color-scheme: only light` also
+  stops a browser from darkening the page by itself.
 
 ### The ramp that is not red and green
 
@@ -142,8 +134,8 @@ Vermont."
 
 Rendering it as a light step of the loss ramp would say exactly the wrong thing —
 a gap in a sequential ramp always reads as a small value — so the treatment sits
-outside the ramp: a 45° hatch of `--ink-3` stripes on the sunk ground (5.11:1
-light, 5.97:1 dark, so the pattern is legible and survives greyscale), a
+outside the ramp: a 45° hatch of `--ink-3` stripes on the sunk ground (5.11:1,
+so the pattern is legible and survives greyscale), a
 separate legend entry that spells out *figures incomplete, not low*, exclusion
 from the ranking into its own labelled block, and exclusion from the bin bounds
 so a known-wrong number cannot move the scale. The number itself stays in the

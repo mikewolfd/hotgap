@@ -4,8 +4,7 @@
    Contrast figures in comments were computed from the hex values in this file
    with the WCAG 2.x relative-luminance formula (AUDIT-2026-09-16 method).
 
-   Light surface  #FAFBFC   Light plane  #E8EBEE
-   Dark  surface  #161B20   Dark  plane  #0D1114
+   Surface  #FAFBFC   Plane  #E8EBEE
 
    Classes prefixed hg- are the shared layer: a page uses them and does not
    re-declare them (S13). Each one's comment names the audit finding it
@@ -128,19 +127,13 @@
 }
 
 /* ── Colour ────────────────────────────────────────────────────────────
-   Light is the set every browser gets, defined once, plain, below (B2). The
-   dark set is defined once too, in the @supports block after it, as the
-   second argument of light-dark() beside its light twin: each token names
-   both of its values in one place, a browser without light-dark() keeps the
-   plain light set and simply never goes dark, and print (last block in this
-   file) needs only `color-scheme: light` to reassert every light value —
-   no token is written a third time.
+   One light look, for every device and for paper: there is no dark theme, and
+   no page follows a device's dark setting (owner, 2026-12-19). `only` also
+   stops a browser from darkening the page by itself.
 
-   Light: cool slate paper, not cream. Ink is blue-black, not tinted near-black.
-   Dark: re-derived against #161B20, not flipped. The loss ramp reverses its
-   anchor: on a dark ground the SMALLEST loss is the step nearest the surface. */
+   Cool slate paper, not cream. Ink is blue-black, not tinted near-black. */
 :root {
-  color-scheme: light;
+  color-scheme: only light;
 
   --plane:        #E8EBEE;
   --surface:      #FAFBFC;
@@ -193,10 +186,9 @@
   /* The keep ramp — the SECOND arm of a diverging scale, and the only thing
      it is for: a measure with a meaningful zero, which today is the keep rate
      (charts.md § 2). Below zero is the loss ramp; above it, this. Step 1 is
-     the step nearest the page's own ground on both ramps — palest in light,
-     darkest in dark — at the loss ramp's own five luminances (0.42 → 0.03
-     light, 0.09 → 0.66 dark), so a rung of the shared lightness axis is the
-     same darkness in either hue.
+     the palest on both ramps, the step nearest the page's own ground, at the
+     loss ramp's own five luminances (0.42 → 0.03), so a rung of the shared
+     lightness axis is the same darkness in either hue.
 
      WHICH END IS WHICH CHANGED ON 2026-09-18. Step 1 used to be the step
      against zero and step 5 the most kept, so each arm ran pale → deep away
@@ -213,14 +205,14 @@
      across the hinge hue is what carries the sign. Measured (Viénot 1999
      simulation, CIE76 ΔE between the two arms' matching steps, and re-derived
      with the Machado 2009 matrices — three derivations agreeing within 2 ΔE):
-     plum vs this warm arm is 38.1 in light and 33.4 in dark, and 37.3 / 30.4
-     across the hinge, where the arms actually meet on a map. Plum vs the blue
-     money line collapses to 2.4, and plum vs teal to 5.6 —
-     both unusable for about one man in twelve. Tritanopia loses this pair
-     instead (ΔE 0), as it loses every warm/cool diverging scale; it is
-     ~0.01% of readers against ~8%, and the sign is carried in words as well,
-     in the legend's two ends, in every tile's own name, and in the ranked
-     strip, whose bars run left of zero for a state that loses.
+     plum vs this warm arm is 38.1, and 37.3 across the hinge, where the arms
+     actually meet on a map. Plum vs the blue money line collapses to 2.4, and
+     plum vs teal to 5.6: both unusable for about one man in twelve.
+     Tritanopia loses this pair instead (ΔE 0), as it loses every warm/cool
+     diverging scale; it is ~0.01% of readers against ~8%, and the sign is
+     carried in words as well, in the legend's two ends, in every tile's own
+     name, and in the ranked strip, whose bars run left of zero for a state
+     that loses.
 
      It is a RAMP, not the categorical --series-2 slot, which stays what it
      is: a what-if or a compared state. Nothing here is a status colour. */
@@ -239,65 +231,6 @@
      DATA, not about the family. Always shipped with an icon or a word. */
   --note:    #1F5CB4;  /* an estimate, a source, a definition */
   --caution: #8A5A00;  /* stale data, offline fallback, a suppressed cell */
-}
-
-@supports (color: light-dark(#000, #fff)) {
-  :root {
-    --plane:        light-dark(#E8EBEE, #0D1114);
-    --surface:      light-dark(#FAFBFC, #161B20);
-    --surface-sunk: light-dark(#F1F3F6, #1D242A);
-    --ink:   light-dark(#12171C, #F2F5F7);
-    --ink-2: light-dark(#414B55, #C2CBD3);
-    --ink-3: light-dark(#5E6871, #97A1AA);  /* dark: 6.6:1 on surface, 7.2:1 on plane */
-    --rule:        light-dark(#D3D8DE, #2A3238);
-    --rule-strong: light-dark(#AEB7C0, #3F4A53);
-    --control-edge: light-dark(#7C8894, #6B7680); /* dark: 3.74:1 on surface, 4.09:1 on plane, 3.38:1 on sunk */
-    --link:  light-dark(#1F5CB4, #7FB2F0);
-    --focus: light-dark(#12171C, #F2F5F7);
-    --series-1: light-dark(#2A6FD0, #4C8DE0);
-    --series-2: light-dark(#D2611F, #D4722F);
-    --series-3: light-dark(#1E8E6A, #22A87C);
-    --loss-1: light-dark(#D19FC2, #7C3D6D);
-    --loss-2: light-dark(#B276A3, #9C5A8C);
-    --loss-3: light-dark(#945185, #BC7BAB);
-    --loss-4: light-dark(#713366, #D9A2C9);
-    --loss-5: light-dark(#4D1E43, #F0C9E2);
-    --loss-6: light-dark(#350F2D, #FAE1F1);  /* dark: L* 91.9, 14.1:1 on surface */
-    --loss-ink:   light-dark(#713366, #D9A2C9);
-    --loss-wash:  light-dark(rgba(113,51,102,0.10), rgba(217,162,201,0.13));
-    --loss-hatch: light-dark(rgba(113,51,102,0.32), rgba(217,162,201,0.34));
-    /* Re-derived against #161B20 and reversed with the loss ramp, so on a dark
-       ground step 1 — the most kept — is the one nearest the surface. */
-    --keep-1: light-dark(#D7A376, #764922);
-    --keep-2: light-dark(#C7762F, #9E5F27);
-    --keep-3: light-dark(#9A571D, #CF7C32);
-    --keep-4: light-dark(#6F3E12, #DAA97E);
-    /* Dark step 5 took chroma on 2026-09-18 — same hue (70.6°), same L*
-       (85.1), C* 12.8 → 25.9 — because it is now the rung against zero and
-       sits one rung from --loss-6 on a map where a single state loses. At
-       C* 12.8 the two pale ends were both near-grey and a dichromat read
-       ΔE 18.8 across the hinge; at 25.9 the pair measures 30.4 protan /
-       32.3 deutan, and the arms' matching steps 33.6 / 33.4. The old value
-       also failed the ramp's own recorded floor (charts.md § the diverging
-       ramp), which had carried a light-mode figure as if it were both. */
-    --keep-5: light-dark(#492709, #F5CEA7);
-    --grid: light-dark(#E1E5EA, #232A31);
-    --axis: light-dark(#AEB7C0, #3F4A53);
-    --note:    light-dark(#1F5CB4, #7FB2F0);
-    --caution: light-dark(#8A5A00, #E0B056);
-  }
-  /* The two ways to be dark: the OS says so and the page has not forced
-     light, or the page's theme button forced dark. The :not() sits in
-     :where() so this rule stays at :root's own specificity: the print
-     block's plain `:root { color-scheme: light }` must beat it by source
-     order, and a bare :not([data-theme="light"]) outranked it — a page
-     saved as PDF from an OS in dark mode came out dark (measured on the
-     places page, 2026-09-16), while the theme button's path, which the
-     audit's B2 proof took, printed light. */
-  @media (prefers-color-scheme: dark) {
-    :root:where(:not([data-theme="light"])) { color-scheme: dark; }
-  }
-  :root[data-theme="dark"] { color-scheme: dark; }
 }
 
 /* ── The floor every surface inherits ─────────────────────────────────── */
@@ -386,7 +319,7 @@ table, .hg-tabular { font-variant-numeric: tabular-nums; }
 }
 
 /* Shown only on paper (the caseworker handout) and hidden only on paper
-   (theme button, actions) — one pair, so no page carries its own (S13/B2). */
+   (the actions): one pair, so no page carries its own (S13/B2). */
 .hg-print-only { display: none; }
 
 /* ── Marks that carry meaning without colour ─────────────────────────── */
@@ -394,18 +327,16 @@ table, .hg-tabular { font-variant-numeric: tabular-nums; }
 /* The system has exactly one 45° hatch, in two inks: --loss-hatch over a
    danger band ("more pay, no more money"), and this one over "the model
    cannot compute this" (B1). Stripes are --ink-3 on --surface-sunk at a
-   2px stripe / 6px period: 5.11:1 in light, 5.97:1 in dark (the audit's
-   "6.0" is this figure rounded), so the PATTERN is legible, which is the
-   channel that survives greyscale and a CMS re-compression. Mean luminance
-   of the tile: light 0.641 (above the ramp's 0.013–0.422), dark 0.128 (just
-   under its 0.087–0.805) — so it is the stripe contrast, not the average,
-   that keeps a hatched tile from sorting as a step of the ramp. The old
-   --rule stripes measured 1.29:1 / 1.20:1 and collapsed to a flat pale
-   square. Outline is left to each use site: a 6px rank strip and a 40px tile
-   want different edges. The stripe is never drawn OVER a bin — an incomplete
-   state is not shaded (charts.md § Not computed, rule 1) — and the
-   measurement is why it may not be: on a bin it would fall to 1.02–2.94 in
-   light and 1.21–2.91 in dark, invisible over the middle of the ramp.
+   2px stripe / 6px period: 5.11:1, so the PATTERN is legible, which is the
+   channel that survives greyscale and a CMS re-compression. The tile's mean
+   luminance is 0.641, above the ramp's 0.013–0.422, so a hatched tile does
+   not sort as a step of the ramp either. The old --rule stripes measured
+   1.29:1 and collapsed to a flat pale square. Outline is left to each use
+   site: a 6px rank strip and a 40px tile want different edges. The stripe is
+   never drawn OVER a bin, because an incomplete state is not shaded
+   (charts.md § Not computed, rule 1), and the measurement is why it may not
+   be: on a bin it would fall to 1.02–2.94, invisible over the middle of the
+   ramp.
 
    The stripes are an SVG mask over a pseudo-element in --ink-3, not a
    repeating-linear-gradient (places review B1): Chromium's PDF backend
@@ -415,13 +346,12 @@ table, .hg-tabular { font-variant-numeric: tabular-nums; }
    prevent. An SVG background-image prints, but as a 72-dpi raster in a
    tiling pattern; a mask is rasterised into a soft mask at the page's
    resolution and prints crisp in both renderers (measured 2026-09-16), and
-   the SVG carries only geometry, so stripe and ground stay tokens and
-   follow dark mode and print without a second copy. Same pitch as the
-   gradient: 2px stripes on a 6px period, so the tile is 6√2 = 8.4853px
-   wide and its diagonal is one stripe. Positioned at zero specificity so a
-   use site that is already absolutely positioned (the rank strip) keeps
-   its own; isolated so the stripes sit above this element's ground and
-   below its content, whatever stacking context surrounds it. */
+   the SVG carries only geometry, so stripe and ground stay tokens. Same
+   pitch as the gradient: 2px stripes on a 6px period, so the tile is
+   6√2 = 8.4853px wide and its diagonal is one stripe. Positioned at zero
+   specificity so a use site that is already absolutely positioned (the rank
+   strip) keeps its own; isolated so the stripes sit above this element's
+   ground and below its content, whatever stacking context surrounds it. */
 .hg-hatch-incomplete {
   --hg-hatch-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8.4853' height='8.4853'%3E%3Cpath d='M-1-1L9.4853 9.4853M5.4853-3L11.4853 3M-3 5.4853L3 11.4853' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
   isolation: isolate;
@@ -447,9 +377,8 @@ table, .hg-tabular { font-variant-numeric: tabular-nums; }
    outlined states take --control-edge (places review N10): a tile is a
    button now, so the reason --rule-strong had — "a stronger edge on a thing
    that cannot be pressed would promise a control" — has inverted, and
-   --rule-strong measured 1.91:1 in dark, where the no-cliff tile was the
-   least visible mark on the map. The legend swatches share the class and
-   come along, as they must. */
+   --rule-strong is under the 3:1 a control's only edge needs. The legend
+   swatches share the class and come along, as they must. */
 .hg-swatch { display: inline-block; width: 18px; height: 12px; flex: none;
              vertical-align: -1px; }
 /* Past the axis: no fill, dashed edge — the measure runs off the sweep. */
@@ -497,9 +426,9 @@ table, .hg-tabular { font-variant-numeric: tabular-nums; }
 
 /* The one orchestrated moment (S13): a path with pathLength="1" draws itself
    left to right over --dur-draw. Add the class on the first draw only; a
-   redraw for a resize or a theme change re-creates the path and must not
-   animate again. Reduced motion zeroes --dur-draw and the animation is a
-   no-op — the page checks nothing. */
+   redraw for a resize re-creates the path and must not animate again.
+   Reduced motion zeroes --dur-draw and the animation is a no-op, so the page
+   checks nothing. */
 @keyframes hg-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .hg-draw { stroke-dasharray: 1; stroke-dashoffset: 0;
            animation: hg-draw var(--dur-draw) var(--ease) both; }
@@ -628,8 +557,8 @@ table, .hg-tabular { font-variant-numeric: tabular-nums; }
 .hg-rows p { margin: 0; max-width: none; }
 /* The row a cliff mark opened (M6): the row is the card. The ground bleeds
    --s2 sideways only, so it never covers the rules above and below. The
-   ground alone is 1.07:1 on --surface and 1.08:1 on --plane (1.10 / 1.21
-   dark) — below any threshold — so an open or selected row always pairs it
+   ground alone is 1.07:1 on --surface and 1.08:1 on --plane, below any
+   threshold, so an open or selected row always pairs it
    with a 3px ink bar in the same slot the callout's rule uses (places
    review S3): here the third shadow, showing only where the sunk bleed does
    not cover it; on a table row, the inset bar on the first cell below. */
@@ -671,9 +600,9 @@ table, .hg-tabular { font-variant-numeric: tabular-nums; }
 .hg-callout > :last-child { margin-bottom: 0; }
 .hg-callout strong, .hg-callout h2, .hg-callout h3 { color: var(--ink); }
 
-/* Button (#20), one declaration (S13). The theme button, the CSV download
-   and the secondary action are the base; --primary is the one action a
-   surface leads with (the caseworker's print). Edge at --control-edge (S11). */
+/* Button (#20), one declaration (S13). The CSV download and the secondary
+   action are the base; --primary is the one action a surface leads with (the
+   caseworker's print). Edge at --control-edge (S11). */
 /* A label is never clipped for its length (app/README.md § Languages, text
    expansion): a button, a chip, a tag keep to one line while they fit their
    row — a wrapping flex row moves an item to the next line before it shrinks
@@ -1010,13 +939,9 @@ a.hg-wordmark { color: var(--ink); text-decoration: none; }
 .hg-mark__count--later { color: var(--ink-3); }
 
 /* ── Print (B2) ──────────────────────────────────────────────────────── */
-/* Paper is light. `color-scheme: light` flips every light-dark() token back
-   to its first value, whatever the OS or the theme button said, so this
-   block carries no colours. A page must not add its own `body { color:#000 }`
-   print override: that half-fixed the dark print and hid the rest. The
-   meaning-bearing marks keep their ink on paper. */
+/* Paper keeps the screen's colours on a white ground, so a page adds no print
+   colour of its own. The meaning-bearing marks keep their ink on paper. */
 @media print {
-  :root, :root[data-theme] { color-scheme: light; }
   body { background: #fff; }
   .hg-print-only { display: block; }
   .hg-no-print, .hg-scenario__actions, .hg-button, .hg-skip { display: none !important; }

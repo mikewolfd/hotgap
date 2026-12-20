@@ -362,7 +362,7 @@ professional, the journalist quotable — and no native speaker has read it.
     cd worker && npm run build         # wrangler deploy --dry-run: bundle 923 KiB / 180 KiB gzip
     cd app && npx playwright test      # builds, starts wrangler dev, runs e2e/*.spec.ts — the editor, citizen, caseworker and places proofs, and the languages gate i18n.spec.ts (HOTGAP_ARCHETYPE_URL=a dead-engine server runs the caseworker's B1 test too; screenshots to design/audit/app/; the shared harness is e2e/support.ts)
     node e2e/text-dump.mjs <dir> <url> [lang]   # every page's text at 1280, one file each: diff two builds to prove a rendered string did not move
-    node e2e/shots.mjs <dir> <base-url> [lang]  # the citizen households at both widths, both schemes, open and on paper, for a reviewer to read
+    node e2e/shots.mjs <dir> <base-url> [lang]  # the citizen households at both widths, open and on paper, for a reviewer to read
 
 For the archetype path: run `wrangler dev` yourself with a dead engine
 (`HOTGAP_PE_URL=http://127.0.0.1:9/us/calculate` in `worker/.dev.vars`), then

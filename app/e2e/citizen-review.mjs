@@ -84,8 +84,8 @@ async function measure(page) {
 
 const browser = await chromium.launch();
 const results = {};
-async function render(base, key, path, width, colorScheme = "light") {
-  const page = await browser.newPage({ viewport: { width, height: width < 720 ? 844 : 900 }, colorScheme });
+async function render(base, key, path, width) {
+  const page = await browser.newPage({ viewport: { width, height: width < 720 ? 844 : 900 } });
   const errors = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -95,9 +95,9 @@ async function render(base, key, path, width, colorScheme = "light") {
   await page.waitForTimeout(900);
   const m = await measure(page);
   m.errors = errors;
-  results[`${key}-${width}-${colorScheme}`] = m;
-  await page.screenshot({ path: resolve(OUT, `${key}-${width}-${colorScheme}.png`), fullPage: true });
-  await page.locator("#result figure").screenshot({ path: resolve(OUT, `${key}-${width}-${colorScheme}-chart.png`) });
+  results[`${key}-${width}-light`] = m;
+  await page.screenshot({ path: resolve(OUT, `${key}-${width}-light.png`), fullPage: true });
+  await page.locator("#result figure").screenshot({ path: resolve(OUT, `${key}-${width}-light-chart.png`) });
   return { page, m };
 }
 
@@ -150,15 +150,14 @@ for (const key of ["hourly", "past"]) {
   check(!results["nocliff-1280-light"].readout.includes("Press ]"), "nocliff 1280: no keys offered for marks that are not there");
 }
 
-/* S2: paper from OS dark, both widths — the masthead line first, the chips gone, the figure whole, the numbers open, the inks light. */
+/* S2: paper, both widths: the masthead line first, the chips gone, the figure whole, the numbers open, the text in the page's ink. */
 for (const width of [390, 1280]) {
-  const page = await browser.newPage({ viewport: { width, height: width < 720 ? 844 : 900 }, colorScheme: "dark" });
+  const page = await browser.newPage({ viewport: { width, height: width < 720 ? 844 : 900 } });
   await page.goto(LIVE + HOUSEHOLDS.ca);
   await page.locator("#chart svg path").first().waitFor({ timeout: 180_000 });
   await page.waitForTimeout(500);
-  const darkInk = await page.evaluate(() => getComputedStyle(document.body).color);
   const pdf = await page.pdf({ format: "Letter", printBackground: true });
-  writeFileSync(resolve(OUT, `print-letter-${width}-dark.pdf`), pdf);
+  writeFileSync(resolve(OUT, `print-letter-${width}.pdf`), pdf);
   /* What the page does for paper, held open to measure: page.pdf() ran beforeprint and afterprint around the print. */
   await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
   await page.emulateMedia({ media: "print" });
@@ -167,7 +166,7 @@ for (const width of [390, 1280]) {
     const ys = [...document.querySelectorAll(".masthead, #answer, .chart-title, #chart svg, .hg-rows")].map((el) => `${el.className || el.id || el.tagName}:${Math.round(el.getBoundingClientRect().top + scrollY)}`);
     return { masthead: document.querySelector(".masthead")?.textContent, chips: vis("#inputs"), readout: vis(".hg-readout"), summary: vis("details.hg-disclosure > summary"), tableOpen: document.querySelector("details.hg-disclosure").open, ys, svgW: document.querySelector("#chart svg").getAttribute("width") };
   });
-  const lightInk = await page.evaluate(() => getComputedStyle(document.body).color);
+  const ink = await page.evaluate(() => getComputedStyle(document.body).color);
   const objects = pdfObjects(pdf);
   const pages = pdfPages(objects);
   const p1 = pageContent(objects, pages[0]).toString("latin1");
@@ -177,10 +176,10 @@ for (const width of [390, 1280]) {
   check(!print.chips && !print.readout && !print.summary, `print ${width}: chips, readout hint and "Show the numbers" are off the paper`, print);
   check(print.tableOpen, `print ${width}: the numbers are open`);
   check(print.svgW === "640", `print ${width}: the chart is drawn at the column's width for paper, not the screen's`, print.svgW);
-  check(inks.includes(rgb(lightInk).join()) && !inks.includes(rgb(darkInk).join()), `print ${width}: every text ink in the PDF is the light scheme's`, { inks, lightInk, darkInk });
+  check(inks.includes(rgb(ink).join()), `print ${width}: the PDF's text is in the page's ink`, { inks, ink });
   check(pages.length <= 4, `print ${width}: at most four Letter pages`, pages.length);
   check(!/BT/.test(p1) || pages.length >= 1, `print ${width}: page 1 draws text`);
-  await page.screenshot({ path: resolve(OUT, `print-${width}-dark.png`), fullPage: true });
+  await page.screenshot({ path: resolve(OUT, `print-${width}.png`), fullPage: true });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await page.emulateMedia({ media: null });
   await page.close();

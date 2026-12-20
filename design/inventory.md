@@ -25,7 +25,7 @@ surface renders the component, not that it could.
 | 17 | **SourceNote** | The provenance line that closes every figure and table: publisher, vintages, model version, date read, policy year, and *estimates only* — all from the data. Has an *archetype* state (§ SourceNote). | ● | ● | ● |
 | 18 | **CorrectionsApplied** | The HotGap-side corrections behind this state's numbers, from `coverage[state].corrections` (§ CorrectionsApplied). | | ● | ● |
 | 19 | **Callout** | One shape for an aside about the data: a 3px left rule, `--note` or `--caution` or neutral, always led by a word. `.hg-callout`. Never a banner, toast or modal. | ● | ● | ● |
-| 20 | **Button** | One declaration, `.hg-button`; `--primary` for the one action a surface leads with; `--small` inside a source line. The CSV download and *Try again* are the base. The sketches' theme toggle is a demo control and no built surface carries one: `prefers-color-scheme` rules, and print is always light. | ● | ● | ● |
+| 20 | **Button** | One declaration, `.hg-button`; `--primary` for the one action a surface leads with; `--small` inside a source line. The CSV download and *Try again* are the base. There is no theme control: the product has one light look, on screen and on paper. | ● | ● | ● |
 | 21 | **FilterRow** | One row of `<select>`s above everything it scopes, plus the row's end slot for a download. `.hg-filters`. A control that scopes one component sits with that component in its own row — the table's order control under the table's heading — never in the shared row (places review S7). Never a filter inside a chart card. A `<select>` whose options answer **two different questions** groups them and labels each group: the journalist's Measure and Table order both carry *On the road out of poverty* and *Anywhere on the curve*, in that order, because the two are not a ranking of one another (§ KeepRate). | | | ● |
 | 22 | **SkipLink** | The first focusable thing on the page, to the answer, the ledger or the table. `.hg-skip`. | ● | ● | ● |
 | 23 | **EligibilityBoundary** | A line a household never crossed: where a program it may not have stops. Three facts, never a drop (§ EligibilityBoundary). Today one program, energy assistance (LIHEAP), from `evaluation.liheap` / `coverage[ST].liheap`. | ● | ● | ● |
@@ -74,7 +74,7 @@ Four rules that go with the map:
   and keeps its own padding (`charts.md` § 2).
 - **A selected or open row is never marked by ground alone.**
   `--surface-sunk` measures 1.07:1 on `--surface` and 1.08:1 on `--plane`
-  (1.10 / 1.21 dark), below any threshold, so `tokens.css` pairs it with a
+  below any threshold, so `tokens.css` pairs it with a
   3px ink bar wherever `[aria-current="true"]` marks a row — the `.hg-rows`
   row, the `.hg-table` row's first cell — and a page's row control does the
   same (places review S3). Selection and focus are two marks in two places:
@@ -212,7 +212,7 @@ The boundary of anything a person can press or change (S11): `.hg-chip`,
 `.hg-select`, `.hg-button`, the filter row's `<select>`, and the map's three
 outlined tile states, which are buttons (places review N10; the legend
 swatches share the class and come along). It measures 3.49:1 on
-`--surface` and 3.02:1 on `--plane` in light, 3.74:1 and 4.09:1 in dark, so
+`--surface` and 3.02:1 on `--plane`, so
 it clears WCAG 1.4.11 as a control's only visible edge. Nothing
 non-interactive uses it: table hairlines stay `--rule`, because a stronger
 edge on a thing that cannot be pressed would promise a control that is not
@@ -518,7 +518,7 @@ told a reader that New Mexico was among the worst states in America
 (`REVIEW-picture-first-places-2026-09-18.md` B1). The rule, the rungs and the
 greyscale check are `charts.md` § the diverging ramp; the rung is
 `divergingBins`; **the label ink follows the rung**, `--ink` on the two steps
-nearest the page's own ground and `--surface` on the rest, both themes.
+nearest the page's own ground and `--surface` on the rest.
 
 **Where it appears.** On the journalist page it is the default measure, first in
 the *On the road out of poverty* group, drawn on the diverging ramp with zero

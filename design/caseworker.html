@@ -200,8 +200,6 @@
   <!-- The client sheet, in the citizen register, paper only. -->
   <section class="handout hg-print-only" id="handout"></section>
 
-  <p class="hg-no-print" style="margin-top:var(--s7)">
-    <button class="hg-button" id="themeBtn" type="button">Dark</button></p>
 </main>
 
 <script type="module">
@@ -1252,12 +1250,6 @@ $("curveTitle").textContent = `Net income after premiums, ${money(EARN[0])}–${
 renderBd(); draw();
 addEventListener("resize", draw);
 $("printBtn").addEventListener("click", () => print());
-const btn = $("themeBtn");
-btn.addEventListener("click", () => {
-  const dark = document.documentElement.getAttribute("data-theme") === "dark";
-  document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
-  btn.textContent = dark ? "Dark" : "Light";
-});
 </script>
 </body>
 </html>

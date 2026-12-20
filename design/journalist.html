@@ -265,7 +265,6 @@
     <p class="hg-source" id="methodSrc"></p>
   </div>
 
-  <p style="margin-top:var(--s7)"><button class="hg-button" id="themeBtn" type="button">Dark</button></p>
 </div>
 
 <script type="module">
@@ -663,13 +662,6 @@ $("csvBtn").addEventListener("click", () => {
   const a = document.createElement("a");
   a.href = url; a.download = `hotgap-${arch.id}-${fmtDate}.csv`;
   a.click(); URL.revokeObjectURL(url);
-});
-
-const btn = $("themeBtn");
-btn.addEventListener("click", () => {
-  const dark = document.documentElement.getAttribute("data-theme") === "dark";
-  document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
-  btn.textContent = dark ? "Dark" : "Light";
 });
 
 render();

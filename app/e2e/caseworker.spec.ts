@@ -1,7 +1,7 @@
 // The caseworker surface, end to end, through the Worker (app/README.md §
 // Proofs): the mockup's household (design/caseworker.html — a Colorado
 // single parent, kids 3 and 7, $38,000, the archetype's own rent and care)
-// evaluated live, at 390 and 1280, light and dark; what-ifs added by chip
+// evaluated live, at 390 and 1280; what-ifs added by chip
 // and by the four-facts screen; the sticky top row measured after a scroll;
 // print; the keyboard path from the chart to a row and back. Each finding
 // of design/REVIEW-caseworker-2026-09-16.md is re-measured here and its
@@ -44,7 +44,6 @@ const rendered = async (page: Page) => {
   await expect(page.locator("#answer")).toContainText("Net income — pay plus help, after taxes, premiums and child care — stays below its $51,456 peak (at $36,000) until $45,000: 2 of the 9 $1,000 raises between them lose money");
   await expect(page.locator("#sourceNote")).toHaveAttribute("data-source", "live");
 };
-const light = async (page: Page) => page.emulateMedia({ colorScheme: "light" });
 /** Open one of the page's five named disclosures, the way a counselor presses it. */
 const open = async (page: Page, id: string) => {
   await page.evaluate((x) => { (document.getElementById(x) as HTMLDetailsElement).open = true; }, id);
@@ -57,10 +56,9 @@ const compareBox = (page: Page) => page.evaluate(() => {
   return { tableW: Math.round(t.getBoundingClientRect().width), scrollerW: Math.round(sc.getBoundingClientRect().width), scrollerRight: Math.round(sc.getBoundingClientRect().right), scrollW: sc.scrollWidth, cols };
 });
 
-for (const width of [390, 1280] as const) for (const scheme of ["light", "dark"] as const) {
-  test(`${width}px ${scheme}: the base household renders from the live call and the real coverage block`, async ({ page }) => {
+for (const width of [390, 1280] as const) {
+  test(`${width}px: the base household renders from the live call and the real coverage block`, async ({ page }) => {
     const errors = consoleErrors(page);
-    await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto(HOUSEHOLD);
     await rendered(page);
@@ -82,7 +80,7 @@ for (const width of [390, 1280] as const) for (const scheme of ["light", "dark"]
     }
     // ── The picture says what the prose used to (design/charts.md § Direct labels).
     const labels = await page.evaluate(() => [...document.querySelectorAll("#curve text.hg-label")].map((t) => t.textContent));
-    measured[`PF-labels-${width}-${scheme}`] = labels;
+    measured[`PF-labels-${width}`] = labels;
     expect(labels).toContain("net $47,738, help counted");         /* 1: the y axis named in dollars at the diamond, and why it is not the pay */
     expect(labels.some((l) => /^−\$\d/.test(l ?? ""))).toBe(true); /* 2: the largest drop always draws */
     expect(labels.some((l) => /¢ of each extra dollar on average$/.test(l ?? ""))).toBe(true);   /* 6: the keep rate on the road out of poverty */
@@ -146,9 +144,9 @@ for (const width of [390, 1280] as const) for (const scheme of ["light", "dark"]
     await open(page, "howto");
     await expect(page.locator("#curveCap")).toContainText(/The y-axis starts at \$[\d,]+, not \$0; the visible range is [\d.]+× the largest drop\. The x-axis runs \$0 to \$[\d,]+; scroll the curve sideways to reach all of it\. No cliff on this curve is deferred\. Estimates only/);
 
-    // The page's ground, the same two values as before.
+    // The page's ground.
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(bg).toBe(scheme === "dark" ? "rgb(13, 17, 20)" : "rgb(232, 235, 238)");
+    expect(bg).toBe("rgb(232, 235, 238)");
     // N1: a landing leaves focus at the document start, so the answer wears no ring.
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     // S4: no direct label crosses a mark's ring (the 20px box around a dot).
@@ -159,58 +157,51 @@ for (const width of [390, 1280] as const) for (const scheme of ["light", "dark"]
         return { t: t.textContent, hit: rings.filter((r) => b.x < r.x + 10 && b.x + b.width > r.x - 10 && b.y < r.y + 10 && b.y + b.height > r.y - 10).length };
       });
     });
-    measured[`S4-labels-${width}-${scheme}`] = collisions;
+    measured[`S4-labels-${width}`] = collisions;
     expect(collisions.filter((c) => c.hit > 0)).toEqual([]);
 
-    await page.screenshot({ path: shot(`${width}-${scheme}`), fullPage: true });
-    if (scheme === "light") {
-      await page.evaluate(() => document.getElementById("chartWrap")!.scrollIntoView());
-      await page.screenshot({ path: after(`S4-chart-${width}`) });
-      await page.evaluate(() => document.querySelector(".breakdown")!.scrollIntoView());
-      await page.screenshot({ path: after(`S7-breakdown-${width}`) });
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: pf(`${width}-screen1`) });
-      await page.evaluate(OPEN_ALL);
-      await page.screenshot({ path: pf(`${width}-open`), fullPage: true });
-      await page.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = false; });
-    } else {
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: pf(`${width}-screen1-dark`) });
-    }
+    await page.screenshot({ path: shot(`${width}-light`), fullPage: true });
+    await page.evaluate(() => document.getElementById("chartWrap")!.scrollIntoView());
+    await page.screenshot({ path: after(`S4-chart-${width}`) });
+    await page.evaluate(() => document.querySelector(".breakdown")!.scrollIntoView());
+    await page.screenshot({ path: after(`S7-breakdown-${width}`) });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: pf(`${width}-screen1`) });
+    await page.evaluate(OPEN_ALL);
+    await page.screenshot({ path: pf(`${width}-open`), fullPage: true });
+    await page.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = false; });
     if (width < 720) {
-      measured[`N9-summary-${scheme}`] = await page.evaluate(() => ({ text: document.querySelector(".hg-scenario__summary span")!.textContent, h: document.querySelector(".hg-scenario__summary span")!.getBoundingClientRect().height }));
+      measured["N9-summary"] = await page.evaluate(() => ({ text: document.querySelector(".hg-scenario__summary span")!.textContent, h: document.querySelector(".hg-scenario__summary span")!.getBoundingClientRect().height }));
       await open(page, "steps-panel");
       // S7: the breakdown's track is the panel's width, its axis words one line.
       const bd = await page.evaluate(() => ({ track: document.querySelector(".bd-row:not(.bd-axis) .bd-track")!.getBoundingClientRect().width, axisH: document.querySelector(".bd-axis .bd-track")!.getBoundingClientRect().height }));
-      measured[`S7-breakdown-${scheme}`] = bd;
+      measured["S7-breakdown-390"] = bd;
       expect(bd.track).toBeGreaterThan(300);
       expect(bd.axisH).toBeLessThan(24);
       // S9: a correction's cite has the whole line below 520px.
       await open(page, "sources-panel");
       const cite = await page.evaluate(() => document.querySelector("#corrections .hg-cite")!.getBoundingClientRect().width);
-      measured[`S9-cite-${scheme}`] = cite;
+      measured["S9-cite"] = cite;
       expect(cite).toBeGreaterThan(300);
       // B2: the base alone fits its scroller, values inside it.
       await open(page, "compare-panel");
       const box = await compareBox(page);
-      measured[`B2-compare-390-now-${scheme}`] = box;
+      measured["B2-compare-390-now"] = box;
       expect(box.scrollW).toBeLessThanOrEqual(box.scrollerW);
       expect(box.cols[1].right).toBeLessThanOrEqual(box.scrollerRight);
-      if (scheme === "light") {
-        await page.evaluate(() => document.getElementById("compare")!.scrollIntoView());
-        await page.screenshot({ path: after("B2-compare-390-now-only") });
-        await page.evaluate(() => document.getElementById("coverage")!.scrollIntoView());
-        await page.screenshot({ path: after("S9-provenance-390") });
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.screenshot({ path: after("N9-summary-390") });
-      }
+      await page.evaluate(() => document.getElementById("compare")!.scrollIntoView());
+      await page.screenshot({ path: after("B2-compare-390-now-only") });
+      await page.evaluate(() => document.getElementById("coverage")!.scrollIntoView());
+      await page.screenshot({ path: after("S9-provenance-390") });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: after("N9-summary-390") });
       // The sticky top row is the only sticky thing and stays at 0 after a scroll (S1 of the audit).
       await page.evaluate(() => window.scrollTo(0, 600));
       expect(await page.evaluate(() => document.querySelector(".hg-scenario--sticky")!.getBoundingClientRect().top)).toBe(0);
       expect(await page.evaluate(() => document.querySelector(".hg-scenario__summary")!.getBoundingClientRect().top)).toBeLessThan(0);
       await page.evaluate(() => document.getElementById("drops")!.scrollIntoView());
-      await page.screenshot({ path: shot(`${width}-${scheme}-drops`) });
-    } else if (scheme === "light") {
+      await page.screenshot({ path: shot(`${width}-light-drops`) });
+    } else {
       // S2: the chips, behind Edit at every width since the picture came first, in the counselor's order —
       // facts, then the take-up toggles — and an unset value lighter than an answer.
       await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -254,7 +245,6 @@ for (const width of [390, 1280] as const) for (const scheme of ["light", "dark"]
 
 test("390px: a take-up chip adds a what-if, evaluated live, and the URL carries both; the action opens the screen led by Add as a what-if", async ({ page }) => {
   const errors = consoleErrors(page);
-  await light(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(HOUSEHOLD);
   await rendered(page);
@@ -350,7 +340,6 @@ test("390px: a take-up chip adds a what-if, evaluated live, and the URL carries 
 
 test("1280px: three what-ifs are three lines on one picture and four columns in the table; a failed what-if keeps its name; the chart's keys open a row", async ({ page }) => {
   const errors = consoleErrors(page);
-  await light(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(HOUSEHOLD + THREE_WHAT_IFS);
   await rendered(page);
@@ -442,7 +431,6 @@ test("1280px: three what-ifs are three lines on one picture and four columns in 
 
 test("Plan 9: the keep-rate row and the on-the-way list measure against the page's own /api/evaluate responses; the tiles demote the whole-axis worst below the household's own next cliff", async ({ page }) => {
   const errors = consoleErrors(page);
-  await light(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   // Every /api/evaluate call this page load makes, request and reply, captured live — the proof recomputes the keep cell and the on-the-way list from these, never from the rendered HTML alone.
   const calls: { req: Record<string, unknown>; res: Record<string, unknown> }[] = [];
@@ -508,9 +496,8 @@ test("Plan 9: the keep-rate row and the on-the-way list measure against the page
   expect(errors).toEqual([]);
 });
 
-test("390px with three what-ifs: no horizontal scroll (the compare table's width rule holds with the keep row's prose cell); print keeps the row and stays light", async ({ page }) => {
+test("390px with three what-ifs: no horizontal scroll (the compare table's width rule holds with the keep row's prose cell); print keeps the row on white paper", async ({ page }) => {
   const errors = consoleErrors(page);
-  await light(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(HOUSEHOLD + THREE_WHAT_IFS);
   await rendered(page);
@@ -531,7 +518,7 @@ test("390px with three what-ifs: no horizontal scroll (the compare table's width
   await page.emulateMedia({ media: "print" });
   await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bg).toBe("rgb(255, 255, 255)");   /* paper is light, even from a light OS session */
+  expect(bg).toBe("rgb(255, 255, 255)");
   // Print opens everything: a closed <details> prints nothing, and on paper there is nobody to press anything.
   const closed = await page.evaluate(() => [...document.querySelectorAll("details.hg-disclosure")].filter((d) => !(d as HTMLDetailsElement).open).length);
   expect(closed).toBe(0);
@@ -548,7 +535,6 @@ test("390px with three what-ifs: no horizontal scroll (the compare table's width
 
 test("es-US: the answer, the picture's labels and the disclosure names are the Spanish redraft", async ({ page }) => {
   const errors = consoleErrors(page);
-  await light(page);
   for (const width of [390, 1280] as const) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto(`${HOUSEHOLD}&lang=es-US`);
@@ -568,7 +554,6 @@ test("es-US: the answer, the picture's labels and the disclosure names are the S
 });
 
 test("390px: ] from the household's pay stops at the merged mark that holds its own cliff (N4)", async ({ page }) => {
-  await light(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(HOUSEHOLD);
   await rendered(page);
@@ -581,7 +566,6 @@ test("390px: ] from the household's pay stops at the merged mark that holds its 
 });
 
 test("Texas: the caption's clauses come from their conditions (S5)", async ({ page }) => {
-  await light(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/caseworker.html?zip=78701&kids=3%2C7&pay=38000&unit=year&rent=1500&childcare=1400");
   await expect(page.locator("#sourceNote")).toHaveAttribute("data-source", "live");
@@ -599,9 +583,8 @@ test("Texas: the caption's clauses come from their conditions (S5)", async ({ pa
   await page.screenshot({ path: after("S5-chart-1280-TX") });
 });
 
-test("print from OS-dark: the controls and the bar leave, the client sheet opens with the pay and the money kept, paper is light (B2, N5, N6, S8)", async ({ page }) => {
+test("print: the controls and the bar leave, the client sheet opens with the pay and the money kept, paper is white (B2, N5, N6, S8)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(HOUSEHOLD);
   await rendered(page);
   await expect(page.locator("#handout")).toBeHidden();
@@ -622,7 +605,6 @@ test("print from OS-dark: the controls and the bar leave, the client sheet opens
     ink: getComputedStyle(document.querySelector("#answer")!).color,
     curveWidth: document.querySelector("#curve")!.getAttribute("viewBox")!.split(" ")[2],
     gutterWidth: document.querySelector(".hg-chart__gutter")!.getAttribute("viewBox")!.split(" ")[2],
-    pageOverride: [...document.styleSheets].some((s) => { try { return [...s.cssRules].some((r) => r.cssText.includes("color-scheme: light !important")); } catch { return false; } }),
   }));
   measured["print"] = shown;
   expect(shown.sticky).toBe("none");
@@ -637,8 +619,7 @@ test("print from OS-dark: the controls and the bar leave, the client sheet opens
   expect(parseFloat(shown.handoutSize)).toBeCloseTo(13 * 96 / 72, 0);
   expect(shown.handoutMeasure).not.toBe("none");
   expect(shown.body).toBe("rgb(255, 255, 255)");
-  expect(shown.ink).toBe("rgb(18, 23, 28)");   /* the system's print block, no page override */
-  expect(shown.pageOverride).toBe(false);
+  expect(shown.ink).toBe("rgb(18, 23, 28)");
   /* 672 is still the figure's width on paper, but the figure is two SVGs now —
      the y axis holds still in a 52px gutter and the plot is the rest — so the
      pin is on the pair. Paper cannot scroll, so the plot is the column and the
@@ -650,7 +631,7 @@ test("print from OS-dark: the controls and the bar leave, the client sheet opens
      ScenarioBar and the money kept is the label on the diamond, and paper carries neither. */
   await expect(page.locator("#handout p").first()).toHaveText("You're paid $38,000 a year, and with help counted you keep $47,738.");
   await expect(page.locator("#handout")).toContainText("Your pay is past a drop at $38,000. From here to $42,000 you keep about 7¢ of each extra dollar; at $42,000 you're back to what you'd have kept at $37,000.");
-  await page.screenshot({ path: shot("1280-print-from-dark"), fullPage: true });
+  await page.screenshot({ path: shot("1280-print"), fullPage: true });
   await page.screenshot({ path: pf("1280-print"), fullPage: true });
   await page.evaluate(() => document.getElementById("handout")!.scrollIntoView());
   await page.screenshot({ path: after("S8-print-handout") });
@@ -662,7 +643,6 @@ test("print from OS-dark: the controls and the bar leave, the client sheet opens
 
 test("archetype path: the notice stays in the open, and a what-if the sweep cannot answer says so instead of +$0 (B1)", async ({ page }) => {
   test.skip(!ARCHETYPE_URL, "set HOTGAP_ARCHETYPE_URL to a server whose engine is dead");
-  await light(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${ARCHETYPE_URL}${HOUSEHOLD}&whatif=housing%3D1&whatif=pay%3D55000`);
   await expect(page.locator("#sourceNote")).toHaveAttribute("data-source", "archetype");
@@ -692,7 +672,6 @@ test("archetype path: the notice stays in the open, and a what-if the sweep cann
 });
 
 test("Texas: the ledger carries the LIHEAP boundary as a row tagged 'if you apply', with the cite; the assumptions carry core's sentence (Plan 7)", async ({ page }) => {
-  await light(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/caseworker.html?zip=78701&kids=3%2C7&pay=30000&unit=year&rent=1500");
   await expect(page.locator("#sourceNote")).toHaveAttribute("data-source", "live");

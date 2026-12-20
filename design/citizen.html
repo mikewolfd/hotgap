@@ -200,7 +200,6 @@
     <p><strong>These are estimates.</strong> A case worker decides real help.</p>
     <p id="footerAssumed"></p>
     <p>We do not tell you what to do.</p>
-    <p style="margin-top:var(--s5)"><button class="hg-button" id="themeBtn" type="button">Dark</button></p>
   </footer>
 </div>
 </main>
@@ -596,7 +595,7 @@ function draw() {
   }
 
   /* The line: one series, 2px, round caps, no area fill. .hg-draw on the
-     first draw only — a redraw for a resize or a theme change must not animate. */
+     first draw only — a redraw for a resize must not animate. */
   let d = "";
   for (let i = i0; i <= i1; i++) d += (i === i0 ? "M" : "L") + px(i * STEP) + " " + py(lifted[i]);
   svg.append(mk("path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2,
@@ -720,7 +719,7 @@ function activate(cl) {
 }
 /* Closing returns focus to the mark (M6). A recompute that no longer has the
    open cliff would clear `open` here too; this surface has no controls that
-   recompute, so the theme redraw simply re-applies it. */
+   recompute, so a redraw simply re-applies it. */
 function close(refocus) {
   if (open === null) return;
   const row = document.getElementById("step-" + open);
@@ -909,17 +908,6 @@ document.getElementById("hours").innerHTML = t("hours", { state, wage: `<strong>
 
 draw();
 addEventListener("resize", draw);
-
-/* The theme button names the theme it will switch TO, read from the
-   computed color-scheme, so an OS-dark first load does not offer "Dark". */
-const btn = document.getElementById("themeBtn");
-const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
-btn.textContent = isDark() ? "Light" : "Dark";
-btn.addEventListener("click", () => {
-  document.documentElement.setAttribute("data-theme", isDark() ? "light" : "dark");
-  btn.textContent = isDark() ? "Light" : "Dark";
-  draw();
-});
 </script>
 </body>
 </html>

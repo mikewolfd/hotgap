@@ -396,17 +396,15 @@ export function renderFigure(s: Scene): void {
       const c = g.bins.classes[g.bins.index(r.value as number)];
       /* Label ink chosen by the fill — the one place text may sit on a colour.
          The two steps NEAREST the page's own ground take --ink and the rest
-         --surface, on either ramp and in either mode (S3), because step 1 is
-         the step nearest the ground by construction. Measured floor: 5.16:1
-         light / 4.51:1 dark on the last --ink step, 5.37:1 / 5.41:1 on the
-         first --surface one. No step's L* may fall in the band where neither
-         ink reaches 4.5:1 — 49–53 light, 47–54 dark (charts.md § 2).
-         Re-measured 2026-09-24 for every step of both ramps in both modes,
-         after a critique read the white labels on the lightest plum (step 3:
-         WY, VA, DC, HI, FL on the keep rate) as low: white there is 5.37:1
-         light / 5.41:1 dark and dark ink would be 3.24:1 / 2.92:1, so the
-         ink each step takes is already the one that passes; the e2e contrast
-         check holds every bin to 4.5:1. */
+         --surface, on either ramp (S3), because step 1 is the step nearest
+         the ground by construction. Measured floor: 5.16:1 on the last --ink
+         step, 5.37:1 on the first --surface one. No step's L* may fall in the
+         band where neither ink reaches 4.5:1, 49–53 (charts.md § 2).
+         Re-measured 2026-09-24 for every step of both ramps, after a critique
+         read the white labels on the lightest plum (step 3: WY, VA, DC, HI,
+         FL on the keep rate) as low: white there is 5.37:1 and --ink would be
+         3.24:1, so the ink each step takes is already the one that passes;
+         the e2e contrast check holds every bin to 4.5:1. */
       style += `;background:var(--${c.hue}-${c.ramp + 1});color:var(--${c.ramp >= 2 ? "surface" : "ink"})`;
     }
     const title = tileTitle(r, measure, summary.coverage?.[st]);

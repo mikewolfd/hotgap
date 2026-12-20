@@ -1,6 +1,6 @@
 // Screenshots for a design review: the households the reviews use, at both
-// widths, in both schemes, plus the first screen alone (what a person meets)
-// and the page with every disclosure open.
+// widths, plus the first screen alone (what a person meets) and the page with
+// every disclosure open.
 //
 //     node e2e/shots.mjs <outDir> [baseUrl] [lang]
 //
@@ -26,29 +26,27 @@ const WIDTHS = [{ width: 390, height: 844 }, { width: 1280, height: 900 }];
 const browser = await chromium.launch();
 for (const h of HOUSEHOLDS) {
   for (const size of WIDTHS) {
-    for (const scheme of ["light", "dark"]) {
-      const ctx = await browser.newContext({ viewport: size, colorScheme: scheme });
-      const page = await ctx.newPage();
-      const url = base + h.q + (lang ? `&lang=${lang}` : "");
-      await page.goto(url, { waitUntil: "load" });
-      await page.locator("#chart svg path").first().waitFor({ timeout: 180_000 }).catch(() => {});
-      await page.waitForTimeout(1500);
-      const tag = `${h.name}-${size.width}-${scheme}${lang ? `-${lang}` : ""}`;
-      await page.screenshot({ path: resolve(out, `${tag}-screen1.png`) });
-      await page.screenshot({ path: resolve(out, `${tag}-full.png`), fullPage: true });
-      if (scheme === "light" && !lang) {
-        await page.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = true; });
-        await page.waitForTimeout(300);
-        await page.screenshot({ path: resolve(out, `${tag}-open.png`), fullPage: true });
-        await page.emulateMedia({ media: "print" });
-        await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
-        await page.waitForTimeout(400);
-        await page.screenshot({ path: resolve(out, `${tag}-print.png`), fullPage: true });
-        await page.emulateMedia({ media: "screen" });
-      }
-      console.log(tag);
-      await ctx.close();
+    const ctx = await browser.newContext({ viewport: size });
+    const page = await ctx.newPage();
+    const url = base + h.q + (lang ? `&lang=${lang}` : "");
+    await page.goto(url, { waitUntil: "load" });
+    await page.locator("#chart svg path").first().waitFor({ timeout: 180_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const tag = `${h.name}-${size.width}-light${lang ? `-${lang}` : ""}`;
+    await page.screenshot({ path: resolve(out, `${tag}-screen1.png`) });
+    await page.screenshot({ path: resolve(out, `${tag}-full.png`), fullPage: true });
+    if (!lang) {
+      await page.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = true; });
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: resolve(out, `${tag}-open.png`), fullPage: true });
+      await page.emulateMedia({ media: "print" });
+      await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: resolve(out, `${tag}-print.png`), fullPage: true });
+      await page.emulateMedia({ media: "screen" });
     }
+    console.log(tag);
+    await ctx.close();
   }
 }
 await browser.close();

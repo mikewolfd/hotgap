@@ -1,12 +1,12 @@
 // The Spanish visual pass (app/README.md § Languages, step 6): every surface
-// rendered in es-US and in English side by side, at 390 and 1280, in the light
-// and dark schemes and on paper, so the two can be read against each other —
-// expansion, wrapping, where the language switch sits, and anything that reads
-// as a translated English page rather than a Spanish one.
+// rendered in es-US and in English side by side, at 390 and 1280 and on paper,
+// so the two can be read against each other: expansion, wrapping, where the
+// language switch sits, and anything that reads as a translated English page
+// rather than a Spanish one.
 //
 //   cd app && node e2e/i18n-review.mjs [base-url]
 //
-// Renders land in design/review/i18n/ as <page>-<lang>-<width>-<scheme>.png,
+// Renders land in design/review/i18n/ as <page>-<lang>-<width>-light.png,
 // the paper as <page>-<lang>-print.pdf. Prints, for each render, the tallest
 // line count of the labels a longer language stretches — the chips, the table's
 // column heads, the ranked strip, the readout — beside English's, so a
@@ -61,29 +61,26 @@ try {
   for (const [name, p] of Object.entries(PAGES)) {
     for (const lang of ["en", "es-US"]) {
       for (const width of [390, 1280]) {
-        for (const scheme of ["light", "dark"]) {
-          const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : 900 }, colorScheme: scheme });
-          await page.goto(`${BASE}${p.url}${p.url.includes("?") ? "&" : "?"}lang=${lang}`);
-          await p.ready(page).catch((e) => console.log(`  ${name} ${lang} ${width} ${scheme}: ready — ${e.message.split("\n")[0]}`));
-          const m = await measure(page);
-          rows.push({ name, lang, width, scheme, ...m });
-          await page.screenshot({ path: resolve(OUT, `${name}-${lang}-${width}-${scheme}.png`), fullPage: true });
-          /* Paper once per page and language, from the light scheme, the way a
-             reader's "Save as PDF" takes it — and at Letter's own width, which
-             is where the PDF's positions come from (places.spec.ts says the
-             same). Taken at the window's width instead, the places figure lands
-             on page 2 in Spanish and page 1 in English, and neither is what a
-             reader gets. */
-          if (width === 1280 && scheme === "light") {
-            await page.emulateMedia({ media: "print" });
-            await page.setViewportSize({ width: 816, height: 1056 });
-            await page.waitForTimeout(300);
-            writeFileSync(resolve(OUT, `${name}-${lang}-print.pdf`), await page.pdf({ format: "Letter", printBackground: true }));
-            const printOver = await page.evaluate(() => document.documentElement.scrollWidth - 816);
-            rows.push({ name, lang, width: "print", scheme: "paper", over: printOver, chips: null, heads: null, strip: null, readout: null, clipped: [] });
-          }
-          await page.close();
+        const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : 900 } });
+        await page.goto(`${BASE}${p.url}${p.url.includes("?") ? "&" : "?"}lang=${lang}`);
+        await p.ready(page).catch((e) => console.log(`  ${name} ${lang} ${width}: not ready: ${e.message.split("\n")[0]}`));
+        const m = await measure(page);
+        rows.push({ name, lang, width, ...m });
+        await page.screenshot({ path: resolve(OUT, `${name}-${lang}-${width}-light.png`), fullPage: true });
+        /* Paper once per page and language, the way a reader's "Save as PDF"
+           takes it, and at Letter's own width, which is where the PDF's
+           positions come from (places.spec.ts says the same). Taken at the window's width instead, the places figure lands
+           on page 2 in Spanish and page 1 in English, and neither is what a
+           reader gets. */
+        if (width === 1280) {
+          await page.emulateMedia({ media: "print" });
+          await page.setViewportSize({ width: 816, height: 1056 });
+          await page.waitForTimeout(300);
+          writeFileSync(resolve(OUT, `${name}-${lang}-print.pdf`), await page.pdf({ format: "Letter", printBackground: true }));
+          const printOver = await page.evaluate(() => document.documentElement.scrollWidth - 816);
+          rows.push({ name, lang, width: "print", over: printOver, chips: null, heads: null, strip: null, readout: null, clipped: [] });
         }
+        await page.close();
       }
     }
   }
@@ -124,9 +121,9 @@ try {
 }
 
 const cell = (g) => (g ? `${g.worst}L×${g.n}` : "—");
-console.log(`\n${"page".padEnd(11)}${"lang".padEnd(7)}${"w".padEnd(7)}${"scheme".padEnd(7)}${"over".padEnd(6)}${"chips".padEnd(8)}${"heads".padEnd(8)}${"strip".padEnd(8)}${"readout".padEnd(9)}clipped`);
+console.log(`\n${"page".padEnd(11)}${"lang".padEnd(7)}${"w".padEnd(7)}${"over".padEnd(6)}${"chips".padEnd(8)}${"heads".padEnd(8)}${"strip".padEnd(8)}${"readout".padEnd(9)}clipped`);
 for (const r of rows) {
-  console.log(`${r.name.padEnd(11)}${r.lang.padEnd(7)}${String(r.width).padEnd(7)}${r.scheme.padEnd(7)}${String(r.over).padEnd(6)}${cell(r.chips).padEnd(8)}${cell(r.heads).padEnd(8)}${cell(r.strip).padEnd(8)}${cell(r.readout).padEnd(9)}${r.clipped.join(" | ")}`);
+  console.log(`${r.name.padEnd(11)}${r.lang.padEnd(7)}${String(r.width).padEnd(7)}${String(r.over).padEnd(6)}${cell(r.chips).padEnd(8)}${cell(r.heads).padEnd(8)}${cell(r.strip).padEnd(8)}${cell(r.readout).padEnd(9)}${r.clipped.join(" | ")}`);
 }
 const bad = rows.filter((r) => r.over > 0 || r.clipped.length);
 console.log(`\n${rows.length} renders → ${OUT}`);
