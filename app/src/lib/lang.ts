@@ -1,17 +1,10 @@
-// The language switch (app/README.md § Languages: "the locale travels"):
-// one link per language in LANGUAGES other than the active one, each named
-// in its own language (Intl's autonym — "English", "Español" — never a
-// name a translator has to keep in every other file): the page's language
-// is the page, and a reader looking for theirs finds it by its own name,
-// which is the convention a switch is recognised by. A link is the page's
-// own address with `lang=` set, so the household, the what-ifs or the view
-// travel with the language; landing on it is a fresh page load in that
-// language, the one path every module resolves its catalog through
-// (lib/copy.ts). The switch's own label is copy (`shared.language.label`).
-// Sits in the ScenarioBar's top row, where two actions already share 390
-// pixels with the wordmark, and in the journalist masthead; never on paper.
+// Language names are autonyms: a reader always sees "English" in English.
+// The language travels with the current page's answers, comparisons and view.
 import { catalog, LANG_PARAM, LANGUAGES, languageName, locale } from "./copy.js";
 import { h } from "./dom.js";
+
+/** A native speaker must review the draft before we offer it publicly. */
+export const SPANISH_PUBLIC_READY = false;
 
 /** This page's address in another language: the search as it stands, `lang` set. */
 export const langHref = (tag: string): string => {
@@ -20,8 +13,17 @@ export const langHref = (tag: string): string => {
   return `?${q}${location.hash}`;
 };
 
-export function languageSwitch(): HTMLElement {
+export function languageSwitch(opts: { style?: "bm" | "hg"; showDraftLocales?: boolean } = {}): HTMLElement {
   const active = locale();
-  return h("nav", { class: "hg-lang hg-no-print", "aria-label": catalog.shared.language.label },
-    ...LANGUAGES.filter((tag) => tag !== active).map((tag) => h("a", { href: langHref(tag), lang: tag, hreflang: tag }, languageName(tag))));
+  const bm = opts.style === "bm";
+  const showSpanish = !bm || SPANISH_PUBLIC_READY || opts.showDraftLocales;
+  const links = LANGUAGES.filter(tag => tag !== active && (tag !== "es-US" || showSpanish));
+  return h("nav", {
+    ...(bm ? { class: "bm-row", "data-bm-lang": "", "data-bm-no-print": "" } : { class: "hg-lang hg-no-print" }),
+    "aria-label": catalog.shared.language.label,
+    hidden: links.length === 0,
+  }, ...links.map(tag => h("a", {
+    class: bm ? "bm-button bm-button--text" : undefined,
+    href: langHref(tag), lang: tag, hreflang: tag,
+  }, languageName(tag))));
 }

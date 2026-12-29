@@ -1692,6 +1692,7 @@
     },
     "county": {
       "county": "Condado de {name}",
+      "planningRegion": "Región de Planificación de {name}",
       "parish": "Parroquia de {name}",
       "municipio": "Municipio de {name}",
       "municipality": "Municipio de {name}",
@@ -1772,6 +1773,338 @@
       "issues": "Reportar un problema o hacer una pregunta",
       "run": "Datos actualizados el {date}, con {model}.",
       "privacy": "No guardamos lo que escribe. Sin registro y sin rastreo."
+    }
+  },
+  "bm": {
+    "brand": {
+      "name": "El Medidor de Beneficios",
+      "tagline": "Revísalo antes de decir que sí.",
+      "skipToAnswer": "Ir a la respuesta"
+    },
+    "nav": {
+      "label": "¿Para quién es el cálculo?",
+      "forMe": "Para mí",
+      "helpingSomeone": "Ayudo a otra persona",
+      "byState": "Por estado",
+      "tryWithYourPay": "Pruébalo con tu sueldo",
+      "editAnswers": "Cambiar respuestas",
+      "done": "Listo"
+    },
+    "footer": {
+      "label": "Acerca de El Medidor de Beneficios",
+      "scope": "Para familias que trabajan. Incluye ayuda para alimentos, dinero en efectivo, cobertura médica y cuidado infantil. Aún no incluye Medicare, SSI ni servicios para adultos mayores.",
+      "privacy": "No guardamos lo que escribes. No necesitas registrarte y no rastreamos tu actividad.",
+      "estimate": "Estas cifras son estimaciones basadas en reglas públicas. No representan una decisión de ninguna agencia.",
+      "rules": "Reglas vigentes al {date}, según PolicyEngine US {version}.",
+      "rulesUnversioned": "Reglas vigentes al {date}, según PolicyEngine US.",
+      "openSource": "Código abierto (AGPL-3.0).",
+      "code": "Ver el código",
+      "issues": "Reportar un problema o hacer una pregunta"
+    },
+    "provenance": {
+      "entered": "Lo que ingresaste",
+      "estimate": "Nuestra estimación",
+      "rentBasis": "Renta típica de una vivienda de dos habitaciones en {place} ({vintage}). Si sabes cuánto pagas, usa esa cantidad.",
+      "childcareBasis": "Costo típico del cuidado infantil en {place}. Si sabes cuánto pagas, usa esa cantidad.",
+      "hoursBasis": "Usamos 40 horas por semana. Cambia esa cifra si trabajas otro horario."
+    },
+    "setup": {
+      "title": "Revisa estos 6 puntos. Corrige lo que haga falta.",
+      "intro": "El cálculo depende de tus respuestas. No guardamos lo que escribes.",
+      "submit": "Ver la respuesta",
+      "q1Title": "1. Dónde vives",
+      "zipLabel": "Código postal",
+      "stateLabel": "O elige un estado",
+      "statePlaceholder": "Elige un estado",
+      "q2Title": "2. Quién vive contigo",
+      "adultsLabel": "Adultos",
+      "oneAdult": "1 adulto",
+      "twoAdults": "2 adultos (casados)",
+      "kidsCountLabel": "Menores de 18 años",
+      "kidAgeLabel": "Edad del menor {num}",
+      "kidAgePlaceholder": "De 0 a 17",
+      "kidsHint": "La edad influye en la ayuda para el cuidado infantil y las comidas escolares. Ingresa la edad de cada menor.",
+      "q3Title": "3. ¿Alguien en casa tiene Medicare o recibe SSI o beneficios de jubilación del Seguro Social?",
+      "yes": "Sí",
+      "no": "No",
+      "q4Title": "4. Sueldo y trabajo",
+      "payAmountLabel": "Sueldo antes de impuestos",
+      "payUnitLabel": "Por",
+      "units": {
+        "hour": "hora",
+        "week": "semana",
+        "month": "mes",
+        "year": "año"
+      },
+      "hoursLabel": "Horas por semana",
+      "heavyHoursLabel": "Horas en una semana con más trabajo (opcional)",
+      "heavyHoursHint": "Si tu horario varía, ingresa las horas de una semana normal y las de una semana con más trabajo para comparar las dos.",
+      "q5Title": "5. Ayuda que ya recibes",
+      "q5Hint": "Marca la ayuda que ya reciben en tu hogar.",
+      "helpSnap": "Dinero para alimentos ({name})",
+      "helpChildcare": "Ayuda para el cuidado infantil ({name})",
+      "helpMedicaid": "Cobertura médica ({name})",
+      "helpWic": "WIC",
+      "helpHousing": "Ayuda para la vivienda (vale o vivienda pública)",
+      "helpTanf": "Ayuda en efectivo ({name})",
+      "q6Title": "6. Gastos principales",
+      "childcareBillLabel": "Cuidado infantil, en dólares al mes",
+      "rentBillLabel": "Renta, en dólares al mes",
+      "rentNotSubtracted": "La renta influye en la ayuda para alimentos. No la restamos del dinero que te queda.",
+      "moreDetailsSummary": "Más detalles (otros ingresos, seguro médico del trabajo, ahorros y situación migratoria)",
+      "more": {
+        "age": "Tu edad",
+        "spouseAge": "Edad de tu cónyuge",
+        "spousePay": "Sueldo anual de tu cónyuge",
+        "ssdi": "Seguro por Incapacidad del Seguro Social (SSDI, dólares al mes)",
+        "childSupport": "Manutención que recibes para tus hijos (dólares al mes)",
+        "unemployment": "Beneficios por desempleo (dólares al mes)",
+        "savings": "Ahorros (saldo en el banco)",
+        "selfEmployed": "Trabajas por cuenta propia",
+        "employerCoverage": "Te ofrecen seguro médico en el trabajo",
+        "headStart": "Hay un menor inscrito en Head Start",
+        "energyAssistance": "Ayuda para pagar la calefacción (LIHEAP)",
+        "heatInRent": "La renta incluye la calefacción",
+        "ccdfEnrolled": "Ya recibes ayuda para el cuidado infantil (se aplican las reglas para conservarla)",
+        "youDisabled": "Tienes una discapacidad",
+        "spouseDisabled": "Tu cónyuge tiene una discapacidad",
+        "childDisabled": "El menor {num} tiene una discapacidad",
+        "youStatus": "Tu situación migratoria",
+        "spouseStatus": "Situación migratoria de tu cónyuge",
+        "yearsInUs": "Años en EE. UU."
+      },
+      "errors": {
+        "place": "Ingresa un código postal de 5 dígitos o elige un estado.",
+        "kidAge": "Ingresa una edad de 0 a 17 años para el menor {num}.",
+        "medicare": "Elige Sí o No en la pregunta sobre Medicare, SSI o la jubilación del Seguro Social.",
+        "payRange": "Ingresa un sueldo de {min} a {max}. Esta página cubre sueldos de hasta {axisTop} al año.",
+        "hoursRange": "Ingresa de 1 a 80 horas por semana, sin pasar de {axisTop} al año.",
+        "heavyHoursRange": "Ingresa más horas que en una semana normal, hasta un máximo de 80, o deja el campo en blanco.",
+        "nonNegative": "Ingresa 0 o una cantidad mayor."
+      }
+    },
+    "compare": {
+      "label": "Comparar",
+      "groupLabel": "Sueldo para comparar",
+      "now": "Ahora",
+      "raiseHourly": "+{amount}/h",
+      "heavyWeeks": "Semanas con más trabajo",
+      "keepsMoreAgain": "Vuelve a quedar más dinero",
+      "otherLabel": "Otro sueldo por hora",
+      "otherPlaceholder": "Otro",
+      "perHourShort": "/h"
+    },
+    "verdict": {
+      "nowHeadline": "Con {pay}, {who, select, self {te quedan} other {le quedan}} unos {monthly} al mes{hasRefund, select, yes {, más {refund} al declarar los impuestos} other {}}",
+      "nowBracketHeadline": "Con {pay}, {who, select, self {te quedan} other {le quedan}} unos {near} o unos {far} al mes",
+      "nowAverage": "Eso equivale a un promedio de {average} al mes.",
+      "nextDropAhead": "La próxima reducción ocurre entre {from} y {to}, cuando {cause}.",
+      "noDropsAhead": "No hay más reducciones hasta {axisTop} al año, el máximo que muestra esta página.",
+      "compareHeadline": "{lead} {paycheck}{taxTime}",
+      "compareLeadPay": "Con {pay}, {who, select, self {te} other {le}}",
+      "compareLeadHeavy": "Con {hours} horas todas las semanas a {pay}, {who, select, self {te} other {le}}",
+      "comparePaycheckDelta": "quedarían unos {amount} {dir, select, up {más} other {menos}} al mes que {than}",
+      "comparePaycheckSame": "quedaría casi lo mismo al mes que {than}",
+      "compareTaxTime": "{sameDir, select, yes { y} other {, pero}} el reembolso de impuestos sería unos {amount} {dir, select, up {mayor} other {menor}}",
+      "compareBracketHeadline": "{lead} quedarían unos {near} o unos {far} en comparación con {than}",
+      "compareEarned": "{who, select, self {Ganarías} other {Ganaría}} {amount} {dir, select, up {más} other {menos}} al mes.",
+      "compareWithRefund": "Al incluir el reembolso, {who, select, self {te quedaría} other {le quedaría}} {dir, select, even {casi lo mismo} up {un promedio de {amount} más al mes} other {un promedio de {amount} menos al mes}}.",
+      "compareBiggestChange": "Aparte del sueldo, el cambio más grande es que {change}.",
+      "besideDropDetail": "{cause} en algún punto entre {from} y {to}. Con un sueldo de {pay}, no sabemos si la reducción ya se aplica.",
+      "nowBesideDropCaveat": "Con el sueldo actual, el cálculo supone que la reducción ya se aplicó.",
+      "notCounted": "El cálculo no incluye la ayuda para quienes tienen Medicare o reciben SSI o beneficios de jubilación del Seguro Social."
+    },
+    "receipt": {
+      "titleSelf": "En qué se va el dinero",
+      "titleHelper": "Comparación del dinero de cada mes",
+      "caption": "Dinero que entra y sale cada mes",
+      "eachMonthCol": "Cada mes",
+      "totalKept": "{who, select, self {Te queda} other {Le queda}}",
+      "ofThatEachMonth": "De ese total, cada mes",
+      "onceAtTaxTime": "Y una vez al año, al declarar los impuestos",
+      "afterTheDrop": "después de la reducción",
+      "legacyBaselineBadge": "estimación de 2026 para familias que solicitan ayuda por primera vez",
+      "legacyBaselineNote": "El cálculo en línea no está disponible. Mostramos la estimación de referencia de 2026 y calculamos los impuestos a partir del total.",
+      "rows": {
+        "pay": "Sueldo del trabajo",
+        "spousePay": "Sueldo del cónyuge",
+        "akPfd": "Dividendo del Fondo Permanente de Alaska",
+        "taxes": "Impuestos",
+        "taxesNote": "de nómina, federales y estatales",
+        "credits": "Créditos tributarios",
+        "creditsNote": "EITC y CTC, que se pagan una vez al año",
+        "snap": "Dinero para alimentos ({name})",
+        "schoolmeals": "Comidas escolares",
+        "childcare": "Ayuda para el cuidado infantil ({name})",
+        "housing": "Ayuda para la vivienda",
+        "tanf": "Ayuda en efectivo ({name})",
+        "wic": "WIC",
+        "ssi": "SSI",
+        "headstart": "Head Start",
+        "liheap": "Ayuda para pagar la calefacción",
+        "otherBenefits": "Otras ayudas",
+        "otherBenefitsWithNonWage": "incluye SSDI, manutención de los hijos o beneficios por desempleo",
+        "medicalOOP": "Primas del seguro médico",
+        "childcareBill": "Costo del cuidado infantil"
+      },
+      "taxSubLines": {
+        "federalIncomeTax": "Impuesto federal sobre los ingresos",
+        "employeePayrollTax": "Impuestos de nómina (FICA y estatales)",
+        "selfEmploymentTax": "Impuesto sobre el trabajo por cuenta propia",
+        "stateIncomeTax": "Impuesto estatal sobre los ingresos",
+        "localAndOtherTax": "Impuestos locales y otros impuestos"
+      },
+      "changeDesc": {
+        "ends": "{name} {plural, select, yes {se acaban} other {se acaba}}",
+        "goesAway": "{name} {plural, select, yes {desaparecen} other {desaparece}}",
+        "starts": "{name} {plural, select, yes {empiezan} other {empieza}} con {amount} al mes",
+        "moves": "{name} {plural, select, yes {suman} other {suma}} {amount} {dir, select, up {más} other {menos}} al mes"
+      }
+    },
+    "programs": {
+      "title": "Hasta qué sueldo dura cada ayuda",
+      "scaleNote": "De $0 a {axisTop} al año. La línea indica el sueldo actual. A la derecha aparece la cantidad mensual que se recibe ahora.",
+      "covered": "con cobertura",
+      "notCovered": "Sin cobertura por ahora.",
+      "nothingNow": "Por ahora, nada.",
+      "couldNote": "podría recibir la ayuda si se inscribe",
+      "lastsPastAxis": "Continúa por encima de {axisTop} al año.",
+      "toPay": "hasta {pay}",
+      "legendOn": "{who, select, self {Ya la recibes} other {Ya la recibe}}",
+      "legendOff": "No se recibe con este sueldo",
+      "legendCould": "Podría recibirla si se inscribe",
+      "ccdfModelGap": "Para calcular la ayuda para el cuidado infantil en {state}, usamos el límite de ingresos para familias nuevas. El cálculo aún no incluye las reglas para quienes ya reciben la ayuda."
+    },
+    "drops": {
+      "title": "Qué pasa con cada reducción",
+      "titleAhead": "Las próximas reducciones",
+      "itemBody": "{cause}. Con {to} al año, {who, select, self {te quedarían} other {le quedarían}} unos {loss} menos al mes que con {from}.",
+      "newFamilyNote": "Las familias nuevas dejan de recibir ayuda antes, al llegar a {limit} al año.",
+      "deferredBadge": "Se aplica más adelante, {until}",
+      "immediateBadge": "Se aplica al recibir el aumento"
+    },
+    "reports": {
+      "title": "A quién avisar del aumento",
+      "federalFloorNote": "Esta es la regla federal básica. Confirma los plazos de tu estado con la oficina local.",
+      "askPrompt": "¿Tienes dudas? Llama y pregunta «{question}»",
+      "callOffice": "Llama a {office}",
+      "call211": "Llama al 211 para recibir ayuda local gratuita",
+      "stateWebsite": "Sitio web de beneficios del estado ({agency})"
+    },
+    "unclaimed": {
+      "title": "Con {program}, {who, select, self {podrías recibir} other {podría recibir}} unos {amount} al mes",
+      "titleAnon": "Pregunta por la ayuda de {program}",
+      "detail": "{who, select, self {Dijiste que no te has inscrito. Quizás califiques si ganas} other {Según las respuestas, la persona no se ha inscrito. Quizás califique si gana}} hasta unos {until} al año.",
+      "detailAnon": "Una familia de este tamaño podría calificar si gana hasta unos {until} al año.",
+      "onHandout": "Incluido en la hoja",
+      "addToHandout": "Agregar a la hoja",
+      "waitlistTitle": "Programas con lista de espera que no sumamos al total",
+      "waitlistHousing": "En la mayoría de las zonas hay largas listas de espera para los vales de vivienda y la vivienda pública. Solo contamos esta ayuda si ya la recibes.",
+      "waitlistChildcare": "En muchos condados hay listas de espera para recibir ayuda con el cuidado infantil ({name}). Solo la contamos si ya la recibes.",
+      "waitlistHeadStart": "Los cupos de Head Start son limitados en cada zona. Solo contamos esta ayuda si tu hijo ya está inscrito."
+    },
+    "hours": {
+      "title": "Con cuántas horas queda más dinero",
+      "flatRangeLead": "A {wage} por hora, si trabajas de {from} a {to} horas por semana te queda casi lo mismo. La diferencia es de hasta {within} al mes. El máximo es de {best} con {bestHours} horas.",
+      "singleBestLead": "A {wage} por hora, comparamos jornadas de {first} a {last} horas por semana. Con {bestHours} horas te queda la mayor cantidad, unos {best} al mes.",
+      "footnote": "El cálculo supone que todas las semanas son iguales y que las horas solo cambian el sueldo. Algunos programas también tienen sus propias reglas sobre las horas de trabajo."
+    },
+    "stop": {
+      "headline": "Aún no podemos calcular la ayuda para esa persona",
+      "body": "Alguien en casa tiene Medicare o recibe SSI o beneficios de jubilación del Seguro Social. Esos beneficios tienen otras reglas y el cálculo para esa persona saldría mal.",
+      "kidsNote": "Los menores de la casa aún podrían recibir ayuda para alimentos, cobertura médica y comidas escolares.",
+      "freeHelp": "Hay ayuda gratuita en tu zona para quienes tienen Medicare o reciben SSI o beneficios del Seguro Social.",
+      "eldercare": "Localizador de servicios para adultos mayores (Eldercare Locator), 1-800-677-1116",
+      "ship": "Ayuda con Medicare en shiphelp.org",
+      "changeAnswer": "Cambiar esa respuesta",
+      "continueAnyway": "Continuar de todos modos"
+    },
+    "helper": {
+      "pinButton": "Fijar {label}",
+      "clearPins": "Quitar las comparaciones fijas",
+      "printHandout": "Imprimir la hoja",
+      "anonymousToggle": "Omitir el nombre, el sueldo y las respuestas",
+      "pinnedToast": "Se fijó la comparación junto al sueldo actual."
+    },
+    "handout": {
+      "anonTitle": "Qué cambia cuando sube el sueldo",
+      "anonSubtitle": "Para {household} en {place}, con una jornada de {hours} horas por semana."
+    },
+    "share": {
+      "title": "Compartir",
+      "copyWithAnswers": "Copiar enlace con mis respuestas",
+      "copyWithAnswersDetail": "Quien tenga el enlace podrá ver lo que escribiste.",
+      "copyBlank": "Copiar enlace sin respuestas",
+      "copyBlankDetail": "Abre las preguntas en blanco, sin ningún dato tuyo.",
+      "copiedAnswers": "Enlace copiado. Quien lo tenga podrá ver estas respuestas.",
+      "copiedBlank": "Se copió el enlace sin respuestas."
+    },
+    "method": {
+      "title": "Cómo calculamos estas cifras",
+      "kept": "Sumamos el sueldo y los beneficios. Restamos los impuestos, las primas del seguro médico y el costo del cuidado infantil. No restamos la renta.",
+      "assumes": "Suponemos que la familia ya recibe ayuda para el cuidado infantil y no tiene seguro médico a través del trabajo. En algunos condados hay listas de espera.",
+      "careLimit": "Aquí la ayuda para el cuidado infantil termina al llegar al límite de ingresos para quienes ya la reciben. Para las familias nuevas, el límite suele ser más bajo.",
+      "monthly": "Dividimos el total anual entre 12 y suponemos que todas las semanas son iguales. Si tu horario varía, compara una semana normal con una de más trabajo.",
+      "taxCredits": "Solo incluimos como créditos tributarios la parte que recibes como reembolso una vez al año, al declarar los impuestos. El resto ya reduce la cantidad que aparece en la línea de impuestos.",
+      "gridStep": "Aplicamos las reglas de 2026 a cada aumento de $1,000 en el sueldo anual. Por eso indicamos entre qué sueldos ocurre una reducción, sin dar una cifra exacta."
+    },
+    "places": {
+      "findStateTitle": "Busca tu estado",
+      "findStateNote": "Qué parte del costo del cuidado infantil se cubre a medida que el sueldo anual sube de $0 a {axisTop}",
+      "howToRead": "La altura total representa el costo completo. La cifra indica el sueldo anual en el que se acaba la ayuda. Un borde derecho vertical indica que se acaba de golpe. Si el límite es más bajo para las familias nuevas, una línea blanca lo señala.",
+      "fourWaysTitle": "Cuatro ejemplos de cómo cambia la ayuda",
+      "whatToKnowTitle": "Lo que debes saber",
+      "everyStateTableTitle": "Todos los estados en una tabla",
+      "everyCurveTitle": "La curva de cada estado",
+      "takeAwayTitle": "Usa estos datos en un artículo o una publicación",
+      "saveMap": "Guardar el mapa",
+      "saveChart": "Guardar la gráfica",
+      "saveRaise": "Guardar esta gráfica",
+      "copyCitation": "Copiar la cita",
+      "downloadData": "Descargar los datos",
+      "seeEveryState": "Ver todos los estados",
+      "stateProfileTab": "El estado en 7 preguntas",
+      "stateStoryTab": "Comparación entre estados",
+      "firstStateNone": "Todos los estados",
+      "secondStateNone": "Comparar con...",
+      "anchorRoles": {
+        "mostLasts": "Mucha ayuda que dura",
+        "mostStops": "Mucha ayuda que se acaba de golpe",
+        "soonestStops": "Se acaba pronto y de golpe",
+        "fades": "Disminuye poco a poco"
+      },
+      "endingWords": {
+        "lasts": "continúa por encima de {axisTop} al año",
+        "stops": "dura hasta los {ends} al año y se acaba de golpe",
+        "fades": "disminuye poco a poco hasta acabarse al llegar a {ends} al año"
+      }
+    },
+    "profile": {
+      "badges": {
+        "known": "Lo sabemos",
+        "partial": "En parte",
+        "notYet": "Aún no"
+      },
+      "questions": {
+        "enough": "¿Alcanza para vivir?",
+        "adds": "¿Cuánto aporta la ayuda?",
+        "climb": "Cuando sube el sueldo, ¿le queda más dinero a la familia?",
+        "ends": "¿Cómo se acaba la ayuda?",
+        "reach": "¿Quién la recibe en la práctica?",
+        "affected": "¿A cuántas familias afecta?",
+        "who": "¿Quién puede cambiar las reglas y cuánto costaría?"
+      },
+      "notYetPrefix": "Aún no se sabe:",
+      "suppressedCell": "El Censo tiene muy pocos datos sobre este tipo de familia en {state}. Dejamos la casilla en blanco. Eso no significa que el valor sea cero.",
+      "moeBand": "Con un nivel de confianza del 90 %, el margen de error es de más o menos {moe}."
+    },
+    "errors": {
+      "loading": "Estamos calculando cuánto te quedaría con distintos sueldos...",
+      "title": "No pudimos calcular tu resultado.",
+      "rateLimited": "Ya van varios intentos seguidos. Espera un minuto y vuelve a intentarlo.",
+      "busy": "El servicio está ocupado. Vuelve a intentarlo en unos segundos.",
+      "other": "El servicio no respondió. No guardamos nada de lo que escribiste. Vuelve a intentarlo en un minuto.",
+      "tryAgain": "Volver a intentarlo"
     }
   }
 }
