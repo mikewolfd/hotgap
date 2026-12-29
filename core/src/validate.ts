@@ -87,6 +87,7 @@ export function validateAnswers(input: unknown): Validation {
   if (youYearsInUs === false) return reject("youYearsInUs");
   if (spouseYearsInUs === false) return reject("spouseYearsInUs");
   if (a.selfEmployed !== undefined && typeof a.selfEmployed !== "boolean") return reject("selfEmployed");
+  if (a.ccdfEnrolled !== undefined && typeof a.ccdfEnrolled !== "boolean") return reject("ccdfEnrolled");
   if (a.savings !== undefined && !money(a.savings)) return reject("savings");
   for (const flag of ["getsSnap", "getsTanf", "getsMedicaid", "getsWic"] as const) {
     if (a[flag] !== undefined && typeof a[flag] !== "boolean") return reject(flag);
@@ -128,6 +129,7 @@ export function validateAnswers(input: unknown): Validation {
       getsHeadStart: a.getsHeadStart === true,
       getsHousing: a.getsHousing === true,
       getsChildcareSubsidy: a.getsChildcareSubsidy === true,
+      ...(a.ccdfEnrolled !== undefined ? { ccdfEnrolled: a.ccdfEnrolled } : {}),
       getsEnergyAssistance: a.getsEnergyAssistance === true,
       heatInRent: a.heatInRent === true,
       getsSnap: a.getsSnap !== false,

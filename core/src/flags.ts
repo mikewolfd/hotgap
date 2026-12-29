@@ -27,6 +27,10 @@ export const HOUSEHOLD_FLAGS = {
   "years-in-us": { type: "string" }, "spouse-years-in-us": { type: "string" },
   "no-snap": { type: "boolean" }, "no-tanf": { type: "boolean" }, "no-medicaid": { type: "boolean" }, "no-wic": { type: "boolean" },
   "employer-coverage": { type: "boolean" },
+  "heavy-hours": { type: "string" },
+  "medicare-stop": { type: "boolean" },
+  "continue-anyway": { type: "boolean" },
+  "ccdf-enrolled": { type: "boolean" },
 } as const;
 
 export type HouseholdFlagName = keyof typeof HOUSEHOLD_FLAGS;
@@ -78,6 +82,7 @@ export function rawAnswersFromFlags(f: HouseholdFlags): Record<string, unknown> 
     getsHeadStart: f["head-start"] === true,
     getsHousing: f.housing === true,
     getsChildcareSubsidy: f["childcare-subsidy"] === true,
+    ...(f["ccdf-enrolled"] === true ? { ccdfEnrolled: true } : {}),
     getsEnergyAssistance: f["energy-assistance"] === true,
     heatInRent: f["heat-in-rent"] === true,
     hasEmployerCoverage: f["employer-coverage"] === true,

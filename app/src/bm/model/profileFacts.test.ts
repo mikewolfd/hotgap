@@ -1,0 +1,94 @@
+import { expect, it } from "vitest";
+import { ARCHETYPES, fpl2026, loadSummary, reachCell, STATE_CODES, stateDefaults, stateEmpiricalFor } from "@hotgap/core";
+import { buildStateProfileViewModel, evaluatedStateCurve, perMonth } from "./index.js";
+
+const summary = loadSummary();
+const rulesMeta = { date: summary.generated.slice(0, 10), version: summary.model?.version ?? null };
+const profile = (code: string, familyId = "single-2") => buildStateProfileViewModel({
+  curve: evaluatedStateCurve(code, familyId), familyId, monthlyRent: stateDefaults(code).monthlyRent,
+  empirical: stateEmpiricalFor(code), rulesMeta,
+});
+
+it("uses the 2026 guideline for each household and the actual endpoint, including Alaska and Hawaii", () => {
+  for (const [code, exact] of [["AK", 34150], ["HI", 31420], ["CO", 27320]] as const) {
+    const vm = profile(code);
+    expect(vm.fplAnnual).toBe(exact);
+    expect(vm.lineAnnual).toBe(Math.round(exact / 1000) * 1000);
+    expect(vm.twiceAnnual).toBe(Math.round(2 * exact / 1000) * 1000);
+    expect(vm.figure.keptSeries.at(-1)!.annualPay).toBe(vm.axisTop);
+    if (code !== "CO") expect(vm.axisTop).toBeGreaterThan(150000);
+  }
+});
+
+it("reports known IRS and USDA figures, isolates Colorado's child care observations and keeps earnings margins on earnings", () => {
+  for (const code of STATE_CODES) {
+    const vm = profile(code);
+    const data = stateEmpiricalFor(code)!;
+    expect(vm.countyName.length).toBeGreaterThan(0);
+    expect(vm.questions.map(q => q.question.key)).toEqual(["enough", "adds", "climb", "ends", "reach", "affected", "who"].map(id => "profile.questions." + id));
+    const [,,,, participation, reach, decisions] = vm.questions;
+    expect(participation.rows[0]).toMatchObject({ badgeText: "We know", amountText: data.eitcParticipation.value + "%" });
+    expect(participation.rows[1].amountText).toBe(data.snapTakeUp.value + "%");
+    expect(participation.citations.some(c => c.url.includes("irs.gov"))).toBe(true);
+    const evidence = JSON.stringify([participation, decisions]);
+    if (code === "CO") {
+      expect(evidence).toContain("14,517");
+      expect(evidence).toContain("20,099");
+      expect(evidence).toContain("117,000,000");
+      expect(participation.rows[2].badgeText).toBe("Partly");
+    } else {
+      expect(evidence).not.toMatch(/14,517|20,099|117,000,000|Colorado|CCCAP|colorado\.gov/);
+      expect(participation.rows[2].badgeText).toBe("Not yet");
+    }
+    expect(vm.reach).toEqual(data.reach.cells["single-2"]);
+    if (vm.reach!.medianBounds90) {
+      expect(reach.notes[0].key).toBe("profile.moeBand");
+      for (const bound of vm.reach!.medianBounds90) expect(reach.rows[2].sublabel).toContain(bound.toLocaleString("en-US"));
+    }
+    expect(JSON.stringify(vm)).not.toContain(String.fromCharCode(8212));
+  }
+  const mismatch = buildStateProfileViewModel({ familyId: "single-2", curve: evaluatedStateCurve("AK", "single-2"),
+    monthlyRent: 900, rulesMeta, empirical: stateEmpiricalFor("CO") });
+  expect(mismatch.questions[4].status).toBe("not_yet");
+  expect(JSON.stringify(mismatch)).not.toContain("Colorado");
+});
+
+it("preserves exactly three suppressed Census cells with no invented count, across every surveyed shape", () => {
+  const suppressed: string[] = [];
+  for (const code of STATE_CODES) for (const a of ARCHETYPES.filter(a => !a.id.endsWith("-nosub"))) {
+    const vm = profile(code, a.id), q = vm.questions[5];
+    expect(vm.fplAnnual).toBe(fpl2026(code, 1 + Number(a.married) + a.childAges.length));
+    if (reachCell(code, a.id) === null) {
+      suppressed.push(code + "/" + a.id);
+      expect(q).toMatchObject({ status: "not_yet", badgeText: "Not yet", rows: [], answer: null });
+      expect(q.missingNotes[0].key).toBe("profile.suppressedCell");
+      expect(vm.reach).toMatchObject({ status: "suppressed", households: null, n: null, medianEarnings: null, medianBounds90: null });
+    } else {
+      expect(vm.reach!.households).toBeGreaterThan(0);
+      expect(q.rows[0].amountText).toBe(vm.reach!.households!.toLocaleString("en-US"));
+    }
+  }
+  expect(suppressed.sort()).toEqual(["DC/married-2", "DC/single-3", "ME/single-3"]);
+}, 20000);
+
+it("stacks only cash and credits and preserves gaps in coverage", () => {
+  const curve = evaluatedStateCurve("CO", "single-2");
+  curve.points = curve.points.map((p, i) => ({ ...p, programs: { ...p.programs, medicaid: i === 1 || i === 3 ? 50000 : 0 }, childPrograms: {} }));
+  const vm = buildStateProfileViewModel({ curve, familyId: "single-2", monthlyRent: 1800, rulesMeta });
+  expect(vm.figure.coverageRanges.filter(r => r.label.startsWith("Adults")).map(r => r.fromAnnual)).toEqual([1000, 3000]);
+  expect(vm.figure.keptSeries[1].monthly).toBe(perMonth(curve.points[1].netIncome));
+  expect(vm.figure.stackedHelp.at(-1)!.series[1].top).toBeLessThan(perMonth(50000));
+});
+
+it("uses the first and last available pay when a profile covers only a narrow range", () => {
+  const curve = evaluatedStateCurve("CO", "single-2");
+  for (const [first, last, lowerPay, upperPay] of [[30, 42, 30000, 42000], [5, 10, 10000, 10000], [60, 62, 60000, 60000]]) {
+    const points = curve.points.slice(first, last + 1);
+    const vm = buildStateProfileViewModel({ curve: { ...curve, points, axisTop: points.at(-1)!.earnings },
+      familyId: "single-2", monthlyRent: 1800, rulesMeta });
+    expect(vm.lineAnnual).toBe(lowerPay);
+    expect(vm.twiceAnnual).toBe(upperPay);
+    expect(vm.questions[2].status).toBe(lowerPay === upperPay ? "not_yet" : "known");
+    expect(JSON.stringify(vm)).not.toMatch(/NaN|Infinity|pay doubles/);
+  }
+});

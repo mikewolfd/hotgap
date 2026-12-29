@@ -1,0 +1,90 @@
+import { expect, it } from "vitest";
+import { buildPEPayload, childcareMonthlyFor, HOUSEHOLD_FLAGS, stateDefaults, validateAnswers, type HouseholdFlags } from "@hotgap/core";
+import { buildCalcHref, parseCalcUrl } from "./url.js";
+import { emptySetup, flagsFromSetup, isCompleteUrlFlags, setupFromFlags, validateSetup, withChildCount, withChildcareSubsidy } from "./setup.js";
+
+it("requires each age, a Medicare answer and confirmation of current help", () => {
+  const draft = withChildCount({ ...emptySetup(), zip: "80903", payAmount: "18.27" }, 2);
+  expect(draft.childAges).toEqual([null, null]);
+  const r = validateSetup(draft);
+  expect(!r.ok && r.errors.map(e => e.field)).toEqual(["childAges", "childAges", "medicareStop", "confirmedCurrentHelp"]);
+  for (const age of [null, -1, 18, 3.5, NaN]) {
+    const v = validateSetup({ ...draft, childAges: [7, age], medicareStop: false, confirmedCurrentHelp: true });
+    expect(!v.ok && v.errors[0]).toMatchObject({ field: "childAges", index: 1 });
+  }
+  const v = validateSetup(withChildcareSubsidy({ ...draft, childAges: [17, 0], medicareStop: false, confirmedCurrentHelp: true }, true));
+  expect(v.ok).toBe(true);
+  if (!v.ok) return;
+  expect(v.flags).toMatchObject({ "childcare-subsidy": true, "ccdf-enrolled": true, "no-snap": true });
+  expect(v.answers).toMatchObject({ ccdfEnrolled: true, state: "CO", monthlyRent: stateDefaults("CO").monthlyRent,
+    monthlyChildcare: childcareMonthlyFor(stateDefaults("CO"), 0), childAges: [0, 17] });
+  expect(v.provenance.rent.basis?.params?.place).toBe("El Paso County");
+  expect(v.provenance.hours.tag).toBe("estimate");
+  expect(v.provenance.currentHelp.tag).toBe("entered");
+  expect(buildPEPayload(v.answers)).not.toEqual(buildPEPayload({ ...v.answers, ccdfEnrolled: false }));
+});
+
+it("covers all flag names including the legacy annual shorthand, without changing legacy take-up", () => {
+  const flags: HouseholdFlags = {
+    zip: "80903", state: "CO", county: "08041", age: "31", married: true, "spouse-age": "32",
+    kids: "7,3", "kids-disabled": "1,0", disabled: true, "spouse-disabled": true, rent: "0", childcare: "100",
+    pay: "18.27", unit: "week", hours: "35", "spouse-earnings": "20000", ssdi: "400", "child-support": "30",
+    unemployment: "100", "head-start": true, housing: true, "childcare-subsidy": true, "energy-assistance": true,
+    "heat-in-rent": true, "self-employed": true, savings: "3000", status: "lpr", "spouse-status": "tps",
+    "years-in-us": "2", "spouse-years-in-us": "4", "no-snap": true, "no-tanf": true, "no-medicaid": true,
+    "no-wic": true, "employer-coverage": true, "heavy-hours": "45", "medicare-stop": true, "continue-anyway": true,
+    "ccdf-enrolled": true,
+  };
+  expect(Object.keys({ ...flags, earnings: "1" }).sort()).toEqual(Object.keys(HOUSEHOLD_FLAGS).sort());
+  const s = setupFromFlags(flags);
+  expect(flagsFromSetup(s)).toEqual(flags);
+  expect(validateSetup(s)).toMatchObject({ ok: true, provenance: { rent: { tag: "entered" }, hours: { tag: "entered" } } });
+  const legacy = setupFromFlags({ state: "CT", county: "09110", earnings: "35000", "childcare-subsidy": true });
+  expect(legacy).toMatchObject({ payUnit: "year", medicareStop: false, confirmedCurrentHelp: true, getsSnap: true,
+    ccdfEnrolled: false, countyName: "Capitol Planning Region" });
+  expect(flagsFromSetup(legacy)).not.toHaveProperty("ccdf-enrolled");
+  expect(isCompleteUrlFlags({ zip: "80903", kids: "3,,7", pay: "19" })).toBe(false);
+  expect(isCompleteUrlFlags({ state: "CO" })).toBe(false);
+});
+
+it("rejects invalid hours, over-axis pay, state mismatches and invalid detail fields", () => {
+  const s = setupFromFlags({ state: "AK", pay: "67.20", hours: "40", kids: "0,3" });
+  for (const heavyHours of [0, 40, 45.5, 81]) expect(validateSetup({ ...s, heavyHours }).ok).toBe(false);
+  expect(validateSetup({ ...s, hoursPerWeek: 81 }).ok).toBe(false);
+  expect(validateSetup({ ...s, monthlyRent: -1 }).ok).toBe(false);
+  expect(validateSetup({ ...s, zip: "80903" }).ok).toBe(false);
+  expect(validateSetup(s, { axisTop: 100000 }).ok).toBe(false);
+  expect(validateSetup(s, { axisTop: 230000 }).ok).toBe(true);
+});
+
+it("shares only entered costs and hours while evaluating the same defaults after reopening", () => {
+  const s = { ...setupFromFlags({ zip: "80903", pay: "19", kids: "3,7" }), state: "", countyFips: null, countyName: null };
+  const defaults = stateDefaults("CO");
+  const childcare = childcareMonthlyFor(defaults, 3) + childcareMonthlyFor(defaults, 7);
+  const estimates = { monthlyRent: defaults.monthlyRent, monthlyChildcare: childcare, hoursPerWeek: 40 };
+  for (const entered of [false, true]) {
+    const setup = { ...s, ...estimates, userEnteredRent: entered, userEnteredChildcare: entered, userEnteredHours: entered };
+    const v = validateSetup(setup);
+    if (!v.ok) throw Error(JSON.stringify(v.errors));
+    expect(v.answers).toMatchObject({ state: "CO", countyFips: "08041", monthlyRent: defaults.monthlyRent,
+      monthlyChildcare: childcare, annualEarnings: 39520 });
+    expect(validateAnswers(v.answers)).toEqual({ ok: true, value: v.answers });
+    for (const flags of [flagsFromSetup(setup), v.flags]) {
+      for (const key of ["rent", "childcare", "hours"]) expect(Object.hasOwn(flags, key)).toBe(entered);
+      const href = buildCalcHref("citizen", { ...parseCalcUrl(""), flags });
+      const next = validateSetup(setupFromFlags(parseCalcUrl(href.split("?")[1]).flags));
+      if (!next.ok) throw Error(JSON.stringify(next.errors));
+      expect(next.answers).toEqual(v.answers);
+      expect(buildPEPayload(next.answers)).toEqual(buildPEPayload(v.answers));
+      for (const field of ["rent", "childcare", "hours"] as const) {
+        expect(next.provenance[field].tag).toBe(entered ? "entered" : "estimate");
+      }
+    }
+  }
+  const v = validateSetup(s);
+  if (!v.ok) throw Error(JSON.stringify(v.errors));
+  expect(v.flags).not.toHaveProperty("rent");
+  expect(v.flags).not.toHaveProperty("childcare");
+  expect(v.answers).toMatchObject({ monthlyRent: defaults.monthlyRent, monthlyChildcare: childcare });
+  expect(validateSetup(setupFromFlags(v.flags)).provenance).toEqual(v.provenance);
+});

@@ -1,3 +1,4 @@
+import { parseArgs } from "node:util";
 import { describe, expect, it } from "vitest";
 import { flagsFromSearchParams, HOUSEHOLD_FLAGS, rawAnswersFromFlags, searchParamsFromFlags } from "./flags.js";
 import { validateAnswers } from "./validate.js";
@@ -24,6 +25,19 @@ describe("rawAnswersFromFlags", () => {
 });
 
 describe("flags ⇄ URL query", () => {
+  it("shares all 40 flags with the CLI and forwards only enrollment to the engine", () => {
+    const names = Object.keys(HOUSEHOLD_FLAGS);
+    expect(names).toHaveLength(40);
+    expect(names.filter(k => ["compare", "pin", "whatif", "household", "anon", "hide-unclaimed", "lang", "json", "help", "offline", "family", "raise", "view", "with"].includes(k))).toEqual([]);
+    const args = ["--heavy-hours", "48", "--medicare-stop", "--continue-anyway", "--ccdf-enrolled"];
+    const { values } = parseArgs({ args, options: HOUSEHOLD_FLAGS });
+    const q = searchParamsFromFlags(values);
+    expect(q.toString()).toBe("heavy-hours=48&medicare-stop=1&continue-anyway=1&ccdf-enrolled=1");
+    expect(flagsFromSearchParams(q)).toEqual(values);
+    expect(rawAnswersFromFlags(values)).toEqual({ ...rawAnswersFromFlags({}), ccdfEnrolled: true });
+    expect(rawAnswersFromFlags({ "childcare-subsidy": true })).not.toHaveProperty("ccdfEnrolled");
+    expect(flagsFromSearchParams(new URLSearchParams("heavy-hours=&medicare-stop=0&continue-anyway=false&ccdf-enrolled=0"))).toEqual({});
+  });
   it("round-trips, writing only what was said", () => {
     const flags = flagsFromSearchParams(new URLSearchParams("zip=94110&kids=3%2C7&pay=30000&unit=year&married&housing=1&disabled=0&rent="));
     expect(flags).toEqual({ zip: "94110", kids: "3,7", pay: "30000", unit: "year", married: true, housing: true });
