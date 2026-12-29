@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import test, { describe } from "node:test";
-import { open, openEverything, pathTo, shots, views } from "./browser.mjs";
+import { open, openEverything, pathTo, preview, shots, views } from "./browser.mjs";
 
 const reader = readFileSync(pathTo("@guidepup/virtual-screen-reader/browser.js"), "utf8");
 
@@ -35,6 +35,20 @@ describe("reading through", { concurrency: true }, () => {
       assert.equal(heard.at(-1), "end of document");
       for (const landmark of ["banner", "main", "contentinfo"]) assert.ok(heard.includes(landmark), landmark);
     });
+  }
+});
+
+test("each profile question is heard with its evidence label and source in reading order", async () => {
+  const page = await preview("ProfileCard");
+  await startReader(page);
+  const heard = (await readAll(page)).join("\n");
+  const parts = await page.locator(".bm-profile-card :is(h2, .bm-chip, footer)").allTextContents();
+  assert.equal(parts.length, 7 * 3);
+  let start = 0;
+  for (const part of parts) {
+    const at = heard.indexOf(part, start);
+    assert.ok(at >= start, part);
+    start = at + part.length;
   }
 });
 

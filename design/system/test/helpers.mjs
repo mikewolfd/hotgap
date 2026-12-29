@@ -3,6 +3,13 @@ import { readFileSync, readdirSync } from "node:fs";
 export const projectUrl = new URL("../claude-design/project/", import.meta.url);
 export const readProject = (path) => readFileSync(new URL(path, projectUrl), "utf8");
 
+/** Use the exported stylesheet so the browser resolves font paths just as it does for a consumer. */
+export async function loadPreview(page, name) {
+  await page.goto(new URL(`components/${name}/preview.html`, projectUrl).href);
+  await page.addStyleTag({ url: import.meta.resolve("@hotgap/design-system/styles.css") });
+  await page.evaluate(() => document.fonts.ready);
+}
+
 export const tokenFile = JSON.parse(readProject("tokens.json"));
 export const tokens = Object.values(tokenFile).flatMap((family) => family.tokens ?? []);
 export const tokenNames = [

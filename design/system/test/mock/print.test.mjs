@@ -2,9 +2,17 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 import { finding } from "../../../ultimate/src/story-facts.js";
-import { headline, open, option, shots } from "./browser.mjs";
+import { headline, open, option, preview, shots } from "./browser.mjs";
 
 const pageCount = (pdf) => pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g).length;
+
+test("the seven profile questions and their sources fit on a letter page without background colors", async () => {
+  const page = await preview("ProfileCard");
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await page.locator(".bm-profile-card:visible .bm-card__footnote:visible").count(), 7);
+  const margin = { top: "0.4in", right: "0.4in", bottom: "0.4in", left: "0.4in" };
+  assert.equal(pageCount(await page.pdf({ format: "Letter", margin })), 1);
+});
 
 describe("the handout", { concurrency: true }, () => {
   const cases = { today: "#helper", "a raise": "#helper&pay=20.27", "the longest one": "#helper&medicare=2&pins=23.27&pay=20.27" };

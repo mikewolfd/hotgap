@@ -4,7 +4,7 @@ This is its design system: **HTML and CSS, with no framework and no JavaScript.*
 
 ## Start here
 
-1. Load `benefits-meter.css`, from `design/system` in the repository. It holds the tokens, the fonts and every component.
+1. Import `@hotgap/design-system/styles.css` from a project linked to the package, or load `benefits-meter.css` from `design/system`. It includes the tokens, local font references and every component.
 2. Put `bm-root` on the `<body>`, or on the part of a page that uses the system.
 3. Copy an example from a component's page. Its preview is that same HTML, drawn here in Claude Design.
 
@@ -96,7 +96,7 @@ Write like a person who did the math, to a person deciding about their own money
 - Say when the page can't tell, and give both answers: "This page can't tell which side of that $49.75 is on."
 - Plain program names first, the name on the letter beside them: "Child care help (CCCAP)".
 - "May qualify", never "qualify".
-- Never say a change waits until renewal. Some programs have to hear about a raise within days. Say which, and by when. Never send anyone to "the letter that came with it": nobody has the letter.
+- Use Deferral only when the program gives a timing rule. Give the reporting deadline separately. Some programs have to hear about a raise within days. Say which, and by when.
 - No em dashes, emoji or exclamation marks. Ranges use "to". Negative money takes a true minus sign: "−$101".
 - Every page has an Español switch. Spanish ships only after a native speaker has reviewed it; today's is a draft.
 
@@ -130,7 +130,7 @@ Setup opens between 1 and 2. Maria's view stays under 120 words before anything 
 
 ## Charts
 
-- The whole scale, $0 to $150k a year, always.
+- Show the whole scale from $0 to the highest yearly pay in the data. The worked example goes to $150k.
 - Drops come from the data: every step where $1,000 more pay leaves the household at least $1,000 a year worse off.
 - The model is checked every $1,000. A pay between two steps reads the line between them. A drop is given as the range it falls in, and a pay inside that range gets both answers.
 - Monthly is yearly divided by 12. Round the size, then put the sign back.
