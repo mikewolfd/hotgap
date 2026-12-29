@@ -98,7 +98,7 @@ function householdFrom(f: Flags): HouseholdAnswers {
   if (f.unit !== undefined && !(PAY_UNITS as readonly string[]).includes(f.unit)) fail(2, "--unit must be hour, week, month, or year");
   if (f.earnings === undefined && f.pay === undefined) fail(2, "--earnings or --pay is required");
   const v = validateAnswers(rawAnswersFromFlags(f));
-  return v.ok ? { ...v.value, ...(f["ccdf-enrolled"] ? { ccdfEnrolled: true } : {}) } : fail(2, `bad input: ${v.detail}`);
+  return v.ok ? v.value : fail(2, `bad input: ${v.detail}`);
 }
 
 async function evaluateFor(answers: HouseholdAnswers, offline: boolean): Promise<HouseholdEvaluation> {

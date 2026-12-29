@@ -88,12 +88,6 @@ async function evaluate(req: Request, deps: Deps): Promise<Response> {
   const v = validateAnswers(input);
   if (!v.ok) return error(400, "bad_input", v.detail, undefined, v.message);
 
-  const enrolled = (input as { ccdfEnrolled?: unknown }).ccdfEnrolled;
-  if (enrolled !== undefined) {
-    if (typeof enrolled !== "boolean") return error(400, "bad_input", "ccdfEnrolled");
-    v.value.ccdfEnrolled = enrolled;
-  }
-
   const client = req.headers.get("cf-connecting-ip") ?? "anonymous";
   if (!(await deps.allow(client))) return error(429, "rate_limited", undefined, { "Retry-After": "60" });
   if (inFlight >= MAX_IN_FLIGHT) return error(503, "busy", undefined, { "Retry-After": "5" });

@@ -19,7 +19,7 @@ Run from the repository root:
     npm run hotgap -- curve --state TX --married --kids 1,4,9 --earnings 42000 --offline                 # committed archetype curve, no network
     npm run hotgap -- curve --state CA --age 45 --disabled --ssdi 1500 --child-support 400 --earnings 15000   # live call; modeled as already on Medicare, splices the marketplace-vs-none check at the 2026 SGA ($20,280)
     npm run hotgap -- curve --state CA --married --kids 4,8 --earnings 60000 --employer-coverage --hours 40   # live call; MEPS-IC employee premium replaces the marketplace charge; --hours must clear the 30-hour floor (26 U.S.C. 4980H(c)(4)) for a contribution to be charged
-    npm run hotgap -- curve --state CT --kids 3 --childcare 1416 --childcare-subsidy --hours 40 --earnings 25000   # live call; the CCDF childcare subsidy, added to net income in the 28 states PolicyEngine leaves it out of
+    npm run hotgap -- curve --state CT --kids 3 --childcare 1416 --childcare-subsidy --ccdf-enrolled --hours 40 --earnings 25000   # live call; continuing CCDF rules in PolicyEngine 2.294.0 (36 dual-threshold states)
     npm run hotgap -- curve ... --json                                                                   # full HouseholdEvaluation
     npm run hotgap -- summary --state CA                                                                 # weekly sweep metrics
 
@@ -28,8 +28,9 @@ Flags: `--state` / `--zip` / `--county`, `--age`, `--married` /
 `--spouse-disabled`, `--rent`, `--childcare`, `--earnings` or `--pay` /
 `--unit` / `--hours`, `--spouse-earnings`, `--ssdi` / `--child-support` /
 `--unemployment` (monthly, other income), `--head-start` / `--housing` /
-`--childcare-subsidy` / `--employer-coverage` (take-up, default: not
-received), `--offline`, `--json`.
+`--childcare-subsidy` / `--ccdf-enrolled` / `--employer-coverage` (take-up,
+default: not received), `--heavy-hours`, `--medicare-stop`, `--continue-anyway`,
+`--offline`, `--json`.
 
 Without `--offline`, a call goes to `HOTGAP_PE_URL` if set (see `.env.example`),
 else to the public PolicyEngine API.

@@ -3,7 +3,7 @@
 Everything the library reads at runtime is committed under `core/data/`. Each
 file below says where it comes from and how to rebuild it.
 
-- `summary.json`, `states/{ST}.json` — the weekly 51-state × 11-archetype
+- `summary.json`, `states/{ST}.json`, `curves/{ST}.json` — the weekly 51-state × 12-archetype
   PolicyEngine sweep, each archetype now a typical renter in the state's
   most populous county (see `state-defaults.json`, below) rather than a
   household with no rent and no county at all. Each curve's axis runs past
@@ -52,8 +52,12 @@ file below says where it comes from and how to rebuild it.
   (`vt_renter_credit`, up to $2,500); and
   `vintages` — the model, the rent and county sources, the child-care price
   basis and the reach ladders' PUMS vintage(s), read from the data files
-  rather than retyped. `npm run pipeline -- --from-data` regenerates it
-  without network, and a change to it counts as a change to the file.
+  rather than retyped. `curves/{ST}.json` holds compact post-`evaluateCurve`
+  net-income series (and exact `taxes` when swept on `2.294.0+`) per archetype
+  for `/places` reconciliation so no browser view ever reads raw un-evaluated
+  `netIncome`. `npm run pipeline -- --from-data` regenerates `summary.json` and
+  all 51 `curves/{ST}.json` files without network, and a change to them counts
+  as a change to the file.
 - `state-defaults.json` — the typical renter each state's archetype sweep
   uses (`stateDefaults`, read by `answersFor`). Every figure describes
   **one** household in **one** county: the Census Vintage 2024 most populous
@@ -71,14 +75,15 @@ file below says where it comes from and how to rebuild it.
   preschool price used to be the state *median* county's
   while the county and the rent were the largest county's, which understated
   the bill wherever the biggest county is also the priciest — Virginia was
-  $774 against Fairfax's $1,839. Where the county itself has no NDCP price
-  the state median county stands in (Connecticut only: its planning regions
-  post-date the database), and where a state has none in any year the
-  national median does (IN, NM); `childcareBasis` records the rule and the
-  study year state by state, and `sources` carries each column's publisher,
-  table, vintage, date read and exact arithmetic. Rebuild:
-  `node scripts/build-state-defaults.mjs` — needs `ZYTE_TOKEN`, because
-  huduser.gov answers a plain request with an empty HTTP 202 bot challenge.
+  $774 against Fairfax's $1,839. Connecticut maps its 2024 Capitol Planning
+  Region (`09110`) to Hartford County (`09003`) for NDCP lookup (keeping
+  `09110` for Census population and HUD FMR provenance), and where a state has
+  no NDCP county prices in any year the national median stands in (IN, NM);
+  `childcareBasis` records the rule and the study year state by state, and
+  `sources` carries each column's publisher, table, vintage, date read and
+  exact arithmetic. Rebuild:
+  `node scripts/build-state-defaults.mjs --reuse-fmr` (reuses committed HUD
+  FY2026 FMRs without any paid proxy when `huduser.gov` returns HTTP 202).
 - `smi.json` — 60% of state median income for a four-person household, per
   state, for LIHEAP FY2026 (and FY2025, which South Carolina's and West
   Virginia's FY2026 tables still apply), with the 45 CFR 96.85 household-size
@@ -111,12 +116,39 @@ file below says where it comes from and how to rebuild it.
   [U.S. Census Bureau 2020 ZCTA-county relationship file](https://www.census.gov/geographies/reference-files/time-series/geo/relationship-files.html)
   (public domain). Rebuild: `node scripts/build-zip-county.mjs`.
 - `county-names.json` — county FIPS → name ("El Paso County", "Orleans
-  Parish") from the
+  Parish", "Capitol Planning Region") from the
   [U.S. Census Bureau 2020 Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html)
-  counties file (public domain) — the same 2020 county vintage as the
-  crosswalk above, so every county it can point at has a name here
-  (`countyName`). Nothing but the name is kept. Rebuild:
-  `node scripts/build-county-names.mjs`.
+  counties file (all 3,221 2020 counties and Puerto Rico municipios, matching
+  `zip5-county.json` and PolicyEngine) supplemented with all 9 Connecticut
+  2024 Planning Regions (`09110`–`09190`) for 3,230 total entries (`countyName`).
+  `ctRegionToLegacyCounty` (`core/src/county.ts`) maps planning regions to their
+  dominant 2020 county whenever PolicyEngine requires 2020 county FIPS.
+  Rebuild: `node scripts/build-county-names.mjs`.
+- `program-names.json` — official 51-state local names, plain-language labels,
+  Spanish labels, and statutory register pairs for SNAP, Medicaid, CHIP, CCDF,
+  TANF, and ACA Marketplaces (`core/src/programNames.ts`, lazy-loaded via
+  `readData()` so it stays outside the Worker bundle).
+- `reporting-rules.json` — federal statutory change-reporting floors
+  (`7 CFR 273.12(a)(5)`, `42 CFR 435.916`, `45 CFR 98.21(a)(3)`,
+  `24 CFR 982.516`, `45 CFR 1301.01`, `20 CFR 416.714`, etc.) plus verified
+  Colorado `.gov` overrides (`10 CCR 2506-1`, HCPF, CDEC), loaded via
+  `readData()` (`core/src/reportingRules.ts`).
+- `local-offices.json` — 51 state benefits portals, verified pilot county
+  offices (Denver `08031`, El Paso `08041`), and deterministic `211` /
+  `211.org` fallback (`core/src/localOffices.ts`, `readData()`-only).
+- `unclaimed-rules.json` — 51-state SNAP BBCE gross income limits, asset-test
+  waivers, Medicaid expansion / parent limits, rationed waitlist flags
+  (`housing`, `childcare`), and CCDF continuing-model status (`NC`/`WV` tagged
+  `entry_only_model_gap`), extracted directly from `policyengine-us 2.294.0`
+  (`core/src/unclaimedSuppression.ts`, `readData()`-only). Rebuild:
+  `node scripts/build-unclaimed-rules.mjs`.
+- `state-empirical.json` — 51-state empirical profile dataset combining IRS
+  TY2023 EITC participation, USDA FNS FY2022 SNAP participation with 90% CIs,
+  ACS `reach.json` working-age household counts and `MOE_90` bands (preserving
+  all 3 suppressed Census cells explicitly), Colorado-only Dec 2026 CDEC
+  CCCAP figures, and explicit `"not_yet"` markers elsewhere
+  (`core/src/stateEmpirical.ts`, `readData()`-only). Rebuild:
+  `node scripts/build-state-empirical.mjs`.
 
 ## The weekly sweep
 

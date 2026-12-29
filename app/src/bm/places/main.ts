@@ -155,7 +155,14 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     // The shared language switch mirrors the current address. Rebuild even its English return link from public choices.
     const languages = languageSwitch();
     for (const link of languages.querySelectorAll("a")) {
-      link.href = buildPlacesHref(state, new URLSearchParams({ lang: link.lang })) + (link.lang === "en" ? "&lang=en" : "");
+      const href = buildPlacesHref(state, new URLSearchParams({ lang: link.lang }));
+      if (link.lang === "en") {
+        const url = new URL(href, "https://example.invalid");
+        url.searchParams.set("lang", "en");
+        link.href = `${url.pathname}${url.search}`;
+      } else {
+        link.href = href;
+      }
     }
     header.querySelector("[data-bm-lang]")?.remove();
     header.append(languages);

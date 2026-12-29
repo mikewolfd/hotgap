@@ -262,10 +262,9 @@ function decisions(curve: EvaluatedStateCurve, empirical: StateEmpiricalRecord |
 
 export function buildStateProfileViewModel(input: {
   curve: EvaluatedStateCurve; familyId: string; monthlyRent: number; empirical?: StateEmpiricalRecord | null;
-  typicalBenchmarks?: { gainMonthly: number; afterRentMonthly: number; helpMonthly: number } | null;
   rulesMeta: { date: string; version: string | null }; t?: BmTranslator;
 }): StateProfileViewModel {
-  const { curve, familyId, monthlyRent, rulesMeta, typicalBenchmarks: typical, t } = input;
+  const { curve, familyId, monthlyRent, rulesMeta, t } = input;
   const { code, name, countyName, axisTop, points, step, ccdfModelStatus } = curve;
   const supplied = input.empirical === undefined ? stateEmpiricalFor(code) : input.empirical;
   const empirical = supplied?.state === code ? supplied : null;
@@ -325,7 +324,7 @@ export function buildStateProfileViewModel(input: {
     answer: { key: afterRent >= 0 ? "profile.left" : "profile.short", params: { start, amount: money(Math.abs(afterRent)) },
       fallback: afterRent >= 0 ? `${startingPay}, the family has ${money(afterRent)} left each month after rent.`
       : `${startingPay}, the family falls ${money(-afterRent)} short of rent each month.` },
-    notes: typical ? [english(`In the typical state, the family has ${money(typical.afterRentMonthly)} left each month after rent.`)] : [],
+    notes: [],
     missingNotes: [missing("budget", "A local budget for food, transportation and other needs.")],
   });
   const breakdown = kinds.map(k => ({ k, amount: perMonth(help(lo, k)) })).filter(h => h.amount > 0).sort((a, b) => b.amount - a.amount);
@@ -336,7 +335,7 @@ export function buildStateProfileViewModel(input: {
   ], {
     answer: { key: "profile.added", params: { start, amount: money(total) },
       fallback: `${startingPay}, help adds ${money(total)} a month on average.` },
-    notes: typical ? [english(`The typical state adds ${money(typical.helpMonthly)}.`)] : [],
+    notes: [],
   });
 
   const changes = kinds.map(k => ({ label: helpLabel(k, t), change: monthlyDelta(help(lo, k), help(hi, k)) }));
@@ -349,7 +348,7 @@ export function buildStateProfileViewModel(input: {
     label, segments: bar(change, extra, change < 0 ? "drop" : "good"), amountText: money(change), strong: i === climbRows.length - 1,
   })), {
     answer: { key: "profile.rise", params: rise, fallback: `As pay rises ${range}, the family keeps ${change} each month.` },
-    notes: typical ? [english(`The typical change is ${money(typical.gainMonthly)}.`)] : [],
+    notes: [],
   });
   const peak = largest(drops)?.lossMonthly ?? 1;
   const ends = card(3, "known", drops.map(d => ({

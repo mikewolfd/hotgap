@@ -15,7 +15,7 @@ export const CA_SINGLE_ONE_KID = {
 export function answersWith(over: Record<string, unknown> = {}): HouseholdAnswers {
   const v = validateAnswers({ ...CA_SINGLE_ONE_KID, ...over });
   if (!v.ok) throw new Error(v.detail);
-  return typeof over.ccdfEnrolled === "boolean" ? { ...v.value, ccdfEnrolled: over.ccdfEnrolled } : v.value;
+  return v.value;
 }
 
 /** Every program at $0: the `programs` record of a point with no benefit. */
