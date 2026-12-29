@@ -92,6 +92,8 @@ export interface HouseholdAnswers {
   // children, and most states run a waiting list. Turning it on also changes
   // what PolicyEngine is asked for the childcare bill — see translate.ts.
   getsChildcareSubsidy: boolean;
+  /** Continuing CCDF eligibility at annual review. Omitted means a new application. */
+  ccdfEnrolled?: boolean;
   // Take-up of energy assistance (LIHEAP). Off by default, like every other
   // rationed program here: it is a block grant that served 3–85% of eligible
   // households in FY2024 (liheap.ts). Off, the evaluation still shows where
@@ -119,7 +121,27 @@ export interface HouseholdAnswers {
   unemploymentMonthly: number;
 }
 
+/** Annual dollars before refundable credits. Repayment is also in federal tax. */
+export interface TaxBreakdown {
+  federalIncomeTax: number;
+  employeePayrollTax: number;
+  selfEmploymentTax: number;
+  stateIncomeTax: number;
+  localAndOtherTax: number;
+  totalTaxBeforeCredits: number;
+  federalRefundableCredits: number;
+  stateRefundableCredits: number;
+  localRefundableCredits: number;
+  /** Included in federal tax and already advanced against the medical bill. */
+  repaidAdvancePtc: number;
+  /** Alaska dividends for all members, already in market income. */
+  akPfd?: number;
+}
+
 export interface CurvePoint {
+  /** Absent from older sweeps and recorded responses. */
+  taxes?: TaxBreakdown;
+  marketIncome?: number;
   /** MA-only inputs for the local TAFDC correction; absent in older sweeps. */
   maTafdc?: MaTafdcInputs;
   earnings: number;
@@ -166,10 +188,8 @@ export interface CurvePoint {
   // untracked remainder, so a benefit HotGap does not name still shows up in
   // a cliff's size. 0 for a curve fetched before we asked for the variable.
   otherBenefits: number;
-  // Refundable STATE tax credits: household_refundable_tax_credits less the
-  // federal EITC and refundable CTC. They are inside netIncome, so a cliff
-  // that is a state credit ending has to be attributed to credits rather than
-  // left in the unexplained residual. 0 for a curve fetched before we asked.
+  // Refundable state credits. Older responses use the remainder after
+  // subtracting known federal credits from the household aggregate.
   stateCredits: number;
   // The WHOLE child tax credit, refundable part included; `programs.ctc` is
   // the refundable part alone, because that is what sits in netIncome. The

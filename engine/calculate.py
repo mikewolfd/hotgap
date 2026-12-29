@@ -37,6 +37,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import threading
 from collections import OrderedDict
 from importlib.metadata import version
@@ -307,16 +308,56 @@ def warm_up() -> None:
             simulation.calculate(name, "2026")
 
 
-def calculate(household: dict[str, Any], policy: dict[str, Any] | None = None) -> dict[str, Any]:
+def _annualize_childcare(simulation: Simulation, month: str) -> None:
+    """Set the annual input before computing dependent benefits and taxes.
+
+    In 2.294.0 child_care_subsidies and most state totals are YEAR sums.
+    Reading those totals for a month just divides the year by twelve. Follow
+    their adds lists down to the state's MONTH payments instead.
+    """
+    system = simulation.tax_benefit_system
+    year = month[:4]
+    states = set(simulation.calculate("state_code_str", year))
+    programs = system.parameters(month).gov.hhs.ccdf.child_care_subsidy_programs
+    payments = []
+    for name in programs:
+        if name[:2].upper() not in states:
+            continue
+        variable = system.variables[name]
+        sources = [name] if variable.definition_period == "month" else variable.adds
+        for source in sources:
+            if system.variables[source].definition_period != "month":
+                raise CalculateError(f"No monthly child care payment for `{source}`.")
+            payments.append(simulation.calculate(source, month))
+    if payments:
+        simulation.set_input("child_care_subsidies", year, sum(payments) * 12)
+
+
+def calculate(
+    household: dict[str, Any],
+    policy: dict[str, Any] | None = None,
+    options: dict | None = None,
+) -> dict[str, Any]:
     """The `result` object for one request. Raises CalculateError on a bad one."""
     if not isinstance(household, dict):
         raise CalculateError("`household` must be an object.")
+    if options is not None and not isinstance(options, dict):
+        raise CalculateError("`options` must be an object.")
+    month = options.get("childcare_steady_state_month") if options else None
+    if month is not None and (
+        not isinstance(month, str)
+        or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month)
+        or month.startswith("0000")
+    ):
+        raise CalculateError("`childcare_steady_state_month` must be YYYY-MM.")
     system = _system_for(policy)
     _validate(household, system)
 
     with _lock:
         try:
             simulation = Simulation(tax_benefit_system=system, situation=household)
+            if month is not None:
+                _annualize_childcare(simulation, month)
         except Exception as e:
             raise CalculateError(str(e) or e.__class__.__name__) from e
 

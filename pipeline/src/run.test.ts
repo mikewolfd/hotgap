@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ARCHETYPES, PROBE_SENTINEL, answersFor, archetypeById, axisSpec, evaluateCurve, parsePEResponse, type StateFileJson } from "@hotgap/core";
+import { ARCHETYPES, answersFor, archetypeById, axisSpec, evaluateCurve, parsePEResponse, type StateFileJson } from "@hotgap/core";
 import { buildStateFile, buildSummary, type ResultsByStateArchetype, roundPoint } from "./build.js";
 import { stateMetrics } from "./metrics.js";
 import {
@@ -88,14 +88,6 @@ function multiPointFixtureForRequest(init?: RequestInit): string {
   return JSON.stringify({ status: "ok", message: null, result: { households, spm_units, tax_units, people } });
 }
 const probeRejected = () => new Response(JSON.stringify({ status: "error", message: "Unrecognized calculate input(s): Unrecognized household variable" }), { status: 400 });
-/** The #9503 probe forces the aggregate subsidy; a model from before the fix reads it back and counts none of it. */
-function isChildcareProbe(init?: RequestInit): boolean {
-  return JSON.parse(init!.body as string).household.spm_units?.spm_unit?.child_care_subsidies?.["2026"] === PROBE_SENTINEL;
-}
-const childcareProbeOld = () => new Response(JSON.stringify({ status: "ok", result: {
-  households: { household: { household_state_benefits: { "2026": 0 } } },
-  spm_units: { spm_unit: { child_care_subsidies: { "2026": PROBE_SENTINEL } } },
-} }), { status: 200 });
 const fixtureBody = fixtureFor(AXIS.count, AXIS.max);
 const noopSleep = async () => {};
 
@@ -144,13 +136,14 @@ describe("runPipeline", () => {
     let partTimeCount = 0;
     let healthChecks = 0;
     let probes = 0;
-    let childcareProbes = 0;
+    let enrolled = false;
     const partTimePayloads: unknown[] = [];
     const fetchImpl = (async (url: unknown, init?: RequestInit) => {
       // The one GET is the engine's /healthz, which names the model; the public API has no such route.
-      if (!init?.body) { healthChecks++; return new Response(JSON.stringify({ status: "ok", model: "policyengine-us", version: "2.5.0" }), { status: 200 }); }
-      if (isChildcareProbe(init)) { childcareProbes++; return childcareProbeOld(); }
-      if (isProbe(init)) { probes++; return probeRejected(); } // Vermont's premium assistance
+      if (!init?.body) { healthChecks++; return new Response(JSON.stringify({ status: "ok", model: "policyengine-us", version: "2.294.0" }), { status: 200 }); }
+      const spm = JSON.parse(init.body as string).household.spm_units.spm_unit;
+      if (spm?.wy_ccap_enrolled?.["2026-12"]) enrolled = true;
+      if (isProbe(init)) { probes++; return probeRejected(); }
       if (isMultiPoint(init)) {
         partTimeCount++;
         partTimePayloads.push(JSON.parse(init.body as string));
@@ -168,12 +161,13 @@ describe("runPipeline", () => {
     const pt = partTimePayloads[0] as { household: { people: Record<string, { weekly_hours_worked_before_lsr: { "2026": number } }> } };
     expect(pt.household.people.p0_you.weekly_hours_worked_before_lsr["2026"]).toBe(0);
     expect(healthChecks).toBe(1);
-    expect(probes).toBe(1); // once per endpoint and variable, however many Vermont curves follow
-    expect(childcareProbes).toBe(1); // once per endpoint, however many households buy care
+    expect(probes).toBe(0);
+    expect(enrolled).toBe(true);
+    expect(result.curves!.WY.archetypes["single-2"].axisTop).toBe(150000);
     expect(result.ok).toBe(true);
     expect(result.gaps).toEqual([]);
     expect(result.summary).toBeDefined();
-    expect(result.summary!.model).toEqual({ endpoint: "api.policyengine.org", version: "2.5.0", countsChildcareSubsidy: false });
+    expect(result.summary!.model).toEqual({ endpoint: "api.policyengine.org", version: "2.294.0", countsChildcareSubsidy: true });
     expect(result.stateFiles!.WY.model).toEqual(result.summary!.model);
     expect(result.stateFiles).toBeDefined();
 
@@ -242,7 +236,7 @@ describe("runPipeline", () => {
 
   it("leaves a gap (not a throw) when an archetype exhausts retries, and skips writing summary/state files", async () => {
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
-      if (isProbe(init)) return probeRejected(); // California's premium assistance
+      if (isProbe(init)) return probeRejected();
       const payload = JSON.parse(init!.body as string);
       const peopleCount = isMultiPoint(init)
         ? payload.household.households.p0_household.members.length
@@ -285,7 +279,7 @@ describe("runFromData", () => {
     return results;
   }
 
-  it("reconstructs results from stored state-file JSON and rebuilds only summary.json, stamped with the newest sweep read", async () => {
+  it("reconstructs results from stored state-file JSON and rebuilds summary.json and evaluated curves, stamped with the newest sweep read", async () => {
     const states = ["WY", "VT"];
     const results = syntheticResults(states);
     const storedStateFiles: Record<string, string> = {};
@@ -305,6 +299,17 @@ describe("runFromData", () => {
     expect(result.gaps).toEqual([]);
     expect(result.dryRun).toBe(false);
     expect(result.stateFiles).toBeUndefined(); // state files are untouched, never rebuilt
+    const dir = await mkdtemp(path.join(tmpdir(), "hotgap-curves-"));
+    try {
+      const paths = { summaryPath: path.join(dir, "summary.json"), statesDir: path.join(dir, "states") };
+      await writeOutputs(paths, result.summary!, {}, result.curves);
+      const wy = JSON.parse(await readFile(path.join(dir, "curves/WY.json"), "utf8"));
+      expect(wy).toEqual(result.curves!.WY);
+      expect(wy.archetypes["single-2"].netIncome).toHaveLength(results.WY["single-2"].length);
+      await expect(readFile(path.join(dir, "states/WY.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
     expect(result.summary).toBeDefined();
 
     // Exact identity: the sweep rounds each curve once at ingestion, so the

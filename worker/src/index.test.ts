@@ -48,6 +48,13 @@ describe("POST /api/evaluate", () => {
     expect(ev.answers.state).toBe("CA");
     expect(ev.curve.points).toHaveLength(axisSpec(v.value).count);
     expect(ev.analysis.verdict).toBeDefined();
+    expect(ev.analysis).not.toHaveProperty("points");
+  });
+
+  it("accepts explicit continuing enrollment and rejects non-boolean values", async () => {
+    const input = { ...raw, getsChildcareSubsidy: true, monthlyChildcare: 1000, ccdfEnrolled: true };
+    expect(((await (await handleRequest(post(input), deps())).json()) as HouseholdEvaluation).answers.ccdfEnrolled).toBe(true);
+    expect((await handleRequest(post({ ...input, ccdfEnrolled: "false" }), deps())).status).toBe(400);
   });
 
   it("resolves a ZIP in the body to the state and county", async () => {
@@ -174,24 +181,20 @@ describe("rateLimiterFor", () => {
 });
 
 describe("curveCache over the Cache API", () => {
-  it("stores a curve as a JSON response with the TTL under the engine's host, and reads it back", async () => {
+  it("stores a curve as a JSON response with the TTL under core's versioned key, and reads it back", async () => {
     const store = new Map<string, Response>();
     const fake = {
       match: async (url: string) => store.get(url)?.clone(),
       put: async (url: string, res: Response) => { store.set(url, res); },
     } as unknown as Cache;
     const waited: Promise<unknown>[] = [];
-    // /healthz names the release; the key carries it.
-    const healthz = respond(() => new Response(JSON.stringify({ model: "policyengine-us", version: "2.6.2" })));
-    const cache = curveCache(fake, (p) => waited.push(p), healthz);
+    const cache = curveCache(fake, (p) => waited.push(p));
     const curve: CurveResponse = { year: "2026", currentEarnings: 1, points: [] };
     expect(await cache.get("k")).toBeUndefined();
     await cache.set("k", curve);
     await Promise.all(waited);
-    expect(store.get("https://cache.hotgap.invalid/curve/worker-test.example/2.6.2/k")?.headers.get("cache-control")).toBe("public, max-age=604800");
+    expect(store.get("https://cache.hotgap.invalid/curve/k")?.headers.get("cache-control")).toBe("public, max-age=604800");
     expect(await cache.get("k")).toEqual(curve);
-    // Another engine's curve is another entry: a changed endpoint never serves the old model's numbers.
-    configurePolicyEngine({ url: "https://other.example/us/calculate" });
-    expect(await cache.get("k")).toBeUndefined();
+    expect(await cache.get("other-key")).toBeUndefined();
   });
 });

@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { ARCHETYPES, answersFor, archetypeById, axisSpec, loadStateFile, parsePEResponse, evaluateCurve, stateCoverage, type CurvePoint } from "@hotgap/core";
 import { NO_PROGRAMS, point } from "../../core/src/testing.js";
-import { buildSummary, buildStateFile, validateResults, type ResultsByStateArchetype, roundPoint } from "./build.js";
+import { deriveTwins } from "./twin.js";
+import { buildEvaluatedCurves, buildSummary, buildStateFile, validateResults, type ResultsByStateArchetype, roundPoint } from "./build.js";
 import { stateMetrics } from "./metrics.js";
 
 const fixture = JSON.parse(
@@ -82,8 +83,8 @@ describe("buildSummary", () => {
     expect(evaluation.curve.points[6].coverageGap).toBe(true);
     const summary = buildSummary("g", ["TX"], results);
     expect(summary.states.TX["single-2"]).toEqual(stateMetrics(evaluation));
-    // The phantom premium is gone from the summary's curve and still there on the raw points.
-    expect(evaluation.curve.points[6].medicalOOP).toBe(0);
+    // A gap flags the point without changing cash or medical costs.
+    expect(evaluation.curve.points[6].medicalOOP).toBe(7000);
     expect(points[6].medicalOOP).toBe(7000);
   });
 
@@ -130,7 +131,7 @@ describe("buildSummary", () => {
     expect(mixed.coverage!.NJ.vintages.model).toEqual(model);
     expect(mixed.coverage!.TX.vintages.model).toEqual(newer);
     expect(mixed.coverage!.TX.corrections.childcareSubsidy.source).toBe("in net income");
-    expect(mixed.coverage!.NJ.corrections.childcareSubsidy.source).toBe("added by HotGap");
+    expect(mixed.coverage!.NJ.corrections.childcareSubsidy.source).toBe("in net income");
     expect(buildSummary("g", ["NJ"], results).model).toBeUndefined();
     // A linear curve pays no subsidy, so both states are flagged, and each block says so.
     expect(summary.childcareSubsidyUnmodeled).toEqual(["NJ", "TX"]);
@@ -148,20 +149,17 @@ describe("buildSummary", () => {
     const results = fullResultsFor("CA");
     results.CA["single-1"] = fixturePoints;
     const summary = buildSummary("g", ["CA"], results);
-    // The Head Start loss at $30k ($21,971 under California's premium wrap)
-    // lands at the next program year and, since 2026-09-17, counts: it is the
-    // biggest loss and the leap is its $30k–$74k trough. (Pinned 2026-09-15 at
-    // the $3,868 subsidy end and a $7,000 leap, with the deferred drop lifted
-    // out.) cliffCount now counts every cliff, the deferred one included.
+    // This archived response lacks assigned state premium assistance.
+    // Head Start is deferred and still contributes to the $29k–$74k trough.
     expect(summary.states.CA["single-1"]).toEqual({
-      biggestLoss: 21971,
+      biggestLoss: 22103,
       biggestLossAt: 30000,
       biggestLossPrograms: ["headstart"],
-      dangerWidth: 56000,
+      dangerWidth: 57000,
       cliffCount: 4,
       deferredCliffCount: 1,
       safeExit: 91000,
-      leap: 44000,
+      leap: 45000,
       leapIsLowerBound: false,
       axisTop: 100000,
       // The road out of poverty for a single parent of one: $21,150 for two in
@@ -179,7 +177,7 @@ describe("buildSummary", () => {
       roadLo: 21000,
       roadHi: 44000,
       roadCliffCount: 3,
-      roadWorst: { drop: 21971, at: 30000, programs: ["headstart"] },
+      roadWorst: { drop: 22103, at: 30000, programs: ["headstart"] },
       biggestLossPosition: 33.1,
       // R3: the same slope on to 220% of the guideline — $46,530, so the
       // point at $47,000, four steps past the road's last — still loses 56¢;
@@ -188,7 +186,7 @@ describe("buildSummary", () => {
       // subsidy is inside the level (this fixture claims none).
       keepRateWide: -0.5605,
       roadWideHi: 47000,
-      deepestFall: 21402,
+      deepestFall: 21985,
       pastRoadWorst: null,
       childcareAtRoadLo: 0,
     });
@@ -235,5 +233,38 @@ describe("buildStateFile", () => {
         expect(points.every((pt) => pt.childcareBill === Math.round(12 * (answersFor(state, arch, pt.earnings).monthlyChildcare ?? 0)))).toBe(true);
       }
     }
+  });
+});
+
+describe("buildEvaluatedCurves", () => {
+  it.each(["CO", "MA", "AK", "HI"])("agrees with every evaluated %s point including the extended axes", (state) => {
+    const file = loadStateFile(state)!;
+    const stored = Object.fromEntries(Object.entries(file.archetypes).map(([id, a]) => [id, a.points]));
+    const points = deriveTwins([state], { [state]: stored }).results[state];
+    const rows = buildEvaluatedCurves(state, points).archetypes;
+    let corrections = 0;
+    for (const a of ARCHETYPES) {
+      const source = points[a.id];
+      const expected = evaluateCurve(answersFor(state, a), { year: "2026", currentEarnings: 0, points: source }, "archetype");
+      const row = rows[a.id];
+      expect(row.netIncome, a.id).toEqual(expected.curve.points.map((p) => p.netIncome));
+      expect(row.axisTop).toBe(source.at(-1)!.earnings);
+      expect(row.step * (row.netIncome.length - 1)).toBe(row.axisTop);
+      corrections += source.filter((p, i) => p.netIncome !== row.netIncome[i]).length;
+    }
+    if (state === "CO" || state === "MA") expect(corrections).toBeGreaterThan(0);
+    if (state === "AK" || state === "HI") expect(rows["married-3"].axisTop).toBeGreaterThan(150000);
+  });
+
+  it("retains tax precision and alignment without inventing taxes for old points", () => {
+    const taxes = {
+      federalIncomeTax: 100.25, employeePayrollTax: 76.5, selfEmploymentTax: 0, stateIncomeTax: 0,
+      localAndOtherTax: 0, totalTaxBeforeCredits: 176.75, federalRefundableCredits: 30,
+      stateRefundableCredits: 2, localRefundableCredits: 0, repaidAdvancePtc: 0, akPfd: 1000,
+    };
+    const row = [point(0, 3000), roundPoint({ ...point(1000, 3800), taxes, marketIncome: 2000 })];
+    const output = buildEvaluatedCurves("AK", { "single-0": row }).archetypes["single-0"];
+    expect(output.taxes).toEqual([null, taxes]);
+    expect(row[1].marketIncome).toBe(2000);
   });
 });

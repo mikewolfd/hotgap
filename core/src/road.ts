@@ -215,16 +215,18 @@ export const cliffsBetween = (cliffs: Cliff[], lo: number, hi: number): Cliff[] 
  * Everything the road says about one evaluated curve, in one O(points) pass.
  * Null when the road runs off the axis.
  */
-export function roadSummary(analysis: CurveAnalysis, answers: HouseholdAnswers): RoadSummary | null {
-  const road = povertyRoad(answers, analysis.points);
+export function roadSummary(analysis: CurveAnalysis, answers: HouseholdAnswers, points?: CurvePoint[]): RoadSummary | null {
+  // A two-argument legacy caller has no axis from which to read the road.
+  if (!points) return null;
+  const road = povertyRoad(answers, points);
   if (road === null) return null;
   const cliffs = cliffsBetween(analysis.cliffs, road.lo, road.hi);
   return {
     ...road,
-    keepRate: keepRate(analysis.points, road.lo, road.hi),
-    keepRateToLine: keepRate(analysis.points, road.lo, road.hiStart),
-    netAtLo: netAt(analysis.points, road.lo),
-    netAtHi: netAt(analysis.points, road.hi),
+    keepRate: keepRate(points, road.lo, road.hi),
+    keepRateToLine: keepRate(points, road.lo, road.hiStart),
+    netAtLo: netAt(points, road.lo),
+    netAtHi: netAt(points, road.hi),
     cliffs,
     worst: cliffs.reduce<Cliff | null>((worst, c) => (worst === null || c.drop > worst.drop ? c : worst), null),
     familiesBelowHi: reachAtEarnings(answers, road.hi),

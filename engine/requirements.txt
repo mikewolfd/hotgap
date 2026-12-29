@@ -1,21 +1,6 @@
-# The model, pinned: these three decide every number the service returns.
-#
-# `policyengine-us`'s metadata now asks for `spm-calculator>=1.1.0,<1.2` and
-# `policyengine-core>=3.36.0`; the resolver picks 1.1.0 and 3.36.1, which are
-# pinned here alongside the model.
-#
-# 2.5.0 (2026-09-16) carries 2.4.4's fix for the Massachusetts TAFDC double
-# count (policyengine-us #9478) and 2.4.3's Massachusetts CCFA rework; 2.5.2
-# carries the corrected parent Medicaid limits (#9475, #9499), which the
-# client's version check retires its own override on. 2.145.7 also carries
-# #9472 (no marketplace premium in the coverage gap), #9482 (AK/HI poverty
-# guidelines), #9485 (center-care defaults for MA CCFA and MD CCS), #9503
-# (all 51 child-care subsidies in household_state_benefits), the 5-year SNAP
-# waiting period for LPRs, and #10773 (premium_tax_credit_in_force inside
-# household_refundable_tax_credits and household_net_income, which parse.ts
-# nets back out alongside SPM medical out-of-pocket).
-policyengine-us==2.145.7
-policyengine-core==3.50.1
+# Model and calculation dependencies.
+policyengine-us==2.294.0
+policyengine-core==3.54.0
 spm-calculator==1.1.0
 
 # The HTTP layer. Flask because the public API is a Flask app, and gunicorn

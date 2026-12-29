@@ -137,7 +137,6 @@ export interface AnalyzeOptions {
 }
 
 export interface CurveAnalysis {
-  points: CurvePoint[];
   currentEarnings: number;
   currentNet: number;
   cliffs: Cliff[];
@@ -375,7 +374,6 @@ export function analyzeCurve(points: CurvePoint[], currentEarnings: number, opts
     : null;
 
   return {
-    points,
     currentEarnings,
     currentNet,
     cliffs,

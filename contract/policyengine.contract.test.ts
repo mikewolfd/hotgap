@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 // The endpoint under test: the public API unless HOTGAP_PE_URL names another
 // one. Every assertion below is about behaviour the public API has, so a
 // self-hosted stand-in (engine/) has to satisfy all of them unchanged.
-import { answersFor, archetypeById, buildCurvePayload, PROBE_SENTINEL, childcareSubsidyProbePayload, heldByAdults, liheapAmount, liheapProbePayload, OTHER_BENEFIT_SOURCES, parsePEResponse, peHeaders, peUrl, probeChildcareSubsidyCounted, probeLiheapCounted, requestPE, type CurvePoint } from "../core/src/index.js";
+import { answersFor, archetypeById, buildCurvePayload, PROBE_SENTINEL, heldByAdults, liheapAmount, liheapProbePayload, OTHER_BENEFIT_SOURCES, parsePEResponse, peHeaders, peUrl, probeLiheapCounted, requestPE, type CurvePoint } from "../core/src/index.js";
 
 const RUN = process.env.RUN_CONTRACT === "1";
 // Only load the fixture when the contract suite actually runs, so a missing or
@@ -161,79 +161,6 @@ describe.skipIf(!RUN)("PolicyEngine /us/calculate contract", () => {
     expect(Math.abs(sfPtc - laPtc)).toBeGreaterThan(100);
   }, 90_000);
 
-  // parse.ts subtracts SPM medical out-of-pocket (the premium NET of the used
-  // premium tax credit) from household_net_income. From policyengine-us #10773
-  // on, household_refundable_tax_credits — and therefore household_net_income —
-  // also includes premium_tax_credit_in_force (used_aca_ptc) while leaving
-  // gross health costs out and keeping MOOP net of used_aca_ptc. Pin the live
-  // composition so parse.ts's net-income and state-credit formulas never rest
-  // on an assumption: net = market + benefits + refundable credits − tax,
-  // refundable credits = EITC + refundable CTC + premium_tax_credit_in_force
-  // (+ state credits, $0 above $40k in CA), and parsePEResponse takes
-  // premium_tax_credit_in_force back out of both.
-  it("household_net_income = market + benefits + refundable credits − tax, with premium_tax_credit_in_force netted out once by parsePEResponse", async () => {
-    const y = (v: unknown) => ({ "2026": v });
-    const probe = {
-      household: {
-        people: { you: { age: y(30), medicaid: y(null) }, kid: { age: y(5), medicaid: y(null), chip: y(null) } },
-        families: { f: { members: ["you", "kid"] } },
-        marital_units: { m: { members: ["you"] } },
-        tax_units: {
-          t: {
-            members: ["you", "kid"],
-            eitc: y(null),
-            refundable_ctc: y(null),
-            premium_tax_credit: y(null),
-            premium_tax_credit_in_force: y(null),
-          },
-        },
-        spm_units: {
-          s: {
-            members: ["you", "kid"],
-            snap: y(null),
-            tanf: y(null),
-            spm_unit_capped_housing_subsidy: y(0),
-            free_school_meals: y(null),
-            reduced_price_school_meals: y(null),
-            spm_unit_medical_out_of_pocket_expenses: y(null),
-          },
-        },
-        households: {
-          h: {
-            members: ["you", "kid"],
-            state_name: y("CA"),
-            household_net_income: y(null),
-            household_market_income: y(null),
-            household_benefits: y(null),
-            household_refundable_tax_credits: y(null),
-            household_tax_before_refundable_credits: y(null),
-          },
-        },
-        axes: [[{ name: "employment_income", min: 40000, max: 80000, count: 3, period: "2026" }]],
-      },
-    };
-    const { status, body } = await post(probe);
-    expect(status).toBe(200);
-    expect(body.status).toBe("ok");
-    const h = body.result.households.h;
-    const t = body.result.tax_units.t;
-    const s = body.result.spm_units.s;
-    const at = (o: any, v: string): number[] => o[v]["2026"];
-    const [net, mkt, ben, ref, tax] = ["household_net_income", "household_market_income", "household_benefits", "household_refundable_tax_credits", "household_tax_before_refundable_credits"].map((v) => at(h, v));
-    const [ptc, ptcInForce, eitc, ctc] = ["premium_tax_credit", "premium_tax_credit_in_force", "eitc", "refundable_ctc"].map((v) => at(t, v));
-    const moop = at(s, "spm_unit_medical_out_of_pocket_expenses");
-    // Only meaningful where a subsidy actually exists.
-    expect(Math.max(...ptc)).toBeGreaterThan(1000);
-    expect(Math.max(...ptcInForce)).toBeGreaterThan(1000);
-    const parsed = parsePEResponse(body, 3);
-    for (let i = 0; i < 3; i++) {
-      expect(net[i]).toBeCloseTo(mkt[i] + ben[i] + ref[i] - tax[i], 0);
-      expect(ref[i]).toBeCloseTo(eitc[i] + ctc[i] + ptcInForce[i], 0);
-      expect(parsed[i].netIncome).toBeCloseTo(mkt[i] + ben[i] + eitc[i] + ctc[i] - tax[i] - moop[i], 0);
-      expect(parsed[i].stateCredits).toBe(0);
-    }
-  }, 90_000);
-
   // The inputs added 2026-09-14 for findings 2, 3 and 6. A wrong variable name
   // comes back as HTTP 400 with a message naming it, so acceptance is the
   // whole assertion for the three person-level inputs; household_benefits is
@@ -364,67 +291,26 @@ describe.skipIf(!RUN)("PolicyEngine /us/calculate contract", () => {
     expect(marketplace.programs.aca).toBeGreaterThan(5000);
   }, 200_000);
 
-  it("state premium assistance: served and netted out of the premium where the endpoint has it, the local ladder otherwise", async () => {
-    const { fetchCurve, evaluateCurve, endpointHasTaxUnitVariable } = await import("../core/src/index.js");
-    const ca = { ...answersFor("CA", archetypeById("single-0")), annualEarnings: 23000 }; // ~145% FPL: the $0 band
-    const has = await endpointHasTaxUnitVariable("assigned_ca_premium_subsidy", { timeoutMs: 90_000 });
-    const ev = evaluateCurve(ca, await fetchCurve(ca, { timeoutMs: 90_000 }), "live");
-    const at23k = ev.curve.points.find((p) => p.earnings === 23000)!;
-    expect(at23k.medicalOOP).toBe(0);
-    if (has) {
-      expect(at23k.statePremiumAssistance).toBeGreaterThan(500);
-      expect(ev.statePremiumAssistance?.variable).toBe("assigned_ca_premium_subsidy");
-      expect(ev.premiumWrap).toBeNull();
-    } else {
-      expect(at23k.statePremiumAssistance).toBeUndefined();
-      expect(ev.premiumWrap?.state).toBe("CA");
-    }
-  }, 200_000);
-
-  // New Jersey and Washington: the two flat per-member programs. Whichever way
-  // the endpoint answers, the household's premium must come down by the same
-  // published amount — the engine's own figure where it has one, HotGap's
-  // table where it does not. A curve that got NEITHER is the "figures
-  // incomplete" state this pair of tests exists to keep from coming back.
-  //
-  // $40,000 for a single adult is 256% of the 2025 one-person guideline, so it
-  // is inside New Jersey's $100 band and just past Washington's 250% ceiling —
-  // which is why the two assertions differ, and why the WA case pins the
-  // program's edge rather than only its amount.
-  it("NJ Health Plan Savings: $100 a month for the one person on the plan, from the engine or from the table", async () => {
-    const { fetchCurve, evaluateCurve, endpointHasTaxUnitVariable } = await import("../core/src/index.js");
-    const nj = { ...answersFor("NJ", archetypeById("single-0")), annualEarnings: 40000 };
-    const has = await endpointHasTaxUnitVariable("nj_njhps", { timeoutMs: 90_000 });
-    const ev = evaluateCurve(nj, await fetchCurve(nj, { timeoutMs: 90_000 }), "live");
-    const at40k = ev.curve.points.find((p) => p.earnings === 40000)!;
-    expect(at40k.medicalOOP).toBeGreaterThan(0); // the cap never binds here
-    if (has) {
-      expect(at40k.statePremiumAssistance).toBe(1200); // 12 x $100 x 1 member
-      expect(ev.statePremiumAssistance?.variable).toBe("nj_njhps");
-      expect(ev.perMemberPremiumHelp).toBeNull();
-    } else {
-      expect(at40k.statePremiumAssistance).toBeUndefined();
-      expect(ev.perMemberPremiumHelp?.state).toBe("NJ");
-      expect(ev.perMemberPremiumHelp?.maxAnnual).toBeGreaterThanOrEqual(1200);
-    }
-  }, 200_000);
-
-  it("Cascade Care Savings: $55 a month to 250% of the poverty line and nothing above it", async () => {
-    const { fetchCurve, evaluateCurve, endpointHasTaxUnitVariable } = await import("../core/src/index.js");
-    const wa = { ...answersFor("WA", archetypeById("single-0")), annualEarnings: 30000 }; // 192% FPL: inside
-    const has = await endpointHasTaxUnitVariable("wa_cascade_care_savings", { timeoutMs: 90_000 });
-    const ev = evaluateCurve(wa, await fetchCurve(wa, { timeoutMs: 90_000 }), "live");
-    const inside = ev.curve.points.find((p) => p.earnings === 30000)!;
-    const above = ev.curve.points.find((p) => p.earnings === 40000)!; // 256% FPL: past the ceiling
-    if (has) {
-      expect(inside.statePremiumAssistance).toBe(660); // 12 x $55 x 1 member
-      expect(above.statePremiumAssistance).toBe(0);
-      expect(ev.statePremiumAssistance?.variable).toBe("wa_cascade_care_savings");
-      expect(ev.perMemberPremiumHelp).toBeNull();
-    } else {
-      expect(inside.statePremiumAssistance).toBeUndefined();
-      expect(ev.perMemberPremiumHelp?.state).toBe("WA");
-      expect(ev.perMemberPremiumHelp?.maxAnnual).toBe(660);
+  it.each([
+    ["CA", "assigned_ca_premium_subsidy", 23000],
+    ["NJ", "assigned_nj_njhps", 40000],
+    ["WA", "assigned_wa_cascade_care_savings", 30000],
+  ] as const)("%s nets assigned marketplace assistance out of the premium once", async (state, variable, pay) => {
+    const { fetchCurve, evaluateCurve } = await import("../core/src/index.js");
+    const answers = { ...answersFor(state, archetypeById("single-0")), annualEarnings: pay };
+    const curve = await fetchCurve(answers, { timeoutMs: 90_000 });
+    const ev = evaluateCurve(answers, curve, "live");
+    const before = curve.points.find((p) => p.earnings === pay)!;
+    const after = ev.curve.points.find((p) => p.earnings === pay)!;
+    expect(ev.statePremiumAssistance?.variables).toContain(variable);
+    expect(before.statePremiumAssistance).toBeGreaterThan(500);
+    expect(after.medicalOOP).toBeCloseTo(Math.max(0, before.medicalOOP - before.statePremiumAssistance!), 2);
+    expect(after.netIncome + after.medicalOOP).toBeCloseTo(before.netIncome + before.medicalOOP, 2);
+    if (state === "CA") expect(after.medicalOOP).toBe(0);
+    if (state === "NJ") expect(before.statePremiumAssistance).toBe(1200);
+    if (state === "WA") {
+      expect(before.statePremiumAssistance).toBe(660);
+      expect(curve.points.find((p) => p.earnings === 40000)!.statePremiumAssistance).toBe(0);
     }
   }, 200_000);
 
@@ -492,30 +378,8 @@ describe.skipIf(!RUN)("PolicyEngine /us/calculate contract", () => {
     }, 100_000);
   }
 
-  // Pins the #9503 probe against the model it runs on: the forced aggregate
-  // comes back as itself (an ignored input would read as an old model), and
-  // the answer is a plain boolean. Which boolean is the endpoint's business —
-  // the two-state check below has to AGREE with it, measured the other way.
-  it("the child-care subsidy probe reads its sentinel back and answers", async () => {
-    const body = (await requestPE(childcareSubsidyProbePayload(), { timeoutMs: 90_000 })) as any;
-    expect(body.result.spm_units.spm_unit.child_care_subsidies["2026"]).toBeCloseTo(PROBE_SENTINEL, -1);
-    expect(typeof (await probeChildcareSubsidyCounted({ timeoutMs: 90_000 }))).toBe("boolean");
-  }, 120_000);
-
-  // Pins four things at once — the per-state variable names, the aggregate
-  // `child_care_subsidies` that HotGap actually requests, the fact that
-  // `spm_unit_pre_subsidy_childcare_expenses` (not `childcare_expenses`) is the
-  // input the formulas read, and the inclusion table itself. If any of them
-  // moves, `core/src/stateChildcareSubsidies.ts` has to be re-derived.
-  // Connecticut is the state the table leaves out, so on a model that carries
-  // policyengine-us #9503 (the probe says so) its subsidy IS counted — and a
-  // probe that said otherwise here would be lying.
-  for (const [state, variable, listed] of [
-    ["CO", "co_child_care_subsidies", true],
-    ["CT", "ct_child_care_subsidies", false],
-  ] as const) {
-    it(`${state}: ${variable} is computed, and is inside household_state_benefits ${listed ? "always" : "only on a model with #9503"}`, async () => {
-      const inNetIncome = listed || await probeChildcareSubsidyCounted({ timeoutMs: 90_000 });
+  for (const [state, variable] of [["CO", "co_child_care_subsidies"], ["CT", "ct_child_care_subsidies"]] as const) {
+    it(`${state}: ${variable} is computed and counted in household_state_benefits`, async () => {
       const y = (v: unknown) => ({ "2026": v });
       const household = (forced: number | null) => ({
         household: {
@@ -567,16 +431,8 @@ describe.skipIf(!RUN)("PolicyEngine /us/calculate contract", () => {
       const none = await call(0);
       expect(none.subsidy).toBe(0);
       const moved = paid.stateBenefits - none.stateBenefits;
-      if (inNetIncome) {
-        expect(moved).toBeCloseTo(paid.subsidy, 0);
-        expect(paid.netIncome).toBeGreaterThan(none.netIncome);
-      } else {
-        expect(moved).toBeCloseTo(0, 0);
-        // Not merely absent: net income is LOWER with the subsidy modeled,
-        // because the net-of-subsidy childcare bill shrinks SNAP's
-        // dependent-care deduction and the CDCC while the money never arrives.
-        expect(paid.netIncome).toBeLessThan(none.netIncome);
-      }
+      expect(moved).toBeCloseTo(paid.subsidy, 0);
+      expect(paid.netIncome).toBeGreaterThan(none.netIncome);
     }, 120_000);
   }
 

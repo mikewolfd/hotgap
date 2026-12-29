@@ -14,18 +14,17 @@
 import { PROGRAM_END_MIN } from "./analyze.js";
 import { ARCHETYPES, answersFor } from "./archetypes.js";
 import { countyName } from "./county.js";
+import { readData, type SummaryJson } from "./data.js";
 import type { CorrectionNote, LiheapCoverage, ModelRecord, OtherBenefit, PolicyOverrideRecord, StateCorrections, StateCoverage, UnmodeledProgram } from "./data.js";
 import type { Coded } from "./messages.js";
 import { LIHEAP_VINTAGE, liheapLimitWords, liheapRow } from "./liheap.js";
 import { MA_TAFDC_SOURCES } from "./maTafdc.js";
 import { coded, message } from "./messages.js";
-import { BHP_EXPANDED_STATES, POLICY_OVERRIDE_SOURCES, policyOverridesFor } from "./policyOverrides.js";
+import { POLICY_OVERRIDE_SOURCES, policyOverridesFor } from "./policyOverrides.js";
 import { NON_EXPANSION_STATES } from "./policyYear.js";
 import { reachProvenance } from "./reachLookup.js";
-import { childcareSubsidyInNetIncome } from "./stateChildcareSubsidies.js";
 import { stateDefaults, stateDefaultsProvenance } from "./stateDefaults.js";
 import { otherBenefitSourcesFor } from "./stateOtherBenefits.js";
-import { PER_MEMBER_PREMIUM_HELP, STATE_PREMIUM_WRAPS } from "./statePremiumWraps.js";
 import { statePremiumAssistanceFor, UNMODELED_STATE_PREMIUM_ASSISTANCE } from "./statePremiumAssistance.js";
 import type { CurvePoint } from "./types.js";
 
@@ -44,7 +43,7 @@ function policyOverrideRecords(state: string, swept: ReadonlySet<string>): Polic
     for (const [parameter, byPeriod] of Object.entries(policyOverridesFor(answersFor(state, a)))) {
       const [period, value] = Object.entries(byPeriod)[0];
       const source = POLICY_OVERRIDE_SOURCES[state as keyof typeof POLICY_OVERRIDE_SOURCES].source;
-      const { message: msg, text } = coded(parameter === BHP_EXPANDED_STATES ? "coverage.override.nyBhp" : "coverage.override.parentLimit");
+      const { message: msg, text } = coded("coverage.override.nyBhp");
       const record = byParameter.get(parameter) ?? { parameter, period, values: {}, source, note: text, message: msg };
       record.values[a.id] = value;
       byParameter.set(parameter, record);
@@ -62,54 +61,24 @@ function maTafdcNote(state: string): CorrectionNote {
   return { applies: true, code, cite: MA_TAFDC_SOURCES.rules, ...note("coverage.maTafdc.applied") };
 }
 
-/**
- * Which of the three premium-help paths this sweep took: the endpoint's own
- * amount when every point carries it (evaluate.ts applyStatePremiumAssistance
- * needs every point), the local ladder where one exists otherwise, or nothing.
- */
 function premiumAssistance(state: string, curves: Record<string, CurvePoint[]>): StateCorrections["premiumAssistance"] {
   const modeled = statePremiumAssistanceFor(state);
   const points = Object.values(curves).flat();
   if (modeled && points.length > 0 && points.every((p) => p.statePremiumAssistance !== undefined)) {
     return {
-      applies: true, source: "modeled", program: modeled.program, code: `evaluate.ts applyStatePremiumAssistance (${modeled.variable})`,
+      applies: true, source: "modeled", program: modeled.program, code: `evaluate.ts applyStatePremiumAssistance (${modeled.variables.join(", ")})`,
       ...note("coverage.premium.modeled", { program: modeled.program }),
-    };
-  }
-  const wrap = STATE_PREMIUM_WRAPS.find((w) => w.state === state);
-  if (wrap) {
-    return {
-      applies: true, source: "ladder", program: wrap.program, code: "statePremiumWraps.ts", cite: wrap.source,
-      ...note("coverage.premium.ladder", { program: wrap.program, pct: Math.round(wrap.zeroPremiumUpToFpl * 100), tiers: wrap.tiers ? "yes" : "no", readOn: wrap.readOn }),
-    };
-  }
-  // The other local table: a flat amount per person per month rather than a
-  // $0 band. Same standing-down rule — it reports only where the endpoint
-  // served no figure, which is the branch this function is already on.
-  const perMember = PER_MEMBER_PREMIUM_HELP.find((h) => h.state === state);
-  if (perMember) {
-    const cheapest = Math.min(...perMember.bands.map((b) => b.monthlyPerMember));
-    const dearest = Math.max(...perMember.bands.map((b) => b.monthlyPerMember));
-    return {
-      applies: true, source: "ladder", program: perMember.program, code: "statePremiumWraps.ts", cite: perMember.source,
-      ...note("coverage.premium.perMember", { program: perMember.program, range: cheapest === dearest ? "flat" : "range", cheapest, dearest, pct: Math.round(perMember.bands[perMember.bands.length - 1].upToFpl * 100), readOn: perMember.readOn, issue: perMember.upstreamIssue }),
     };
   }
   const known = modeled?.program ?? UNMODELED_STATE_PREMIUM_ASSISTANCE.find((s) => s.state === state)?.program ?? null;
   return {
     applies: false, source: "none", program: known, code: "statePremiumAssistance.ts",
-    ...(known ? note("coverage.premium.unserved", { program: known }) : note("coverage.premium.none")),
+    ...(known ? note("coverage.unmodeled.premiumUnserved", { program: known }) : note("coverage.premium.none")),
   };
 }
 
-function childcareSubsidy(state: string, model?: ModelRecord): StateCorrections["childcareSubsidy"] {
-  const code = "parse.ts childcareSubsidyCounted";
-  if (model?.countsChildcareSubsidy) {
-    return { applies: false, source: "in net income", code, ...note("coverage.childcare.countedEverywhere") };
-  }
-  return childcareSubsidyInNetIncome(state)
-    ? { applies: false, source: "in net income", code, ...note("coverage.childcare.counted") }
-    : { applies: true, source: "added by HotGap", code, ...note("coverage.childcare.added") };
+function childcareSubsidy(): StateCorrections["childcareSubsidy"] {
+  return { applies: false, source: "in net income", code: "parse.ts", ...note("coverage.childcare.countedEverywhere") };
 }
 
 function coverageGap(state: string): CorrectionNote {
@@ -190,17 +159,25 @@ function otherBenefits(state: string, curves: Record<string, CurvePoint[]>): Oth
 
 /** Everything a reader of this state's summary row should know first, from the swept curves and the tables that shaped them. */
 export function stateCoverage(state: string, curves: Record<string, CurvePoint[]>, ctx: CoverageContext = {}): StateCoverage {
-  const premium = premiumAssistance(state, curves);
+  // Pre-upgrade state files contain neither the old parameter values nor the
+  // names of the premium programs queried. Preserve their recorded provenance
+  // on an offline rebuild, without reapplying those overrides to new requests.
+  const archived = ctx.model?.version === "2.145.7"
+    ? readData<SummaryJson>("summary.json")?.coverage?.[state] : undefined;
+  const previous = archived?.vintages.model?.version === "2.145.7" ? archived.corrections : undefined;
+  const current = premiumAssistance(state, curves);
+  const premium = previous?.premiumAssistance.source === "modeled" && current.source === "modeled"
+    ? previous.premiumAssistance : current;
   const provenance = stateDefaultsProvenance(state);
   // The county named, not only dated (places review B4). Null where the gazetteer
   // has no row: Connecticut's planning regions post-date it.
   const fips = stateDefaults(state).countyFips;
   return {
     corrections: {
-      policyOverrides: policyOverrideRecords(state, new Set(Object.keys(curves))),
+      policyOverrides: previous?.policyOverrides ?? policyOverrideRecords(state, new Set(Object.keys(curves))),
       maTafdc: maTafdcNote(state),
       premiumAssistance: premium,
-      childcareSubsidy: childcareSubsidy(state, ctx.model),
+      childcareSubsidy: childcareSubsidy(),
       coverageGap: coverageGap(state),
       liheap: liheapNote(state),
     },

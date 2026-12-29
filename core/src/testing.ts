@@ -15,7 +15,7 @@ export const CA_SINGLE_ONE_KID = {
 export function answersWith(over: Record<string, unknown> = {}): HouseholdAnswers {
   const v = validateAnswers({ ...CA_SINGLE_ONE_KID, ...over });
   if (!v.ok) throw new Error(v.detail);
-  return v.value;
+  return typeof over.ccdfEnrolled === "boolean" ? { ...v.value, ccdfEnrolled: over.ccdfEnrolled } : v.value;
 }
 
 /** Every program at $0: the `programs` record of a point with no benefit. */
@@ -49,7 +49,7 @@ export function peBody(spec: AxisSpec, ssdi = 0): string {
       households: { h: { household_net_income: all(20000 + ssdi), household_benefits: all(ssdi) } },
       spm_units: {
         s: {
-          snap: all(0), tanf: all(0), spm_unit_capped_housing_subsidy: all(0),
+          snap: all(0), tanf: all(0), housing_assistance: all(0),
           free_school_meals: all(0), reduced_price_school_meals: all(0),
           spm_unit_medical_out_of_pocket_expenses: all(0),
         },

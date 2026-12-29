@@ -15,22 +15,16 @@ const evaluated = (points: CurvePoint[], state = "CA") =>
 const SINGLE_1_BILL = 12 * (answersFor("CA", single1).monthlyChildcare ?? 0);
 
 describe("stateMetrics on the committed CA fixture", () => {
-  // The CA single-parent-one-kid fixture, evaluated as the CA single-1
-  // archetype: its Head Start loss at $30k ($21,971 under California's
-  // premium wrap) lands at the next program year, and since 2026-09-17 it
-  // counts like any other cliff — it is the biggest loss, and the leap is the
-  // $30k–$74k trough it opens (the 2026-09-15 pin read the $3,868 subsidy end
-  // at $84k and a $7,000 leap, with the Head Start drop lifted out). safeExit
-  // is unchanged: the last zone still closes at $91k. This fixture isn't one
-  // of the archetypes — it only pins the math.
+  // The recorded curve has no assigned state premium assistance. Its
+  // deferred Head Start drop falls in the $29k–$74k danger zone.
   it("computes biggestLoss, cliffCount, dangerWidth, safeExit, and leap", () => {
     const m = stateMetrics(evaluated(fixturePoints));
-    expect(m.biggestLoss).toBe(21971);
+    expect(m.biggestLoss).toBe(22103);
     expect(m.cliffCount).toBe(4);
     expect(m.deferredCliffCount).toBe(1);
-    expect(m.dangerWidth).toBe(56000);
+    expect(m.dangerWidth).toBe(57000);
     expect(m.safeExit).toBe(91000);
-    expect(m.leap).toBe(44000);
+    expect(m.leap).toBe(45000);
     // The worst step carries its own facts (places review B3): the Head Start
     // end at $30k, deferred and counted.
     expect(m.biggestLossAt).toBe(30000);

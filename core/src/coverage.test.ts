@@ -4,9 +4,7 @@ import { stateCoverage } from "./coverage.js";
 import type { StateCoverage } from "./data.js";
 import { NON_EXPANSION_STATES } from "./policyYear.js";
 import { REACH_CELL_DEFINITION } from "./reachLookup.js";
-import { CHILDCARE_SUBSIDY_IN_NET_INCOME } from "./stateChildcareSubsidies.js";
 import { STATE_PREMIUM_ASSISTANCE, UNMODELED_STATE_PREMIUM_ASSISTANCE } from "./statePremiumAssistance.js";
-import { PER_MEMBER_PREMIUM_HELP, STATE_PREMIUM_WRAPS } from "./statePremiumWraps.js";
 import { STATE_CODES } from "./states.js";
 import { point, type PointOver } from "./testing.js";
 import type { CurvePoint } from "./types.js";
@@ -17,17 +15,8 @@ const curves = (over?: PointOver) => Object.fromEntries(ARCHETYPES.map((a) => [a
 const model = { endpoint: "127.0.0.1:8099", version: "2.5.0" };
 
 describe("stateCoverage — corrections", () => {
-  it("lists Texas's parent-Medicaid override per archetype with children, from policyOverridesFor", () => {
-    const [override, ...rest] = stateCoverage("TX", curves()).corrections.policyOverrides;
-    expect(rest).toEqual([]);
-    expect(override.parameter).toBe("gov.hhs.medicaid.eligibility.categories.parent.income_limit.TX");
-    expect(override.period).toBe("2026-01-01.2026-12-31");
-    // The childless archetypes get no override — a parent limit needs a parent.
-    expect(Object.keys(override.values).sort()).toEqual(ARCHETYPES.filter((a) => a.childAges.length).map((a) => a.id).sort());
-    // Texas distinguishes one- and two-parent tables, so the same children price differently.
-    expect(override.values["single-1"]).not.toBe(override.values["married-1"]);
-    expect(override.source).toMatch(/^https:\/\/fhb\.hhs\.texas\.gov\//);
-    expect(override.note).toContain("#9474");
+  it("reports no parent overrides on the six corrected states", () => {
+    for (const state of ["TX", "MS", "GA", "FL", "WY", "SC"]) expect(stateCoverage(state, curves()).corrections.policyOverrides).toEqual([]);
   });
 
   it("lists New York's emptied BHP list for every archetype, and nothing for a state with no override", () => {
@@ -43,30 +32,15 @@ describe("stateCoverage — corrections", () => {
     expect(stateCoverage("CT", curves()).corrections.maTafdc.applies).toBe(false);
   });
 
-  it("reads premium help off the sweep: modeled when every point carries it, the ladder otherwise, none when neither exists", () => {
-    const modeled = stateCoverage("CA", curves({ statePremiumAssistance: 900 })).corrections.premiumAssistance;
-    expect(modeled).toMatchObject({ applies: true, source: "modeled", program: "California Premium Subsidy", code: expect.stringContaining("assigned_ca_premium_subsidy") });
-    // The same state on an endpoint without the variable falls back to its ladder, citing the page the ladder was read from.
-    expect(stateCoverage("CA", curves()).corrections.premiumAssistance).toMatchObject({ source: "ladder", program: "California Premium Subsidy", note: expect.stringContaining("#9481"), cite: expect.stringMatching(/^https:\/\//) });
-    // One archetype without the amount is enough to stand the model down (evaluate.ts needs every point).
-    const mixed = { ...curves({ statePremiumAssistance: 900 }), "single-0": curve() };
-    expect(stateCoverage("CA", mixed).corrections.premiumAssistance.source).toBe("ladder");
-    expect(stateCoverage("CT", curves()).corrections.premiumAssistance).toMatchObject({ source: "ladder", program: "Covered Connecticut Program" });
-    expect(stateCoverage("TX", curves()).corrections.premiumAssistance).toMatchObject({ applies: false, source: "none", program: null });
-  });
-
-  it("reports the per-member table as a ladder where the endpoint served no figure, and the engine's own figure where it did", () => {
-    // New Jersey and Washington were "modeled nowhere" until 2026-09-16 — the
-    // two hatched states. Now: the engine's variable when every point carries
-    // it, the local per-member schedule otherwise, never a gap.
-    const nj = stateCoverage("NJ", curves());
-    expect(nj.corrections.premiumAssistance).toMatchObject({ source: "ladder", program: "NJ Health Plan Savings", code: "statePremiumWraps.ts", cite: expect.stringMatching(/^https:\/\/www\.cms\.gov\//), note: expect.stringContaining("$20 to $100 a month for each person") });
-    expect(nj.corrections.premiumAssistance.note).toContain("#9224");
-    expect(nj.unmodeled).toEqual([]);
-    const wa = stateCoverage("WA", curves());
-    expect(wa.corrections.premiumAssistance).toMatchObject({ source: "ladder", program: "Cascade Care Savings", note: expect.stringContaining("$55 a month for each person on the plan, up to 250%") });
-    expect(stateCoverage("NJ", curves({ statePremiumAssistance: 1200 })).corrections.premiumAssistance).toMatchObject({ source: "modeled", code: expect.stringContaining("nj_njhps") });
-    expect(stateCoverage("WA", curves({ statePremiumAssistance: 660 })).corrections.premiumAssistance).toMatchObject({ source: "modeled", code: expect.stringContaining("wa_cascade_care_savings") });
+  it("reports assigned variables only when every point carries the modeled amount", () => {
+    for (const { state, variables } of STATE_PREMIUM_ASSISTANCE) {
+      const served = stateCoverage(state, curves({ statePremiumAssistance: 900 })).corrections.premiumAssistance;
+      expect(served.source).toBe("modeled");
+      for (const variable of variables) expect(served.code).toContain(variable);
+      const mixed = { ...curves({ statePremiumAssistance: 900 }), "single-0": curve() };
+      expect(stateCoverage(state, mixed).corrections.premiumAssistance.source).toBe("none");
+    }
+    expect(stateCoverage("RI", curves()).corrections.premiumAssistance.program).toBeNull();
   });
 
   it("names a program modeled upstream that this sweep's endpoint did not serve, as a gap for that sweep only", () => {
@@ -93,13 +67,8 @@ describe("stateCoverage — corrections", () => {
     expect(stateCoverage("MA", curves()).corrections.maTafdc.cite).toMatch(/^https:\/\/www\.mass\.gov\//);
   });
 
-  it("follows the child-care inclusion list and the expansion list", () => {
-    expect(stateCoverage("CO", curves()).corrections.childcareSubsidy).toMatchObject({ applies: false, source: "in net income" });
-    expect(stateCoverage("CT", curves()).corrections.childcareSubsidy).toMatchObject({ applies: true, source: "added by HotGap", note: expect.stringContaining("#9405") });
-    // A sweep on a model that carries #9503 counted it everywhere; the list no longer decides.
-    const fixed = { ...model, countsChildcareSubsidy: true };
-    expect(stateCoverage("CT", curves(), { model: fixed }).corrections.childcareSubsidy).toMatchObject({ applies: false, source: "in net income", note: expect.stringContaining("#9503") });
-    expect(stateCoverage("CT", curves(), { model: { ...model, countsChildcareSubsidy: false } }).corrections.childcareSubsidy.applies).toBe(true);
+  it("uses native child-care benefits and flags the coverage gap in non-expansion states", () => {
+    expect(stateCoverage("CT", curves()).corrections.childcareSubsidy).toMatchObject({ applies: false, source: "in net income", note: expect.stringContaining("#9503") });
     expect(stateCoverage("TX", curves()).corrections.coverageGap).toMatchObject({ applies: true, note: expect.stringContaining("#9472") });
     expect(stateCoverage("CA", curves()).corrections.coverageGap.applies).toBe(false);
   });
@@ -141,8 +110,8 @@ describe("stateCoverage — unmodeled and otherBenefits", () => {
       for (const u of entries) expect(u.scope, `${state}: ${u.program}`).toBe(u.program === "LIHEAP" ? "all" : "state");
     }
     // NJ's premium program is modeled since the NJ/WA pass, so the state-scoped entry here is the child-care gap.
-    expect(stateCoverage("NJ", curves(), { childcareSubsidyUnmodeled: ["NJ"] }).unmodeled.map((u) => [u.program, u.scope])).toEqual([["Child-care subsidy (CCDF)", "state"]]);
-    expect(stateCoverage("NJ", curves()).unmodeled).toEqual([]);
+    expect(stateCoverage("NJ", curves({ statePremiumAssistance: 0 }), { childcareSubsidyUnmodeled: ["NJ"] }).unmodeled.map((u) => [u.program, u.scope])).toEqual([["Child-care subsidy (CCDF)", "state"]]);
+    expect(stateCoverage("NJ", curves({ statePremiumAssistance: 0 })).unmodeled).toEqual([]);
   });
 
   it("labels the remainder from the traced table, reports an untraced one as such, and ignores noise", () => {
@@ -204,13 +173,12 @@ describe("stateCoverage — every state", () => {
       const c = stateCoverage(state, curves());
       expect(keys(c), state).toEqual(expected);
       expect(c.corrections.coverageGap.applies, state).toBe(NON_EXPANSION_STATES.has(state));
-      expect(c.corrections.childcareSubsidy.source, state).toBe(CHILDCARE_SUBSIDY_IN_NET_INCOME.has(state) ? "in net income" : "added by HotGap");
+      expect(c.corrections.childcareSubsidy.source, state).toBe("in net income");
       expect(c.corrections.maTafdc.applies, state).toBe(state === "MA");
       const premium = c.corrections.premiumAssistance;
-      const hasWrap = STATE_PREMIUM_WRAPS.some((w) => w.state === state) || PER_MEMBER_PREMIUM_HELP.some((h) => h.state === state);
-      expect(premium.source, state).toBe(hasWrap ? "ladder" : "none");
+      expect(premium.source, state).toBe("none");
       const known = STATE_PREMIUM_ASSISTANCE.some((s) => s.state === state) || UNMODELED_STATE_PREMIUM_ASSISTANCE.some((s) => s.state === state);
-      expect(premium.program !== null, state).toBe(hasWrap || known);
+      expect(premium.program !== null, state).toBe(known);
       expect(c.unmodeled.map((u) => u.program), state).not.toContain("LIHEAP");
       expect(c.corrections.liheap?.source, state).toBe(state === "MI" ? "in net income" : "boundary");
       expect(c.liheap?.limitKind, state).toMatch(/^\d+% (to \d+% )?of (the poverty guideline|state median income)/);
