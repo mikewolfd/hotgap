@@ -1,0 +1,3016 @@
+{
+  "federal": {
+    "snap": {
+      "officialName": "SNAP",
+      "spanishName": "Programa de Cupones para Alimentos (SNAP)",
+      "plainName": "Help paying for groceries",
+      "plainSpanishName": "Ayuda para comprar alimentos",
+      "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+      "sourceUrl": "https://www.fna.usda.gov/snap/state-directory",
+      "verifiedOn": "2026-12-29",
+      "spanishSourceUrl": "https://www.usa.gov/es/agencias/programa-de-cupones-para-alimentos"
+    },
+    "medicaid": {
+      "officialName": "Medicaid",
+      "spanishName": null,
+      "plainName": "Health coverage for people with low incomes",
+      "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+      "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+      "sourceUrl": "https://www.medicaid.gov/about-us/where-can-people-get-help-medicaid-chip",
+      "verifiedOn": "2026-12-29"
+    },
+    "chip": {
+      "officialName": "CHIP",
+      "spanishName": "Programa de Seguro Médico para Niños (CHIP)",
+      "plainName": "Health coverage for children",
+      "plainSpanishName": "Cobertura médica para niños",
+      "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+      "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+      "verifiedOn": "2026-12-29",
+      "spanishSourceUrl": "https://www.usa.gov/es/seguros-medicos"
+    },
+    "childcare": {
+      "officialName": "Child Care Assistance",
+      "spanishName": null,
+      "plainName": "Help paying for child care",
+      "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+      "statutoryRegister": "Child Care and Development Fund (CCDF)",
+      "sourceUrl": "https://acf.gov/sites/default/files/documents/opre/opre-CCDF-policies-database-2023-may25.pdf#page=5",
+      "verifiedOn": "2026-12-29"
+    },
+    "tanf": {
+      "officialName": "TANF",
+      "spanishName": null,
+      "plainName": "Cash assistance for families",
+      "plainSpanishName": "Ayuda en efectivo para familias",
+      "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+      "sourceUrl": "https://www.usa.gov/welfare-benefits",
+      "verifiedOn": "2026-12-29"
+    },
+    "wic": {
+      "officialName": "WIC",
+      "spanishName": null,
+      "plainName": "Food and nutrition support for pregnant people and young children",
+      "plainSpanishName": "Alimentos y apoyo nutricional para embarazadas y niños pequeños",
+      "statutoryRegister": "Special Supplemental Nutrition Program for Women, Infants, and Children (WIC)",
+      "sourceUrl": "https://www.fna.usda.gov/wic/women-infants-and-children-wic",
+      "verifiedOn": "2026-12-29"
+    },
+    "ssi": {
+      "officialName": "SSI",
+      "spanishName": "Seguridad de Ingreso Suplementario (SSI)",
+      "plainName": "Monthly payments for people with limited income who are older, blind or disabled",
+      "plainSpanishName": "Pagos mensuales para personas mayores, ciegas o con discapacidad y con ingresos limitados",
+      "statutoryRegister": "Supplemental Security Income (SSI)",
+      "sourceUrl": "https://www.ssa.gov/ssi",
+      "verifiedOn": "2026-12-29",
+      "spanishSourceUrl": "https://www.ssa.gov/es/ssi"
+    },
+    "ssdi": {
+      "officialName": "SSDI",
+      "spanishName": "Seguro por Incapacidad del Seguro Social (SSDI)",
+      "plainName": "Disability payments based on your work history",
+      "plainSpanishName": "Pagos por discapacidad según su historial laboral",
+      "statutoryRegister": "Social Security Disability Insurance (SSDI)",
+      "sourceUrl": "https://www.ssa.gov/disability",
+      "verifiedOn": "2026-12-29",
+      "spanishSourceUrl": "https://www.ssa.gov/es/disability"
+    },
+    "schoolMeals": {
+      "officialName": "School Meals",
+      "spanishName": null,
+      "plainName": "Free or reduced-price school meals",
+      "plainSpanishName": "Comidas escolares gratis o a precio reducido",
+      "statutoryRegister": "National School Lunch Program and School Breakfast Program",
+      "sourceUrl": "https://www.usa.gov/school-meals",
+      "verifiedOn": "2026-12-29"
+    },
+    "housing": {
+      "officialName": "Housing Choice Voucher Program",
+      "spanishName": null,
+      "plainName": "Help paying rent",
+      "plainSpanishName": "Ayuda para pagar el alquiler",
+      "statutoryRegister": "Section 8 Housing Choice Voucher Program",
+      "sourceUrl": "https://www.hud.gov/helping-americans/housing-choice-vouchers-tenants/",
+      "verifiedOn": "2026-12-29"
+    },
+    "aca": {
+      "officialName": "Health Insurance Marketplace",
+      "spanishName": "Mercado de Seguros Médicos",
+      "plainName": "Help paying for Marketplace health insurance",
+      "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+      "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+      "sourceUrl": "https://www.healthcare.gov/glossary/premium-tax-credit/",
+      "verifiedOn": "2026-12-29",
+      "spanishSourceUrl": "https://www.cuidadodesalud.gov/es/glossary/health-insurance-marketplace-glossary/"
+    },
+    "eitc": {
+      "officialName": "Earned Income Tax Credit",
+      "spanishName": "Crédito tributario por ingreso del trabajo (EITC)",
+      "plainName": "Tax credit for workers with low or moderate incomes",
+      "plainSpanishName": "Crédito tributario para trabajadores con ingresos bajos o moderados",
+      "statutoryRegister": "Earned Income Tax Credit (26 U.S.C. 32)",
+      "sourceUrl": "https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit/who-qualifies-for-the-earned-income-tax-credit-eitc",
+      "verifiedOn": "2026-12-29",
+      "spanishSourceUrl": "https://www.irs.gov/es/credits-deductions/individuals/earned-income-tax-credit-eitc"
+    },
+    "ctc": {
+      "officialName": "Child Tax Credit",
+      "spanishName": "Crédito tributario por hijos",
+      "plainName": "Tax credit for families with children",
+      "plainSpanishName": "Crédito tributario para familias con hijos",
+      "statutoryRegister": "Child Tax Credit (26 U.S.C. 24)",
+      "sourceUrl": "https://www.irs.gov/credits-deductions/individuals/refundable-tax-credits",
+      "verifiedOn": "2026-12-29",
+      "spanishSourceUrl": "https://www.irs.gov/es/credits-deductions/individuals/child-tax-credit-and-credit-for-other-dependents"
+    },
+    "stateCredits": {
+      "officialName": "State Tax Credits",
+      "spanishName": null,
+      "plainName": "Credits on your state tax return",
+      "plainSpanishName": "Créditos en su declaración de impuestos estatal",
+      "statutoryRegister": "State income tax credits under state law",
+      "sourceUrl": "https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit/states-and-local-governments-with-earned-income-tax-credit",
+      "verifiedOn": "2026-12-29"
+    },
+    "liheap": {
+      "officialName": "LIHEAP",
+      "spanishName": null,
+      "plainName": "Help paying heating and cooling bills",
+      "plainSpanishName": "Ayuda para pagar la calefacción y el aire acondicionado",
+      "statutoryRegister": "Low Income Home Energy Assistance Program (LIHEAP)",
+      "sourceUrl": "https://www.usa.gov/help-with-energy-bills",
+      "verifiedOn": "2026-12-29"
+    },
+    "headStart": {
+      "officialName": "Head Start",
+      "spanishName": null,
+      "plainName": "Early learning and family support",
+      "plainSpanishName": "Educación temprana y apoyo familiar",
+      "statutoryRegister": "Head Start and Early Head Start (Head Start Act)",
+      "sourceUrl": "https://www.usa.gov/child-care-head-start",
+      "verifiedOn": "2026-12-29"
+    }
+  },
+  "states": {
+    "AL": {
+      "snap": {
+        "officialName": "Food Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/alabama",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Alabama Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "ALL Kids",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Subsidy",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dhr.alabama.gov/child-care/subsidy-overview/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Family Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dhr.alabama.gov/family-assistance/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "AK": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://health.alaska.gov/en/services/division-of-public-assistance-dpa-services/snap-nutrition-assistance/",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Alaska Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Denali KidCare",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://health.alaska.gov/en/services/child-care-assistance/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Alaska Temporary Assistance Program",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://health.alaska.gov/en/services/alaska-temporary-assistance/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "AZ": {
+      "snap": {
+        "officialName": "Nutrition Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/arizona",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "AHCCCS",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "KidsCare",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://des.az.gov/services/child-and-family/child-care/how-apply-for-child-care-assistance",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Cash Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://des.az.gov/services/child-and-family/cash-assistance/frequently-asked-questions-cash-assistance",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "AR": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/arkansas",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Arkansas Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "ARKids First",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://humanservices.arkansas.gov/divisions-shared-services/medical-services/healthcare-programs/arkids/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "School Readiness Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dese.ade.arkansas.gov/Offices/office-of-early-childhood/help-paying-for-child-care",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Transitional Employment Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://humanservices.arkansas.gov/divisions-shared-services/county-operations/temporary-assistance-for-needy-families/transitional-employment-assistance-tea-work-pays/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "CA": {
+      "snap": {
+        "officialName": "CalFresh",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/california",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medi-Cal",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Medi-Cal",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.cdss.ca.gov/inforesources/calworks-child-care/parent-information-and-resources",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "CalWORKs",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.cdss.ca.gov/calworks",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Covered California",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "CO": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/colorado",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Health First Colorado",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Child Health Plan Plus (CHP+)",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://hcpf.colorado.gov/sites/hcpf/files/CHPPlusforChildrenandPrenatal.pdf#page=1",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Colorado Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.coloradosos.gov/CCR/GenerateRulePdf.do?fileName=8+CCR+1403-1&ruleVersionId=12658",
+        "verifiedOn": "2026-12-29",
+        "shortName": "CCCAP"
+      },
+      "tanf": {
+        "officialName": "Colorado Works",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://bouldercounty.gov/families/financial/temporary-assistance-for-needy-families/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Connect for Health Colorado",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "CT": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/connecticut",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "HUSKY Health",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://portal.ct.gov/husky/about-us",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "HUSKY B",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://portal.ct.gov/dss/knowledge-base/articles/healthcare-coverage/husky-b?language=en_US",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Care 4 Kids",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://portal.ct.gov/oec/care4kids",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Temporary Family Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://portal.ct.gov/dss/find-benefits-and-support/cash-assistance?language=en_US",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Access Health CT",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "DE": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://dhss.delaware.gov/dss/division-of-social-services/snap/",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Delaware Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Delaware Healthy Children Program",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Purchase of Care",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dhss.delaware.gov/dss/division-of-social-services/child-care-assistance/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dhss.delaware.gov/dss/division-of-social-services/temporary-assistance-for-needy-families-tanf/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "DC": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/district-columbia",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "DC Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "DC Healthy Families",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://dhcf.dc.gov/service/dc-healthy-families",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Subsidy Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://mychildcare.dc.gov/MyChildCare/PayingForChildCare/2603/0",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Temporary Cash Assistance for Needy Families",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dhs.dc.gov/service/temporary-cash-assistance-needy-families-tanf",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "DC Health Link",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "FL": {
+      "snap": {
+        "officialName": "Food Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/florida",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Florida Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Florida KidCare",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "School Readiness",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.fldoe.org/schools/early-learning/parents/school-readiness.stml",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Temporary Cash Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://quality.healthfinder.fl.gov/report-guides/consumer-guide-programs",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "GA": {
+      "snap": {
+        "officialName": "Georgia Food Stamp Program",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/georgia",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Georgia Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "PeachCare for Kids",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Childcare and Parent Services",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.decal.ga.gov/caps/default.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dfcs.georgia.gov/services/temporary-assistance-needy-families",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Georgia Access",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "HI": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/hawaii",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "QUEST Integration",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://medquest.hawaii.gov/en/about/quest-integration",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "QUEST Integration",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://medquest.hawaii.gov/en/about/quest-integration",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Subsidy",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://humanservices.hawaii.gov/bessd/ccch-subsidies/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://humanservices.hawaii.gov/bessd/tanf/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "ID": {
+      "snap": {
+        "officialName": "Food Stamps",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/idaho",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Idaho Child Care Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://healthandwelfare.idaho.gov/services-programs/children-families-older-adults/idaho-child-care-program",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Temporary Assistance for Families in Idaho",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://healthandwelfare.idaho.gov/services-programs/financial-assistance/about-tafi",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Your Health Idaho",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "IL": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/illinois",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Illinois Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "All Kids",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.childcare.gov/state-resources/illinois/financial-assistance-resources-for-families",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.childcare.gov/state-resources/illinois/financial-assistance-resources-for-families",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Get Covered Illinois",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "IN": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/indiana",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Indiana Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Hoosier Healthwise",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.in.gov/medicaid/members/member-programs/hoosier-healthwise/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care and Development Fund",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.in.gov/fssa/carefinder/ccdf-intake-office-changes",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.in.gov/fssa/dfr/tanf-cash-assistance/about-tanf/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "IA": {
+      "snap": {
+        "officialName": "Food Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/iowa",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Iowa Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Hawki",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://hhs.iowa.gov/assistance-programs/child-care-assistance",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Family Investment Program",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://hhs.iowa.gov/assistance-programs/cash-assistance/fip-tanf",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "KS": {
+      "snap": {
+        "officialName": "Food Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/kansas",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "KanCare",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "KanCare CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.dcf.ks.gov/services/ees/Pages/Child_Care/ChildCareSubsidy.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Whole Family Services",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.dcf.ks.gov/services/ees/Pages/cash/tanf.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "KY": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/kentucky",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Kentucky Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "KCHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.chfs.ky.gov/agencies/dcbs/dcc/Pages/ccap.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Kentucky Transitional Assistance Program",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.chfs.ky.gov/agencies/dcbs/dfs/fssb/Pages/ktap.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "kynect",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "LA": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/louisiana",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Louisiana Medicaid Program",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "LaCHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://doe.louisiana.gov/families-and-students/early-childhood-families/child-care-assistance-program-(ccap)",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Family Independence Temporary Assistance Program",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.ldh.la.gov/page/fitap",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "ME": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.maine.gov/dhhs/ofi/programs-services/food-supplement",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "MaineCare",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CubCare",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Affordability Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.maine.gov/dhhs/ocfs/support-for-families/child-care/paying-for-child-care",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.maine.gov/dhhs/ofi/programs-services/tanf",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "CoverME.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "MD": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://dhs.maryland.gov/supplemental-nutrition-assistance-program/",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Maryland Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Maryland Children’s Health Program",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://health.maryland.gov/mmcp/chp/pages/Home.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Scholarship Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://msde.maryland.gov/early-childhood/families-communities/child-care-scholarship/child-care-scholarship-program",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Temporary Cash Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dhs.maryland.gov/weathering-tough-times/temporary-cash-assistance/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Maryland Health Connection",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "MA": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/massachusetts",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "MassHealth",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "MassHealth",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Financial Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://childcare.mass.gov/families/login",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Transitional Aid to Families with Dependent Children",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.mass.gov/how-to/transitional-aid-to-families-with-dependent-children-tafdc",
+        "verifiedOn": "2026-12-29",
+        "shortName": "TAFDC"
+      },
+      "aca": {
+        "officialName": "Massachusetts Health Connector",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "MI": {
+      "snap": {
+        "officialName": "Food Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/michigan",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.michigan.gov/mdhhs/assistance-programs/medicaid/portalhome/beneficiaries/programs/medicaid",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "MIChild",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Development and Care Scholarship",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.michigan.gov/mikidsmatter/providers/scholarship",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Family Independence Program",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.michigan.gov/mdhhs/faq/family-independence/who-is-eligible-for-fip",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "MN": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/minnesota",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medical Assistance",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Medical Assistance",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dcyf.mn.gov/programs-directory/child-care-assistance-program",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Minnesota Family Investment Program",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dcyf.mn.gov/programs-directory/minnesota-family-investment-program-mfip",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "MNsure",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "MS": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/mississippi",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Mississippi Health Benefits",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Mississippi Health Benefits",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Payment Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.mdhs.ms.gov/eccd/parents/pay/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.mdhs.ms.gov/help/tanf/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "MO": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/missouri",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "MO HealthNet",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Subsidy",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dese.mo.gov/childhood/child-care-subsidy/families",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Temporary Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dss.mo.gov/temporary-assistance/apply",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "MT": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/montana",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Montana Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Healthy Montana Kids",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Best Beginnings Child Care Scholarship Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dphhs.mt.gov/ecfsd/childcare/BestBeginningsScholarships",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dphhs.mt.gov/hcsd/tanf",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "NE": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/nebraska",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Nebraska Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Subsidy",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dhhs.ne.gov/Pages/Child-Care-Subsidy-Information-for-Parents.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Aid to Dependent Children",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dhhs.ne.gov/Pages/TANF.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "NV": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/nevada",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Nevada Check Up",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care and Development Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://prod.dss.nv.gov/siteassets/dwss.nv.gov/content/care/application-for-child-care-subsidy.pdf#page=3",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.dss.nv.gov/programs/tanf/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Nevada Health Link",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "NH": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/new-hampshire",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "New Hampshire Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "New Hampshire CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "New Hampshire Child Care Scholarship Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.childcare.gov/state-resources/new-hampshire/financial-assistance-resources-for-families",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Financial Assistance to Needy Families",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.dhhs.nh.gov/sites/g/files/ehbemt476/files/documents2/bfa-progam-fact-sheet.pdf#page=1",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "NJ": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/new-jersey",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "NJ FamilyCare",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://nj.gov/getcoverednj/getstarted/family/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "NJ FamilyCare",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://nj.gov/getcoverednj/getstarted/family/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.nj.gov/humanservices/news/publications/December%20newsletter%202025.pdf#page=4",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Work First New Jersey",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://nj.gov/humanservices/wfnj/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "GetCoveredNJ",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.nj.gov/getcoverednj/help/about/",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "NM": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/new-mexico",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "New Mexi-Kids",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Universal Child Care",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://childcare.ececd.nm.gov/search",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "New Mexico Works",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.srca.nm.gov/parts/title08/08.102.0420.pdf#page=1",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "BeWell",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.nmlegis.gov/handouts/ALFC%20082526%20Item%202%20Eval.%20Progress%20Report%20NM%20Health%20Insurance%20Exchange.pdf#page=7",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "NY": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/new-york",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "New York Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Child Health Plus",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://ccf.ny.gov/wp-content/uploads/2024/11/Child_Care_Assistance_Program-Apply_2022.pdf#page=1",
+        "verifiedOn": "2026-12-29",
+        "shortName": "CCAP"
+      },
+      "tanf": {
+        "officialName": "Family Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://otda.ny.gov/programs/publications/5102.pdf#page=1",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "NY State of Health",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://nystateofhealth.ny.gov/",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "NC": {
+      "snap": {
+        "officialName": "Food and Nutrition Services",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/north-carolina",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "North Carolina Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "North Carolina Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Subsidized Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://policies.ncdhhs.gov/wp-content/uploads/Chapter-4-RED-CN-26-06.pdf#page=2",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Work First Family Assistance",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.ncdhhs.gov/divisions/social-services/work-first-family-assistance",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "ND": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/north-dakota",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "North Dakota Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Children’s Health Insurance Program",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.hhs.nd.gov/healthcare/CHIP",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.hhs.nd.gov/applyforhelp/ccap",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.hhs.nd.gov/applyforhelp/tanf",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "OH": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/ohio",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Ohio Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Ohio Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Publicly Funded Child Care",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://childrenandyouth.ohio.gov/for-providers/resources/publicly-funded-child-care",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Ohio Works First",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://benefits.ohio.gov/home/resources/assistance-programs/02-cash",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "OK": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/oklahoma",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "SoonerCare",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "SoonerCare",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Subsidy",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://oklahoma.gov/okdhs/services/adult/ccsubsidy/child-care-subsidy.html",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://oklahoma.gov/okdhs/services/tanf/tanfhome.html",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "OR": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/oregon",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Oregon Health Plan",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.oregon.gov/oha/hsd/ohp/pages/index.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Oregon Health Plan",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.oregon.gov/oha/hsd/ohp/pages/index.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Employment Related Day Care",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.oregon.gov/delc/programs/pages/erdc.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.oregon.gov/odhs/cash/pages/default.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "PA": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/pennsylvania",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medical Assistance",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Works",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.pa.gov/agencies/dhs/resources/early-learning-child-care/child-care-works",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.pa.gov/agencies/dhs/resources/cash-assistance/tanf",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Pennie",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "RI": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/rhode-island",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Rhode Island Medical Assistance",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "RIte Care",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://eohhs.ri.gov/Consumer/FamilieswithChildren/RIteCare.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.childcare.gov/state-resources/rhode-island/financial-assistance-resources-for-families",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "RI Works",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dhs.ri.gov/programs-and-services/ri-works-program/eligibility-how-apply",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthSource RI",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "SC": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/south-carolina",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Healthy Connections",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Healthy Connections",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "SC Working Families Child Care Scholarship",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://scchildcare.org/programs/child-care-scholarship-program/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dss.sc.gov/assistance-programs/tanf/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "SD": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/south-dakota",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "South Dakota Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dss.sd.gov/childcare/childcareassistance/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dss.sd.gov/economicassistance/tanf.aspx",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "TN": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/tennessee",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "TennCare",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CoverKids",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Payment Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.tn.gov/humanservices/for-families/child-care-services/child-care-payment-assistance.html",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Families First",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.tn.gov/humanservices/for-families/families-first-tanf.html",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "TX": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/texas",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Texas Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Services",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.twc.texas.gov/sites/default/files/ccel/docs/child-care-services-parent-rights-twc.pdf#page=1",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF Cash Help",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://hhs.texas.gov/services/financial/cash/tanf-cash-help",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "UT": {
+      "snap": {
+        "officialName": "Food Stamps",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/utah",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Utah Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://jobs.utah.gov/customereducation/services/childcare/index.html",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Family Employment Program",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://jobs.utah.gov/customereducation/services/financialhelp/family/program.html",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "VT": {
+      "snap": {
+        "officialName": "3SquaresVT",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/vermont",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Vermont Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Dr. Dynasaur",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://dvha.vermont.gov/members/dr-dynasaur",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Financial Assistance Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dcf.vermont.gov/benefits/ccfap",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Reach Up",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dcf.vermont.gov/benefits/reachup",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Vermont Health Connect",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "VA": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/virginia",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "FAMIS",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Subsidy Program",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.childcare.virginia.gov/families/paying-for-child-care",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "TANF",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.dss.virginia.gov/relief/tanf/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Virginia’s Insurance Marketplace",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "WA": {
+      "snap": {
+        "officialName": "Basic Food",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/washington",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Apple Health",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Apple Health for Kids",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Working Connections Child Care",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://www.dcyf.wa.gov/services/earlylearning-childcare/getting-help",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "WorkFirst",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://www.dshs.wa.gov/family-food-and-housing-services/cash-assistance/temporary-assistance-needy-families-state-family-assistance-and-workfirst",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "Washington Healthplanfinder",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/cciio/resources/fact-sheets-and-faqs/state-marketplaces",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "WV": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/west-virginia",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "West Virginia Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "WVCHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://bfa.wv.gov/child-care-assistance-and-early-childhood-resources",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "WV WORKS",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://bfa.wv.gov/wv-works",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "WI": {
+      "snap": {
+        "officialName": "FoodShare",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/wisconsin",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "BadgerCare Plus",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "BadgerCare Plus",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Wisconsin Shares",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dcf.wisconsin.gov/wishares/parents",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "Wisconsin Works",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dcf.wisconsin.gov/w2/parents/w2",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    },
+    "WY": {
+      "snap": {
+        "officialName": "SNAP",
+        "spanishName": null,
+        "plainName": "Help paying for groceries",
+        "plainSpanishName": "Ayuda para comprar alimentos",
+        "statutoryRegister": "Supplemental Nutrition Assistance Program (SNAP)",
+        "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/wyoming",
+        "verifiedOn": "2026-12-29"
+      },
+      "medicaid": {
+        "officialName": "Wyoming Medicaid",
+        "spanishName": null,
+        "plainName": "Health coverage for people with low incomes",
+        "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
+        "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
+        "sourceUrl": "https://www.healthcare.gov/medicaid-chip-program-names/",
+        "verifiedOn": "2026-12-29"
+      },
+      "chip": {
+        "officialName": "Kid Care CHIP",
+        "spanishName": null,
+        "plainName": "Health coverage for children",
+        "plainSpanishName": "Cobertura médica para niños",
+        "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
+        "sourceUrl": "https://health.wyo.gov/healthcarefin/CHIP/",
+        "verifiedOn": "2026-12-29"
+      },
+      "childcare": {
+        "officialName": "Child Care Assistance",
+        "spanishName": null,
+        "plainName": "Help paying for child care",
+        "plainSpanishName": "Ayuda para pagar el cuidado infantil",
+        "statutoryRegister": "Child Care and Development Fund (CCDF)",
+        "sourceUrl": "https://dfs.wyo.gov/services/family-services/child-care/",
+        "verifiedOn": "2026-12-29"
+      },
+      "tanf": {
+        "officialName": "POWER",
+        "spanishName": null,
+        "plainName": "Cash assistance for families",
+        "plainSpanishName": "Ayuda en efectivo para familias",
+        "statutoryRegister": "Temporary Assistance for Needy Families (TANF)",
+        "sourceUrl": "https://dfs.wyo.gov/assistance-programs/cash-assistance/cash-assistance-expectations/",
+        "verifiedOn": "2026-12-29"
+      },
+      "aca": {
+        "officialName": "HealthCare.gov",
+        "spanishName": null,
+        "plainName": "Help paying for Marketplace health insurance",
+        "plainSpanishName": "Ayuda para pagar el seguro médico del Mercado",
+        "statutoryRegister": "Affordable Care Act premium tax credit (26 U.S.C. 36B)",
+        "sourceUrl": "https://www.cms.gov/newsroom/fact-sheets/marketplace-2026-open-enrollment-period-report-national-snapshot-0",
+        "verifiedOn": "2026-12-29"
+      }
+    }
+  }
+}
