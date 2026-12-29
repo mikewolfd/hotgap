@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { buildPEPayload, childcareMonthlyFor, HOUSEHOLD_FLAGS, stateDefaults, type HouseholdFlags } from "@hotgap/core";
+import { buildPEPayload, childcareMonthlyFor, HOUSEHOLD_FLAGS, stateDefaults, validateAnswers, type HouseholdFlags } from "@hotgap/core";
+import { buildCalcHref, parseCalcUrl } from "./url.js";
 import { emptySetup, flagsFromSetup, isCompleteUrlFlags, setupFromFlags, validateSetup, withChildCount, withChildcareSubsidy } from "./setup.js";
 
 it("requires each age, a Medicare answer and confirmation of current help", () => {
@@ -54,4 +55,36 @@ it("rejects invalid hours, over-axis pay, state mismatches and invalid detail fi
   expect(validateSetup({ ...s, zip: "80903" }).ok).toBe(false);
   expect(validateSetup(s, { axisTop: 100000 }).ok).toBe(false);
   expect(validateSetup(s, { axisTop: 230000 }).ok).toBe(true);
+});
+
+it("shares only entered costs and hours while evaluating the same defaults after reopening", () => {
+  const s = { ...setupFromFlags({ zip: "80903", pay: "19", kids: "3,7" }), state: "", countyFips: null, countyName: null };
+  const defaults = stateDefaults("CO");
+  const childcare = childcareMonthlyFor(defaults, 3) + childcareMonthlyFor(defaults, 7);
+  const estimates = { monthlyRent: defaults.monthlyRent, monthlyChildcare: childcare, hoursPerWeek: 40 };
+  for (const entered of [false, true]) {
+    const setup = { ...s, ...estimates, userEnteredRent: entered, userEnteredChildcare: entered, userEnteredHours: entered };
+    const v = validateSetup(setup);
+    if (!v.ok) throw Error(JSON.stringify(v.errors));
+    expect(v.answers).toMatchObject({ state: "CO", countyFips: "08041", monthlyRent: defaults.monthlyRent,
+      monthlyChildcare: childcare, annualEarnings: 39520 });
+    expect(validateAnswers(v.answers)).toEqual({ ok: true, value: v.answers });
+    for (const flags of [flagsFromSetup(setup), v.flags]) {
+      for (const key of ["rent", "childcare", "hours"]) expect(Object.hasOwn(flags, key)).toBe(entered);
+      const href = buildCalcHref("citizen", { ...parseCalcUrl(""), flags });
+      const next = validateSetup(setupFromFlags(parseCalcUrl(href.split("?")[1]).flags));
+      if (!next.ok) throw Error(JSON.stringify(next.errors));
+      expect(next.answers).toEqual(v.answers);
+      expect(buildPEPayload(next.answers)).toEqual(buildPEPayload(v.answers));
+      for (const field of ["rent", "childcare", "hours"] as const) {
+        expect(next.provenance[field].tag).toBe(entered ? "entered" : "estimate");
+      }
+    }
+  }
+  const v = validateSetup(s);
+  if (!v.ok) throw Error(JSON.stringify(v.errors));
+  expect(v.flags).not.toHaveProperty("rent");
+  expect(v.flags).not.toHaveProperty("childcare");
+  expect(v.answers).toMatchObject({ monthlyRent: defaults.monthlyRent, monthlyChildcare: childcare });
+  expect(validateSetup(setupFromFlags(v.flags)).provenance).toEqual(v.provenance);
 });

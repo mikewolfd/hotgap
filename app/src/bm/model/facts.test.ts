@@ -1,9 +1,12 @@
 import { expect, it } from "vitest";
 import {
-  answersFor, ARCHETYPES, archetypeById, evaluateCurve, evaluateOffline, loadStateFile, STATE_CODES,
+  answersFor, ARCHETYPES, archetypeById, evaluateCurve, evaluateOffline, loadStateFile, loadSummary, STATE_CODES,
   type CurvePoint, type HouseholdEvaluation, type UnclaimedBenefit,
 } from "@hotgap/core";
-import { buildVerdictFacts, civicProgramKey, evaluatedStateCurve, renderMessage, setupFromFlags, type VerdictFacts } from "./index.js";
+import {
+  buildStateProfileViewModel, buildStoryViewModel, buildVerdictFacts, civicProgramKey, emptySetup, evaluatedStateCurve,
+  parseCalcUrl, renderMessage, setupFromFlags, validateSetup, withChildCount, type BmMessage, type BmTranslator, type VerdictFacts,
+} from "./index.js";
 
 function parity(f: VerdictFacts) {
   return JSON.stringify([f.headline.numbers, f.now.receipt, f.compared, f.drops, f.programs,
@@ -176,4 +179,221 @@ it("subtracts unreceived help from the entire offline baseline without mutating 
   expect(f.drops.some(d => d.isChildcare)).toBe(false);
   expect(f.meta.ccdfMode).toBe("off");
   expect(f.waitlistedNotices.map(n => n.program)).toContain("childcare");
+});
+
+it("keeps only actual losses when an offline family does not receive child care help", () => {
+  for (const [state, id] of [
+    ["DE", "single-2"], ["DE", "single-2-nosub"], ["MT", "single-2"], ["MT", "single-2-nosub"], ["MT", "married-dual-3"],
+  ]) {
+    const args = example(state, 20000, id);
+    args.evaluation.answers = { ...args.evaluation.answers, getsChildcareSubsidy: false };
+    args.setup.getsChildcareSubsidy = false;
+    // The offline picker normally maps a no-subsidy twin to its subsidized sibling.
+    // Check the actual twin as well as the fallback that strips the subsidy.
+    if (id.endsWith("-nosub")) {
+      const file = loadStateFile(state)!;
+      args.evaluation = evaluateCurve(args.evaluation.answers,
+        { year: file.year, currentEarnings: 20000, points: file.archetypes[id].points }, "archetype");
+    } else {
+      expect(args.evaluation.deferred.length).toBeGreaterThan(0);
+    }
+    const f = buildVerdictFacts(args);
+    expect(f.drops.length).toBeGreaterThan(0);
+    expect(f.drops.every(d => d.lossAnnual > 0 && d.lossPerMonth >= 0), state + id).toBe(true);
+    expect(f.handout.dropsAhead).toEqual(f.drops.filter(d => d.isAhead));
+  }
+});
+
+it("omits zero refunds and describes an unchanged side of a comparison as the same", () => {
+  const pick = { kind: "pay" as const, amount: 20500 };
+  const current = buildVerdictFacts(example("AL", 20500, "single-0"));
+  const changed = buildVerdictFacts({ ...example("AL", 20000, "single-0"), pick });
+  const same = buildVerdictFacts({ ...example("AL", 20501, "single-0"), pick });
+  for (const f of [current, changed, same]) {
+    const target = f.compared?.snapshot ?? f.now;
+    expect(target.nearSideReceipt?.atTaxTimeAnnual).toBe(0);
+    expect(target.receipt.atTaxTimeAnnual).toBe(0);
+    expect(f.headline.title.fallback).not.toMatch(/tax time|\$0 a month/);
+  }
+  expect(current.headline.title.key).toBe("verdict.nowBracketHeadline");
+  expect(changed.headline.title.key).toBe("verdict.compareBracketHeadline");
+  expect(same.compared!.paycheckDeltaMonthly).toBe(0);
+  expect(same.headline.title.fallback).toContain("about the same each month");
+});
+
+it("keeps Texas Medicaid's cutoff and offer outside the current coverage gap", () => {
+  for (const annual of [2000, 50000]) {
+    const args = example("TX", annual);
+    const f = buildVerdictFacts(args);
+    expect(f.now.inCoverageGap).toBe(false);
+    expect(f.programs.find(p => p.programId === "medicaid")).toMatchObject({
+      status: annual === 2000 ? "on" : "off", untilAnnual: 40000, note: { key: "programs.toPay", fallback: "to $40,000" },
+    });
+  }
+  const args = example("TX", 2000);
+  args.evaluation.answers = { ...args.evaluation.answers, getsMedicaid: false };
+  args.evaluation.unclaimed = [{ program: "medicaid", annual: 1000 }];
+  const f = buildVerdictFacts(args);
+  expect(f.programs.find(p => p.programId === "medicaid")).toMatchObject({ status: "could", note: { key: "programs.couldNote" } });
+});
+
+it("removes declined Medicaid from parent and child coverage and reporting, without changing cash or CHIP", () => {
+  const args = example("CO", 20000);
+  const original = structuredClone(args.evaluation.curve);
+  const base = buildVerdictFacts(args);
+  expect(base.now).toMatchObject({ adultCovered: true, kidsCovered: true });
+  const setup = setupFromFlags(parseCalcUrl("?state=CO&earnings=20000&kids=3,7&no-medicaid=1&childcare-subsidy=1").flags);
+  const valid = validateSetup(setup);
+  if (!valid.ok) throw Error(JSON.stringify(valid.errors));
+  const evaluation = evaluateOffline(valid.answers)!;
+  const f = buildVerdictFacts({ ...args, setup, evaluation, pick: { kind: "pay", amount: 50000 } });
+  expect(f.now).toMatchObject({ adultCovered: false, kidsCovered: false, receipt: base.now.receipt });
+  expect(f.compared!.snapshot.kidsCovered).toBe(true);
+  expect(f.curveSeries).toEqual(base.curveSeries);
+  expect(f.programs.some(p => p.programId === "medicaid" && p.status === "on")).toBe(false);
+  expect(f.reportingRules.some(r => r.program === "medicaid")).toBe(false);
+  expect(evaluation.curve).toEqual(original);
+  const ak = example("AK", 20000);
+  ak.evaluation.answers = { ...ak.evaluation.answers, getsMedicaid: false };
+  expect(buildVerdictFacts(ak).drops.flatMap(d => d.primaryPrograms)).not.toContain("medicaid");
+});
+
+it("keeps the county and basis for estimated costs when only a ZIP was entered", () => {
+  const args = example("CO", 20000);
+  const setup = { ...args.setup, state: "", zip: "80903", countyFips: null, countyName: null };
+  const f = buildVerdictFacts({ ...args, setup });
+  expect(f.countyName).toBe("El Paso County");
+  for (const field of [f.provenance.rent, f.provenance.childcare]) {
+    expect(field).toMatchObject({ tag: "estimate", basis: { params: { place: "El Paso County" } } });
+  }
+});
+
+// Keys and sorted ICU arguments from Wave 2 section 3.1, independent of the parallel catalog work.
+const plainKeys = new Set([
+  "provenance.entered", "provenance.estimate", "provenance.hoursBasis", "setup.units.hour",
+  "setup.units.week", "setup.units.month", "setup.units.year", "setup.q5Hint", "setup.more.youStatus",
+  "setup.more.spouseStatus", "setup.errors.place", "setup.errors.medicare", "setup.errors.heavyHoursRange",
+  "setup.errors.nonNegative", "compare.now", "compare.heavyWeeks", "compare.keepsMoreAgain",
+  "verdict.nowBesideDropCaveat", "verdict.notCounted", "receipt.legacyBaselineBadge", "receipt.rows.pay",
+  "receipt.rows.spousePay", "receipt.rows.akPfd", "receipt.rows.taxes", "receipt.rows.credits",
+  "receipt.rows.otherBenefits", "receipt.rows.medicalOOP", "receipt.rows.childcareBill",
+  "programs.notCovered", "programs.couldNote", "unclaimed.waitlistHousing", "unclaimed.waitlistHeadStart",
+  "stop.headline", "stop.body", "stop.kidsNote", "places.anchorRoles.mostLasts",
+  "places.anchorRoles.mostStops", "places.anchorRoles.soonestStops", "places.anchorRoles.fades",
+  "profile.questions.enough", "profile.questions.adds", "profile.questions.climb", "profile.questions.ends",
+  "profile.questions.reach", "profile.questions.affected", "profile.questions.who",
+]);
+const parameterKeys: Record<string, string> = {
+  "provenance.rentBasis": "place vintage",
+  "provenance.childcareBasis": "place",
+  "setup.errors.kidAge": "num",
+  "setup.errors.payRange": "axisTop max min",
+  "setup.errors.hoursRange": "axisTop",
+  "compare.raiseHourly": "amount",
+  "verdict.nowHeadline": "hasRefund monthly pay refund who",
+  "verdict.nowBracketHeadline": "far near pay who",
+  "verdict.nowAverage": "average",
+  "verdict.nextDropAhead": "cause from to",
+  "verdict.noDropsAhead": "axisTop",
+  "verdict.compareHeadline": "lead paycheck taxTime",
+  "verdict.compareLeadPay": "pay who",
+  "verdict.compareLeadHeavy": "hours pay who",
+  "verdict.comparePaycheckDelta": "amount dir than",
+  "verdict.comparePaycheckSame": "than",
+  "verdict.compareTaxTime": "amount dir sameDir",
+  "verdict.compareBracketHeadline": "far lead near than",
+  "verdict.compareEarned": "amount dir who",
+  "verdict.compareWithRefund": "amount dir who",
+  "verdict.compareBiggestChange": "change",
+  "verdict.besideDropDetail": "cause from pay to",
+  "receipt.changeDesc.ends": "name plural",
+  "receipt.changeDesc.goesAway": "name plural",
+  "receipt.changeDesc.starts": "amount name plural",
+  "receipt.changeDesc.moves": "amount dir name plural",
+  "programs.lastsPastAxis": "axisTop",
+  "programs.toPay": "pay",
+  "programs.ccdfModelGap": "state",
+  "unclaimed.title": "amount program who",
+  "unclaimed.titleAnon": "program",
+  "unclaimed.waitlistChildcare": "name",
+  "hours.flatRangeLead": "best bestHours from to wage within",
+  "hours.singleBestLead": "best bestHours first last wage",
+  "places.endingWords.lasts": "axisTop",
+  "places.endingWords.stops": "ends",
+  "places.endingWords.fades": "ends",
+  "profile.suppressedCell": "state",
+  "profile.moeBand": "moe",
+};
+
+it("translates only whole messages with the exact Wave 2 keys and parameters", () => {
+  const seen = new Set<string>();
+  const t: BmTranslator = (key, params) => {
+    const expected = plainKeys.has(key) ? "" : parameterKeys[key];
+    if (!key || expected !== Object.keys(params ?? {}).sort().join(" ")) throw Error("Unexpected translation " + key);
+    seen.add(key);
+    return "⟦" + key + "⟧";
+  };
+  const visited = new WeakSet<object>();
+  function check(value: unknown): void {
+    if (!value || typeof value !== "object" || visited.has(value)) return;
+    visited.add(value);
+    if ("key" in value && "fallback" in value) {
+      const msg = value as BmMessage;
+      if ("context" in msg || msg.fallback.includes("⟦") || msg.fallback.includes(String.fromCharCode(8212))) {
+        throw Error("Mixed translation or invalid punctuation in " + msg.fallback);
+      }
+      if (!msg.key && msg.params) throw Error("Parameters on a fallback with no translation");
+      const rendered = renderMessage(msg, t);
+      if (rendered !== (msg.key ? "⟦" + msg.key + "⟧" : msg.fallback)) throw Error("Text attached to " + msg.key);
+      return;
+    }
+    for (const v of Object.values(value)) check(v);
+  }
+  expect(renderMessage({ key: "", fallback: "A complete sentence." }, t)).toBe("A complete sentence.");
+  const familyId = "single-2";
+  const curves = STATE_CODES.map(code => evaluatedStateCurve(code, familyId));
+  for (const selectedCodes of [[], ["CO"], ["AK", "TX"]]) {
+    const vm = buildStoryViewModel({ selectedCodes, curves, familyId, summaryMeta: loadSummary(), canonicalHref: "/places", t });
+    check(vm);
+    expect(vm.finding.title.key).toBe("");
+    expect(vm.raise.title.key).toBe("");
+    expect(vm.raise.detail.key).toBe("");
+    expect(vm.provenance.citationText).not.toMatch(/⟦|\(CCDF\)/);
+    if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/^Child care help covers most of the bill/);
+  }
+  check(buildStateProfileViewModel({ curve: evaluatedStateCurve("DC", "single-3"), familyId: "single-3",
+    rulesMeta: { date: "2026", version: null }, monthlyRent: 1800, t }));
+  for (const curve of curves) {
+    const profile = buildStateProfileViewModel({ curve, familyId,
+      rulesMeta: { date: "2026", version: null }, monthlyRent: 1800, t });
+    check(profile);
+    expect(profile.questions[3].answer?.key).toBe("");
+    expect(profile.questions[3].answer?.fallback).not.toContain("What happens at each drop");
+    const args = example(curve.code);
+    const setup = setupFromFlags({ state: curve.code, pay: "18.27", kids: "3,7", "heavy-hours": "50" });
+    for (const pick of [null, { kind: "pay", amount: 23 }, { kind: "heavy" }] as const) {
+      check(buildVerdictFacts({ ...args, setup, pick, locale: "es-US", t }));
+    }
+  }
+  for (const pay of [20000, 20500, 20501]) {
+    const f = buildVerdictFacts({ ...example("AL", pay, "single-0"), pick: { kind: "pay", amount: 20500 }, locale: "es-US", t });
+    check(f);
+    expect(JSON.stringify(f.headline.title.params ?? {})).not.toMatch(/a month|at \$|\/year/);
+  }
+  const offers = example("CO", 12000);
+  offers.evaluation.answers = { ...offers.evaluation.answers, getsMedicaid: false, getsSnap: false, getsChildcareSubsidy: false };
+  offers.evaluation.unclaimed = [{ program: "snap", annual: 1200 }, { program: "medicaid", annual: 6000 }];
+  check(buildVerdictFacts({ ...offers, surface: "helper", locale: "es-US", t }));
+  check(validateSetup(withChildCount(emptySetup(), 2)));
+  const setup = setupFromFlags({ state: "CO", pay: "19", married: true });
+  check(validateSetup({ ...setup, heavyHours: 100, hoursPerWeek: 0, monthlyRent: -1 }));
+  for (const invalid of [{ age: 15 }, { spouseAge: 120 }, { youYearsInUs: 101 }, { spouseYearsInUs: -1 }]) {
+    const result = validateSetup({ ...setup, ...invalid });
+    if (result.ok) throw Error("Invalid age or duration accepted");
+    expect(result.errors[0].message.key).toBe("");
+    check(result);
+  }
+  for (const key of ["verdict.nowAverage", "verdict.compareWithRefund", "verdict.compareEarned",
+    "verdict.nextDropAhead", "verdict.nowBesideDropCaveat", "unclaimed.title", "unclaimed.titleAnon",
+    "profile.suppressedCell"]) expect(seen.has(key), key).toBe(true);
 });

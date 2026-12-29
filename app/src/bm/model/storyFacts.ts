@@ -2,7 +2,7 @@ import {
   answersFor, archetypeById, CASH_PROGRAMS, ccdfContinuingSupport, countyName, evaluateCurve, loadStateFile,
   readData, STATE_NAMES, stateDefaultsProvenance, type StateFileJson, type TaxBreakdown,
 } from "@hotgap/core";
-import { lastIndexMatching, money, renderMessage, withContext } from "./index.js";
+import { english, lastIndexMatching, money, renderMessage } from "./index.js";
 import { leadingChange } from "./facts.js";
 import { buildReceipt, creditsOf, monthlyDelta, perMonth, totalCredits } from "./receipt.js";
 import { buildPlacesHref, DEFAULT_STORY_RAISE, validRaise } from "./url.js";
@@ -42,6 +42,7 @@ export interface StateBiggestDrop {
   toAnnual: number;
   lossMonthly: number;
   causeLabel: string;
+  causeMessage?: BmMessage;
   isChildcare: boolean;
 }
 
@@ -181,7 +182,7 @@ export function stateDrops(curve: EvaluatedStateCurve, familyId: string, t?: BmT
     if (a.netIncome <= b.netIncome) continue;
     const change = leadingChange(receipt(a), receipt(b), code, true, "en", t);
     result.push({ fromAnnual: a.earnings, toAnnual: b.earnings, lossMonthly: monthlyDelta(b.netIncome, a.netIncome),
-      isChildcare: change?.id === "childcare", causeLabel: change ? renderMessage(change.message, t) : "" });
+      isChildcare: change?.id === "childcare", causeMessage: change?.message, causeLabel: change ? renderMessage(change.message, t) : "" });
   }
   return result;
 }
@@ -263,10 +264,8 @@ function raisePlot(states: StoryStateRecord[], range: PlacesRaiseRange): StoryVi
     .sort((a, b) => a.shareOfExtraDollar - b.shareOfExtraDollar)[0];
   const lessCount = rows.filter(r => r.isLoss).length;
   return { rows, range, typicalShare, lessCount, moreOnFewerCents: better ? { better, steepest } : null,
-    title: withContext({ key: "receipt.rows.pay", fallback: "Pay from work" }, "",
-      ` rises from ${money(from)} to ${money(to)} a year. In the typical state, the family ${typicalShare < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(typicalShare))} per extra dollar.`),
-    detail: withContext({ key: "receipt.eachMonthCol", fallback: "Each month" }, "",
-      ` the family has less after the raise in ${lessCount} of ${rows.length} places.`) };
+    title: english(`Pay rises from ${money(from)} to ${money(to)} a year. In the typical state, the family ${typicalShare < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(typicalShare))} per extra dollar.`),
+    detail: english(`In ${lessCount} of ${rows.length} places, the family has less money each month after the raise.`) };
 }
 
 function endingWords(s: StoryStateRecord): BmMessage {
@@ -278,7 +277,7 @@ function endingWords(s: StoryStateRecord): BmMessage {
     : { key: "places.endingWords.fades", params: { ends }, fallback: `fades out by ${ends} a year` };
 }
 
-function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, t?: BmTranslator) {
+function pairFacts(shown: StoryStateRecord[], chartAxisTop: number) {
   const pay = STORY_COMPARE_PAY;
   const [a, b] = [...shown].sort((a, b) => monthly(b, pay) - monthly(a, pay));
   const apart = monthly(a, pay) - monthly(b, pay);
@@ -288,24 +287,21 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, t?: BmTransl
     return perMonth((p.childcareBill ?? 0) - (p.programs.childcare ?? 0));
   };
   const whyAheadCare = lead && expense(b) - expense(a) >= lead / 2
-    ? withContext({ key: "receipt.rows.childcareBill", fallback: "Child care bill" }, "",
-      ` after help at ${money(pay)} a year is ${money(expense(a))} a month in ${a.name} and ${money(expense(b))} in ${b.name}.`)
+    ? english(`At ${money(pay)} a year, the family pays ${money(expense(a))} a month for child care in ${a.name} and ${money(expense(b))} in ${b.name} after help.`)
     : null;
   const shared = a.points.filter(p => p.earnings <= chartAxisTop);
   const last = lastIndexMatching(shared, p => monthly(a, p.earnings) >= monthly(b, p.earnings));
   const fromAnnual = shared[last + 1]?.earnings;
   const changesOverAt = lead && fromAnnual ? {
-    fromAnnual, leaderName: b.name, message: withContext({ key: "receipt.eachMonthCol", fallback: "Each month" }, "",
-      ` the family keeps more in ${b.name} from ${money(fromAnnual)} a year through ${money(chartAxisTop)}.`),
+    fromAnnual, leaderName: b.name, message: english(
+      `The family keeps more in ${b.name} at yearly pay from ${money(fromAnnual)} through ${money(chartAxisTop)}.`),
   } : null;
   const finding = {
     aheadCode: lead ? a.code : null, behindCode: lead ? b.code : null, leadMonthly: lead,
-    title: withContext({ key: "receipt.eachMonthCol", fallback: "Each month" }, "",
-      ` at ${money(pay)} a year, this family keeps ${lead ? `${money(lead)} more in ${a.name} than in ${b.name}` : `about the same in ${a.name} and ${b.name}`}.`),
+    title: english(`At ${money(pay)} a year, this family keeps ${lead ? `${money(lead)} more each month in ${a.name} than in ${b.name}` : `about the same each month in ${a.name} and ${b.name}`}.`),
     detail: shown.some(s => s.help.endsAnnual === 0)
-      ? withContext({ key: "receipt.eachMonthCol", fallback: "Each month" }, "",
-        ` the family keeps ${money(monthly(a, pay))} in ${a.name} and ${money(monthly(b, pay))} in ${b.name}.`)
-      : withContext(endingWords(a), `In ${a.name}, child care help `, `. In ${b.name}, it ${renderMessage(endingWords(b), t)}.`),
+      ? english(`The family keeps ${money(monthly(a, pay))} a month in ${a.name} and ${money(monthly(b, pay))} in ${b.name}.`)
+      : english(`In ${a.name}, child care help ${endingWords(a).fallback}. In ${b.name}, it ${endingWords(b).fallback}.`),
   };
   return { finding, pairNotes: { whyAheadCare, changesOverAt } };
 }
@@ -337,18 +333,15 @@ export function buildStoryViewModel(input: {
       : drops.get(s.code)!.filter(d => pointAt(s, d.fromAnnual).netIncome - pointAt(s, d.toAnnual).netIncome >= 1000);
     return selected.map(d => ({ ...d, stateCode: s.code, stateName: s.name }));
   });
-  const pair = mode === "pair" ? pairFacts(shown, chartAxisTop, t) : null;
+  const pair = mode === "pair" ? pairFacts(shown, chartAxisTop) : null;
   const s = shown[0], pay = money(STORY_COMPARE_PAY);
   const noCare = allStates.every(s => s.help.endsAnnual === 0);
   const finding: StoryViewModel["finding"] = pair?.finding ?? {
     leadMonthly: 0, aheadCode: null, behindCode: null,
-    title: noCare ? raise.title : s ? withContext(endingWords(s), `In ${s.name}, child care help `)
-      : withContext({ key: "receipt.rows.childcare", params: { name: "CCDF" }, fallback: "Child care help (CCDF)" }, "",
-        ` covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} places at ${pay} a year and has ended in ${nationalCounts.endedByComparePay}.`),
-    detail: s ? withContext({ key: "receipt.eachMonthCol", fallback: "Each month" }, "",
-      ` at ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} in ${s.where}.`)
-      : noCare ? raise.detail : withContext({ key: "receipt.rows.childcare", params: { name: "CCDF" }, fallback: "Child care help (CCDF)" }, "",
-        ` stops all at once in ${nationalCounts.stopsAllAtOnce} of ${allStates.length} places.`),
+    title: noCare ? raise.title : s ? english(`In ${s.name}, child care help ${endingWords(s).fallback}.`)
+      : english(`Child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} places at ${pay} a year. By then, it has ended in ${nationalCounts.endedByComparePay}.`),
+    detail: s ? english(`At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.`)
+      : noCare ? raise.detail : english(`Child care help stops all at once in ${nationalCounts.stopsAllAtOnce} of ${allStates.length} places.`),
   };
   const rulesDate = summaryMeta.generated.slice(0, 10), modelVersion = summaryMeta.model?.version ?? null;
   const supplied = new URL(input.canonicalHref, "https://example.invalid");

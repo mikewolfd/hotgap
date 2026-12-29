@@ -79,3 +79,16 @@ it("stacks only cash and credits and preserves gaps in coverage", () => {
   expect(vm.figure.keptSeries[1].monthly).toBe(perMonth(curve.points[1].netIncome));
   expect(vm.figure.stackedHelp.at(-1)!.series[1].top).toBeLessThan(perMonth(50000));
 });
+
+it("uses the first and last available pay when a profile covers only a narrow range", () => {
+  const curve = evaluatedStateCurve("CO", "single-2");
+  for (const [first, last, lowerPay, upperPay] of [[30, 42, 30000, 42000], [5, 10, 10000, 10000], [60, 62, 60000, 60000]]) {
+    const points = curve.points.slice(first, last + 1);
+    const vm = buildStateProfileViewModel({ curve: { ...curve, points, axisTop: points.at(-1)!.earnings },
+      familyId: "single-2", monthlyRent: 1800, rulesMeta });
+    expect(vm.lineAnnual).toBe(lowerPay);
+    expect(vm.twiceAnnual).toBe(upperPay);
+    expect(vm.questions[2].status).toBe(lowerPay === upperPay ? "not_yet" : "known");
+    expect(JSON.stringify(vm)).not.toMatch(/NaN|Infinity|pay doubles/);
+  }
+});

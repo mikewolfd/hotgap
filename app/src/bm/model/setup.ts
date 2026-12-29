@@ -4,7 +4,7 @@ import {
 } from "@hotgap/core";
 import type { HouseholdAnswers, HouseholdFlags, ImmigrationStatus, PayUnit, StateDefaults } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
-import { withContext } from "./index.js";
+import { english } from "./index.js";
 
 export type ProvenanceTag = "entered" | "estimate";
 
@@ -128,6 +128,12 @@ function defaultsFor(state: string): StateDefaults | null {
   try { return stateDefaults(state); } catch { return null; }
 }
 
+const stateFor = (s: SetupState) => s.state.trim().toUpperCase() || zipToState(s.zip) || "";
+
+export function setupCounty(s: SetupState, state = stateFor(s)): string | null {
+  return s.countyFips || zipToCounty(s.zip, state);
+}
+
 const numberOrNull = (v?: string) => v?.trim() ? Number(v) : null;
 const validHours = (n: number) => Number.isInteger(n) && n >= 1 && n <= 80;
 
@@ -141,7 +147,7 @@ export function isCompleteUrlFlags(f: HouseholdFlags): boolean {
 export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor): SetupState {
   const complete = isCompleteUrlFlags(f);
   const zip = f.zip ?? "";
-  const state = f.state?.toUpperCase() || zipToState(zip) || "";
+  const state = f.state?.trim().toUpperCase() || zipToState(zip) || "";
   const defaults = state ? resolveDefaults(state) : null;
   const countyFips = f.county ?? zipToCounty(zip, state) ?? defaults?.countyFips ?? null;
   const childAges = f.kids ? f.kids.split(",").map(numberOrNull) : [];
@@ -176,7 +182,7 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
 
 export function flagsFromSetup(s: SetupState): HouseholdFlags {
   const flags: HouseholdFlags = {};
-  if (s.state) flags.state = s.state.toUpperCase();
+  if (s.state.trim()) flags.state = s.state.trim().toUpperCase();
   if (s.zip) flags.zip = s.zip;
   if (s.countyFips) flags.county = s.countyFips;
   if (s.age !== 30) flags.age = String(s.age);
@@ -198,10 +204,10 @@ export function flagsFromSetup(s: SetupState): HouseholdFlags {
   }
   if (s.payAmount.trim()) flags.pay = s.payAmount.trim();
   if (s.payUnit !== "hour") flags.unit = s.payUnit;
-  if (s.hoursPerWeek !== null) flags.hours = String(s.hoursPerWeek);
+  if (s.userEnteredHours && s.hoursPerWeek !== null) flags.hours = String(s.hoursPerWeek);
   if (s.heavyHours !== null) flags["heavy-hours"] = String(s.heavyHours);
-  if (s.monthlyRent !== null) flags.rent = String(s.monthlyRent);
-  if (s.monthlyChildcare !== null) flags.childcare = String(s.monthlyChildcare);
+  if (s.userEnteredRent && s.monthlyRent !== null) flags.rent = String(s.monthlyRent);
+  if (s.userEnteredChildcare && s.monthlyChildcare !== null) flags.childcare = String(s.monthlyChildcare);
   if (s.youDisabled) flags.disabled = true;
   if (s.youStatus !== "citizen") flags.status = s.youStatus;
   if (s.youYearsInUs !== null) flags["years-in-us"] = String(s.youYearsInUs);
@@ -226,11 +232,14 @@ export function flagsFromSetup(s: SetupState): HouseholdFlags {
   return flags;
 }
 
-export function setupProvenance(s: SetupState, defaults = defaultsFor(s.state)): SetupProvenance {
+export function setupProvenance(s: SetupState, supplied?: StateDefaults | null): SetupProvenance {
+  const state = stateFor(s);
+  const defaults = supplied === undefined ? defaultsFor(state) : supplied;
   const entry = (entered: boolean, basis: BmMessage | null = null): ProvenanceEntry =>
     entered ? { tag: "entered", basis: null } : { tag: "estimate", basis };
-  const place = (defaults && countyName(defaults.countyFips)) || s.state;
-  const vintage = defaults && defaultsFor(s.state) ? stateDefaultsProvenance(s.state).rent.vintage : "FY2026";
+  const county = setupCounty(s, state) ?? defaults?.countyFips;
+  const place = s.countyName || (county && countyName(county)) || state;
+  const vintage = defaults && defaultsFor(state) ? stateDefaultsProvenance(state).rent.vintage : "FY2026";
   return {
     place: entry(!!(s.state || s.zip)), household: entry(s.childAges.every(age => age !== null)),
     medicareStop: entry(s.medicareStop !== null), pay: entry(!!s.payAmount), currentHelp: entry(s.confirmedCurrentHelp),
@@ -249,9 +258,9 @@ export function setupProvenance(s: SetupState, defaults = defaultsFor(s.state)):
 }
 
 export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): SetupValidationResult {
-  const state = s.state.toUpperCase() || zipToState(s.zip) || "";
+  const state = stateFor(s);
   const defaults = defaultsFor(state);
-  const provenance = setupProvenance({ ...s, state }, defaults);
+  const provenance = setupProvenance(s, defaults);
   const errors: SetupValidationError[] = [];
   const badAge = (index: number) => errors.push({ field: "childAges", index, message: {
     key: "setup.errors.kidAge", params: { num: index + 1 }, fallback: `Enter an age from 0 to 17 for child ${index + 1}.`,
@@ -268,18 +277,24 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
     key: "setup.q5Hint", fallback: "Check what the household already receives today.",
   } });
   if (!PAY_UNITS.includes(s.payUnit)) {
-    errors.push({ field: "payAmount", message: { key: "setup.payUnitLabel", fallback: "Choose a pay period." } });
+    errors.push({ field: "payAmount", message: english("Choose a pay period.") });
     return { ok: false, errors, provenance };
   }
   const flags = flagsFromSetup(s);
+  // Only answers sent to the calculator include estimated costs. A shared
+  // link must still distinguish an estimate from an explicitly entered zero.
+  const raw = rawAnswersFromFlags(flags);
   if (defaults) {
-    flags.county ??= zipToCounty(s.zip, state) ?? defaults.countyFips;
-    flags.rent ??= String(defaults.monthlyRent);
+    raw.countyFips ??= setupCounty(s, state) ?? defaults.countyFips;
+    raw.monthlyRent ??= defaults.monthlyRent;
     if (s.childCount && !errors.some(e => e.field === "childAges")) {
-      flags.childcare ??= String(s.childAges.reduce<number>((sum, age) => sum + childcareMonthlyFor(defaults, age!), 0));
+      raw.monthlyChildcare ??= s.childAges.reduce<number>((sum, age) => sum + childcareMonthlyFor(defaults, age!), 0);
     }
   }
-  const raw = rawAnswersFromFlags(flags);
+  for (const field of ["monthlyRent", "monthlyChildcare"] as const) {
+    const amount = s[field];
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0)) raw[field] = amount;
+  }
   const validated = validateAnswers(raw);
   const hours = s.hoursPerWeek ?? DEFAULT_HOURS;
   const top = opts.axisTop ?? (validated.ok ? axisSpec(validated.value).max : 500_000);
@@ -296,11 +311,10 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
       errors.push({ field: s.zip ? "zip" : "state", message: { key: "setup.errors.place", fallback: "Enter a 5-digit ZIP code or pick a state." } });
     } else if (validated.detail === "age" || validated.detail === "spouseAge") {
       const field = validated.detail;
-      errors.push({ field, message: withContext({ key: "setup.more." + field,
-        fallback: field === "age" ? "Your age" : "Spouse's age" }, "", " (16 to 110)") });
+      errors.push({ field, message: english(field === "age"
+        ? "Enter your age from 16 to 110." : "Enter your spouse's age from 16 to 110.") });
     } else if (validated.detail === "youYearsInUs" || validated.detail === "spouseYearsInUs") {
-      errors.push({ field: validated.detail, message: withContext({ key: "setup.more.yearsInUs",
-        fallback: "Years in the US" }, "", " (0 to 100)") });
+      errors.push({ field: validated.detail, message: english("Enter the number of years in the US, from 0 to 100.") });
     } else if (validated.detail === "youStatus" || validated.detail === "spouseStatus") {
       errors.push({ field: validated.detail, message: { key: "setup.more." + validated.detail,
         fallback: validated.detail === "youStatus" ? "Your immigration status" : "Spouse's immigration status" } });

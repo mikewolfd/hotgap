@@ -4,9 +4,9 @@ import {
   programDisplayName, programRegisterPair, reportingRuleFor, SGA_ANNUAL, STATE_NAMES, toAnnual,
   type CurvePoint, type HouseholdAnswers, type PayUnit,
 } from "@hotgap/core";
-import { civicProgramKey, lastIndexMatching, money, renderMessage, withContext } from "./index.js";
+import { civicProgramKey, english, lastIndexMatching, money, renderMessage } from "./index.js";
 import { buildReceipt, interpolateReceipt, monthlyDelta, perMonth, type ReceiptLine } from "./receipt.js";
-import { setupProvenance } from "./setup.js";
+import { setupCounty, setupProvenance } from "./setup.js";
 import type {
   Deferral,
   HouseholdEvaluation,
@@ -168,6 +168,8 @@ export interface VerdictHeadline {
   tone: VerdictTone;
   title: BmMessage;
   detail: BmMessage;
+  /** Additional complete sentences, each translated independently. */
+  additionalDetails: readonly BmMessage[];
   numbers: {
     nowPaycheckMonthly: number;
     nowRefundAnnual: number;
@@ -245,7 +247,8 @@ export interface BuildVerdictFactsInput {
 
 const dropId = (a: number, b: number) => `drop-${a}-${b}`;
 const rate = (n: number) => "$" + n.toFixed(2).replace(/\.00$/, "");
-const display = (n: number, unit: PayUnit) => unit === "hour" ? rate(n) + "/hr" : money(n) + "/" + unit;
+const display = (n: number, unit: PayUnit, label: string = unit === "hour" ? "hr" : unit) =>
+  (unit === "hour" ? rate(n) : money(n)) + "/" + label;
 const same = (a: ComparePick, b?: ComparePick | null) =>
   a.kind === b?.kind && (a.kind === "heavy" || b.kind === "pay" && a.amount === b.amount);
 
@@ -258,20 +261,20 @@ function rowName(row: ReceiptLine, state: string, locale: VerdictFacts["locale"]
   return renderMessage({ key: "receipt.rows." + row.id, fallback: labels[row.id] ?? "Pay from work" }, t);
 }
 
-function changeText(row: ReceiptLine, after: ReceiptLine, name: string): BmMessage {
+function changeText(row: ReceiptLine, after: ReceiptLine, name: string, englishName: string): BmMessage {
   const [was, now] = [Math.abs(row.monthly), Math.abs(after.monthly)];
   const plural = row.plural ? "yes" : "no";
   if (!now) {
     const verb = row.isCost ? (row.plural ? "go away" : "goes away") : (row.plural ? "end" : "ends");
     return { key: row.isCost ? "receipt.changeDesc.goesAway" : "receipt.changeDesc.ends",
-      params: { name, plural }, fallback: `${name} ${verb}` };
+      params: { name, plural }, fallback: `${englishName} ${verb}` };
   }
   const amount = money(Math.abs(now - was));
   if (!was) return { key: "receipt.changeDesc.starts", params: { name, amount, plural },
-    fallback: `${name} of ${amount} a month ${row.plural ? "start" : "starts"}` };
+    fallback: `${englishName} of ${amount} a month ${row.plural ? "start" : "starts"}` };
   const dir = now > was ? "up" : "down";
   return { key: "receipt.changeDesc.moves", params: { name, plural, dir, amount },
-    fallback: `${name} ${row.plural ? "go" : "goes"} ${dir} ${amount} a month` };
+    fallback: `${englishName} ${row.plural ? "go" : "goes"} ${dir} ${amount} a month` };
 }
 
 /** The largest reduction for a drop, or the largest monthly change for a comparison. */
@@ -286,7 +289,8 @@ export function leadingChange(a: ReceiptModel, b: ReceiptModel, state: string, d
   if (index < 0) return null;
   const row = a.lines[index];
   const label = rowName(row, state, locale, t);
-  return { id: row.programId, label, message: changeText(row, b.lines[index], label) };
+  const englishName = t || locale !== "en" ? rowName(row, state, "en") : label;
+  return { id: row.programId, label, message: changeText(row, b.lines[index], label, englishName) };
 }
 
 // Offline archetypes assume take-up regardless of the household's answers.
@@ -299,7 +303,7 @@ function reportedPoints(ev: HouseholdEvaluation): CurvePoint[] {
     ["childcare", a.getsChildcareSubsidy], ["headstart", a.getsHeadStart], ["housing", a.getsHousing],
     ["snap", a.getsSnap], ["tanf", a.getsTanf], ["wic", a.getsWic],
   ] as const).filter(([id, receives]) => !receives && points.some(p => p.programs[id] > 0));
-  if (!excluded.length) return points;
+  if (!excluded.length && a.getsMedicaid) return points;
   return points.map(p => {
     const programs = { ...p.programs };
     let netIncome = p.netIncome;
@@ -307,7 +311,13 @@ function reportedPoints(ev: HouseholdEvaluation): CurvePoint[] {
       netIncome -= programs[id] ?? 0;
       programs[id] = 0;
     }
-    return { ...p, netIncome, programs };
+    // Medicaid is coverage. Clear both holders without subtracting its value from cash.
+    let childPrograms = p.childPrograms;
+    if (!a.getsMedicaid) {
+      programs.medicaid = 0;
+      if (childPrograms?.medicaid !== undefined) childPrograms = { ...childPrograms, medicaid: 0 };
+    }
+    return { ...p, netIncome, programs, childPrograms };
   });
 }
 
@@ -349,9 +359,10 @@ function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof sample
   for (let i = 1; i < grid.points.length; i++) {
     const a = grid.points[i - 1], b = grid.points[i], cliff = cliffs.get(b.earnings);
     const lossAnnual = a.netIncome - b.netIncome;
-    if (lossAnnual < grid.step && !cliff?.deferral) continue;
+    if (lossAnnual <= 0 || (lossAnnual < grid.step && !cliff?.deferral)) continue;
     const cause = leadingChange(grid.at(i - 1), grid.at(i), ev.answers.state, true, input.locale, input.t);
-    const lost = cliff?.programsLost.filter(id => id === "medicaid" || id === "chip" || (a.programs[id] ?? 0) > (b.programs[id] ?? 0)) ?? [];
+    const lost = cliff?.programsLost.filter(id => id === "medicaid" ? ev.answers.getsMedicaid
+      : id === "chip" || (a.programs[id] ?? 0) > (b.programs[id] ?? 0)) ?? [];
     const primaryPrograms = lost.length ? lost : cause?.id ? [cause.id] : [];
     const isChildcare = cause?.id === "childcare";
     drops.push({
@@ -525,7 +536,7 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
     if (waitlisted.some(item => item.program === programId)) continue;
     const offer = offers.find(item => item.program === programId);
     const last = lastIndexMatching(points, p => (p.programs[programId] ?? 0) > PROGRAM_END_MIN);
-    const coverageGap = programId === "medicaid" && gap;
+    const coverageGap = programId === "medicaid" && (now.inCoverageGap || (last < 0 && !offer && !!gap));
     if (last < 0 && !offer && !coverageGap) continue;
     const pair = programRegisterPair(state, civicProgramKey(programId), locale);
     const untilAnnual = points[last]?.earnings ?? offer?.untilAnnual ?? 0;
@@ -536,10 +547,9 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
     const lastsPastAxis = last === points.length - 1;
     let note: BmMessage;
     if (coverageGap) {
-      const suffix = now.inCoverageGap ? "" : ` (${money(gap.earnings)} a year)`;
-      note = now.inCoverageGap ? { key: "programs.notCovered", fallback: "Not covered now." }
-        : withContext({ key: "setup.helpMedicaid", params: { name: pair.official }, fallback: `Health coverage (${pair.official})` },
-          "", ` gap${suffix}`);
+      note = !now.inCoverageGap && gap
+        ? english(`The gap in adult coverage starts at ${money(gap.earnings)} a year.`)
+        : { key: "programs.notCovered", fallback: "Not covered now." };
     } else if (offer) note = offer.detail;
     else if (lastsPastAxis) note = { key: "programs.lastsPastAxis", params: { axisTop: money(axisTop) },
       fallback: `Lasts past ${money(axisTop)} a year.` };
@@ -570,6 +580,10 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
   const subject = who === "self" ? "you" : "she";
   const target = compared?.snapshot ?? now, b = target.receipt;
   const pay = display(target.displayPay, unit);
+  // Keep English narrative fallbacks independent of translated pay units and comparisons.
+  const localize = input.locale === "es-US" ? t : undefined;
+  const unitLabel = localize?.("setup.units." + unit);
+  const payParam = display(target.displayPay, unit, unitLabel);
   const bracket = target.besideDrop;
   const numbers = {
     nowPaycheckMonthly: a.keptEachMonthMonthly, nowRefundAnnual: a.atTaxTimeAnnual, nowAverageMonthly: a.keptMonthly,
@@ -577,91 +591,105 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
     comparedCombinedDeltaMonthly: compared?.combinedDeltaMonthly ?? null, bracket,
   };
   const say = (m: BmMessage) => renderMessage(m, t);
-  const asPay = (n: number) => display(fromAnnual(n, unit, target.hoursPerWeek), unit);
+  const asPay = (n: number, label?: string) => display(fromAnnual(n, unit, target.hoursPerWeek), unit, label);
   const next = drops.find(d => d.isAhead);
   const gain = compared?.combinedDeltaMonthly ?? 0;
   const tone = bracket ? "warn" : !compared || gain > 50 ? "good" : gain < -50 ? "bad" : "warn";
   const average = money(b.keptMonthly);
   let detail: BmMessage;
+  const additionalDetails: BmMessage[] = [];
   if (bracket) {
     const d = drops.find(item => item.id === bracket.dropId);
     const cause = d ? say(d.causeText) : "Help changes";
     const from = asPay(bracket.stepFromAnnual), to = asPay(bracket.stepToAnnual);
-    detail = { key: "verdict.besideDropDetail", params: { cause, from, to, pay },
-      fallback: `${cause} somewhere between ${from} and ${to}. This page can't tell which side of that ${pay} is on.` };
+    detail = { key: "verdict.besideDropDetail", params: {
+      cause, from: asPay(bracket.stepFromAnnual, unitLabel), to: asPay(bracket.stepToAnnual, unitLabel), pay: payParam,
+    },
+      fallback: `${d?.causeText.fallback ?? "Help changes"} somewhere between ${from} and ${to}. This page can't tell which side of that ${pay} is on.` };
   } else if (compared) {
     const dir = gain === 0 ? "even" : gain > 0 ? "up" : "down", amount = money(Math.abs(gain));
-    const change = compared.biggestNonPayChange && say(compared.biggestNonPayChange);
-    const extra = change ? say({ key: "verdict.compareBiggestChange", params: { change },
-      fallback: `The biggest change besides pay: ${change}.` }) : "";
+    detail = { key: "verdict.compareWithRefund", params: { dir, amount, who },
+      fallback: `With the refund counted in, ${subject} ${who === "self" ? "come" : "comes"} out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` };
     const earned = compared.payDeltaMonthly;
-    const gross = earned ? say({ key: "verdict.compareEarned",
+    if (earned) additionalDetails.push({ key: "verdict.compareEarned",
       params: { who, amount: money(Math.abs(earned)), dir: earned > 0 ? "up" : "down" },
-      fallback: `${who === "self" ? "You'd" : "She'd"} earn ${money(Math.abs(earned))} a month ${earned > 0 ? "more" : "less"}.` }) : "";
-    detail = withContext({ key: "verdict.compareWithRefund", params: { dir, amount, who },
-      fallback: `With the refund counted in, ${subject} ${who === "self" ? "come" : "comes"} out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` },
-      gross ? gross + " " : "", extra ? " " + extra : "");
+      fallback: `${who === "self" ? "You'd" : "She'd"} earn ${money(Math.abs(earned))} a month ${earned > 0 ? "more" : "less"}.` });
+    const change = compared.biggestNonPayChange;
+    if (change) additionalDetails.push({ key: "verdict.compareBiggestChange", params: { change: say(change) },
+      fallback: `The biggest change besides pay: ${change.fallback}.` });
   } else {
-    const from = next && asPay(next.fromAnnual), to = next && asPay(next.toAnnual);
-    const cause = next && say(next.causeText);
-    const ahead = from && to && cause ? say({ key: "verdict.nextDropAhead", params: { cause, from, to },
-      fallback: `Next drop: ${from} to ${to}, when ${cause}.` })
-      : say({ key: "verdict.noDropsAhead", params: { axisTop: money(axisTop) },
+    detail = { key: "verdict.nowAverage", params: { average }, fallback: `That averages ${average} a month.` };
+    if (next) {
+      const from = asPay(next.fromAnnual), to = asPay(next.toAnnual);
+      additionalDetails.push({ key: "verdict.nextDropAhead", params: {
+        cause: say(next.causeText), from: asPay(next.fromAnnual, unitLabel), to: asPay(next.toAnnual, unitLabel),
+      },
+        fallback: `Next drop: ${from} to ${to}, when ${next.causeText.fallback}.` });
+    } else {
+      additionalDetails.push({ key: "verdict.noDropsAhead", params: { axisTop: money(axisTop) },
         fallback: `No drops ahead on this page, which goes up to ${money(axisTop)} a year.` });
-    detail = withContext({ key: "verdict.nowAverage", params: { average }, fallback: `That averages ${average} a month.` }, "", " " + ahead);
+    }
   }
+  if (compared && now.besideDrop) {
+    additionalDetails.push({ key: "verdict.nowBesideDropCaveat", fallback: "This counts today's pay as already past the drop it sits beside." });
+  }
+  const headline = (title: BmMessage): VerdictHeadline => ({ title, detail, additionalDetails, tone, numbers });
+  const nearReceipt = target.nearSideReceipt;
+  const refunds = nearReceipt && (nearReceipt.atTaxTimeAnnual || b.atTaxTimeAnnual)
+    ? [...new Set([nearReceipt.atTaxTimeAnnual, b.atTaxTimeAnnual])].map(money).join(" or ") : "";
 
   if (!compared) {
     const monthly = money(a.keptEachMonthMonthly), refund = money(a.atTaxTimeAnnual);
     const keeps = who === "self" ? "you keep" : "she keeps";
-    if (now.nearSideReceipt) {
-      const near = money(now.nearSideReceipt.keptEachMonthMonthly), far = monthly;
-      const refunds = [...new Set([now.nearSideReceipt.atTaxTimeAnnual, a.atTaxTimeAnnual])].map(money).join(" or ");
-      const title = withContext({ key: "verdict.nowBracketHeadline", params: { pay, who, near, far },
-        fallback: `At ${pay} ${keeps} about ${near} or about ${far} a month` }, "", `, plus ${refunds} at tax time`);
-      return { title, detail, tone, numbers };
+    if (nearReceipt) {
+      const near = money(nearReceipt.keptEachMonthMonthly), far = monthly;
+      const fallback = `At ${pay} ${keeps} about ${near} or about ${far} a month`;
+      return headline(refunds ? english(`${fallback}, plus ${refunds} at tax time`)
+        : { key: "verdict.nowBracketHeadline", params: { pay: payParam, who, near, far }, fallback });
     }
     const hasRefund = a.atTaxTimeAnnual ? "yes" : "no";
-    return { tone, detail, numbers, title: { key: "verdict.nowHeadline", params: { pay, who, monthly, hasRefund, refund },
-      fallback: `At ${pay} ${keeps} about ${monthly} a month${a.atTaxTimeAnnual ? `, plus ${refund} at tax time` : ""}` } };
+    return headline({ key: "verdict.nowHeadline", params: { pay: payParam, who, monthly, hasRefund, refund },
+      fallback: `At ${pay} ${keeps} about ${monthly} a month${a.atTaxTimeAnnual ? `, plus ${refund} at tax time` : ""}` });
   }
 
   const hours = target.hoursPerWeek;
-  const lead = say(compared.isHeavy
-    ? { key: "verdict.compareLeadHeavy", params: { who, hours, pay }, fallback: `If every week were ${hours} hours at ${pay}, ${subject}'d` }
-    : { key: "verdict.compareLeadPay", params: { who, pay }, fallback: `At ${pay} ${subject}'d` });
-  const than = compared.isHeavy ? `at ${now.hoursPerWeek} hours` : `at ${display(now.displayPay, unit)}`;
+  const lead: BmMessage = compared.isHeavy
+    ? { key: "verdict.compareLeadHeavy", params: { who, hours, pay: payParam }, fallback: `If every week were ${hours} hours at ${pay}, ${subject}'d` }
+    : { key: "verdict.compareLeadPay", params: { who, pay: payParam }, fallback: `At ${pay} ${subject}'d` };
+  const baseline = display(now.displayPay, unit);
+  const reference = compared.isHeavy ? `at ${now.hoursPerWeek} hours` : `at ${baseline}`;
+  const than = !localize ? reference : compared.isHeavy ? `${now.hoursPerWeek} h` : display(now.displayPay, unit, unitLabel);
   const paycheckChange = compared.paycheckDeltaMonthly;
-  const dir = paycheckChange > 0 ? "up" : "down", amount = money(Math.abs(paycheckChange));
-  const paycheck = say(paycheckChange
-    ? { key: "verdict.comparePaycheckDelta", params: { amount, dir, than },
-      fallback: `keep about ${amount} a month ${dir === "up" ? "more" : "less"} than ${than}` }
-    : { key: "verdict.comparePaycheckSame", params: { than }, fallback: `keep about the same each month as ${than}` });
-  const taxChange = (delta: number) => {
-    if (!delta) return b.atTaxTimeAnnual ? `, with the same ${money(b.atTaxTimeAnnual)} at tax time` : "";
-    const sameDir = Math.sign(delta) === Math.sign(paycheckChange) ? "yes" : "no";
-    const amount = money(Math.abs(delta)), dir = delta > 0 ? "up" : "down";
-    return say({ key: "verdict.compareTaxTime", params: { sameDir, amount, dir },
-      fallback: `, ${sameDir === "yes" ? "and" : "but"} get a tax refund about ${amount} ${delta > 0 ? "bigger" : "smaller"}` });
-  };
-  const taxTime = taxChange(compared.refundDeltaAnnual);
-  if (now.besideDrop) {
-    const caveat = say({ key: "verdict.nowBesideDropCaveat", fallback: "This counts today's pay as already past the drop it sits beside." });
-    detail = withContext(detail, "", " " + caveat);
+  const delta = (diff: number) => `${money(Math.abs(diff))} a month ${diff < 0 ? "less" : "more"}`;
+  if (nearReceipt) {
+    const nearChange = nearReceipt.keptEachMonthMonthly - a.keptEachMonthMonthly;
+    const refundText = refunds ? `, with ${refunds} at tax time` : "";
+    if (!nearChange || !paycheckChange) {
+      const change = nearChange || paycheckChange;
+      const other = change ? ` or about ${delta(change)}` : "";
+      return headline(english(`${lead.fallback} keep about the same each month as ${who === "self" ? "you do" : "she does"} ${reference}${other}${refundText}`));
+    }
+    const deltaParam = (n: number) => localize ? `${n > 0 ? "+" : ""}${money(n)}/${localize("setup.units.month")}` : delta(n);
+    const fallback = `${lead.fallback} keep about ${delta(nearChange)} or about ${delta(paycheckChange)} than ${reference}`;
+    return headline(refunds ? english(fallback + refundText)
+      : { key: "verdict.compareBracketHeadline", params: { lead: say(lead), near: deltaParam(nearChange), far: deltaParam(paycheckChange), than }, fallback });
   }
-  if (target.nearSideReceipt) {
-    const delta = (r: ReceiptModel) => {
-      const diff = r.keptEachMonthMonthly - a.keptEachMonthMonthly;
-      return `${money(Math.abs(diff))} a month ${diff < 0 ? "less" : "more"}`;
-    };
-    const near = delta(target.nearSideReceipt), far = delta(b);
-    const refunds = [...new Set([target.nearSideReceipt.atTaxTimeAnnual, b.atTaxTimeAnnual])].map(money).join(" or ");
-    const title = withContext({ key: "verdict.compareBracketHeadline", params: { lead, near, far, than },
-      fallback: `${lead} keep about ${near} or about ${far} than ${than}` }, "", `, with ${refunds} at tax time`);
-    return { tone, title, detail, numbers };
+  const paycheck: BmMessage = paycheckChange
+    ? { key: "verdict.comparePaycheckDelta", params: { amount: money(Math.abs(paycheckChange)), dir: paycheckChange > 0 ? "up" : "down", than },
+      fallback: `keep about ${delta(paycheckChange)} than ${reference}` }
+    : { key: "verdict.comparePaycheckSame", params: { than }, fallback: `keep about the same each month as ${reference}` };
+  const refundChange = compared.refundDeltaAnnual;
+  const fallback = `${lead.fallback} ${paycheck.fallback}`;
+  if (!refundChange && b.atTaxTimeAnnual) {
+    return headline(english(`${fallback}, with the same ${money(b.atTaxTimeAnnual)} at tax time`));
   }
-  return { tone, numbers, detail, title: { key: "verdict.compareHeadline", params: { lead, paycheck, taxTime },
-    fallback: `${lead} ${paycheck}${taxTime}` } };
+  const sameDir = Math.sign(refundChange) === Math.sign(paycheckChange) ? "yes" : "no";
+  const amount = money(Math.abs(refundChange)), dir = refundChange > 0 ? "up" : "down";
+  const taxTime = refundChange ? { key: "verdict.compareTaxTime", params: { sameDir, amount, dir },
+    fallback: `, ${sameDir === "yes" ? "and" : "but"} get a tax refund about ${amount} ${refundChange > 0 ? "bigger" : "smaller"}` } : null;
+  return headline({ key: "verdict.compareHeadline",
+    params: { lead: say(lead), paycheck: say(paycheck), taxTime: taxTime ? say(taxTime) : "" },
+    fallback: fallback + (taxTime?.fallback ?? "") });
 }
 
 export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
@@ -674,7 +702,7 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
   const columns = comparisons(input, grid, now, recoveryPayAnnual);
   const { unclaimed, waitlistedNotices } = offersFor(input, now);
   const programs = programLadder(input, points, now, drops, unclaimed, waitlistedNotices);
-  const county = setup.countyFips ?? a.countyFips;
+  const county = setupCounty(setup, state) ?? a.countyFips;
   const office = localOfficeFor(state, county);
   const gap = a.getsChildcareSubsidy && ccdfContinuingSupport(state).status === "entry_only_model_gap";
   const ccdfModelGap: CcdfModelGapNotice | null = gap ? {

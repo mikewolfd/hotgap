@@ -9,25 +9,19 @@ export * from "./profileFacts.js";
 
 export type BmParams = Record<string, string | number>;
 export interface BmMessage {
+  /** Empty for a complete English finding without a matching translation. */
   key: string;
   params?: BmParams;
   fallback: string;
-  /** Keep data and adjoining sentences when translating a label in a longer finding. */
-  context?: { before: string; after: string };
 }
 export type BmTranslator = (key: string, params?: BmParams) => string;
 
 export function renderMessage(msg: BmMessage, t?: BmTranslator): string {
-  if (!t) return msg.fallback;
-  const text = t(msg.key, msg.params);
-  return msg.context ? msg.context.before + text + msg.context.after : text;
+  return t && msg.key ? t(msg.key, msg.params) : msg.fallback;
 }
 
-export function withContext(message: BmMessage, before: string, after = ""): BmMessage {
-  return {
-    ...message, fallback: before + message.fallback + after,
-    context: { before: before + (message.context?.before ?? ""), after: (message.context?.after ?? "") + after },
-  };
+export function english(fallback: string): BmMessage {
+  return { key: "", fallback };
 }
 
 const dollars = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });

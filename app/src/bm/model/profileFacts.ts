@@ -2,7 +2,7 @@ import {
   archetypeById, childCoverageAt, evidenceBadge, fpl2026, heldByAdults, householdSize, PROGRAM_END_MIN, stateEmpiricalFor,
   type CurvePoint, type EmpiricalDatum, type ReachSummaryCell,
 } from "@hotgap/core";
-import { lastIndexMatching, money, renderMessage, withContext } from "./index.js";
+import { english, lastIndexMatching, money } from "./index.js";
 import { creditsOf, monthlyDelta, perMonth, totalCredits } from "./receipt.js";
 import { formatOfADollar, stateDrops, type StateBiggestDrop } from "./storyFacts.js";
 import type { EvidenceStatus, StateEmpiricalRecord } from "@hotgap/core";
@@ -133,8 +133,7 @@ const bar = (value: number, maximum: number, tone: Tone): ProfileBarRow["segment
   value && maximum ? [[0, Math.min(100, Math.abs(value / maximum) * 100), tone]] : [];
 const count = (n: number) => n.toLocaleString("en-US");
 const percent = (n: number) => +n.toFixed(1) + "%";
-const missing = (what: string) => withContext({ key: "profile.notYetPrefix", fallback: "Not yet:" }, "", " " + what);
-const monthlyFinding = (text: string) => withContext({ key: "receipt.eachMonthCol", fallback: "Each month" }, "", " " + text);
+const missing = (what: string) => english(`Not yet: ${what}`);
 
 function sources(...items: (Pick<EmpiricalDatum<number>, "sourceName" | "sourceUrl" | "vintage"> | null | undefined)[]) {
   return items.flatMap(d => d?.sourceName && d.sourceUrl
@@ -267,39 +266,50 @@ export function buildStateProfileViewModel(input: {
   const reach = empirical?.reach.cells[familyId] ?? null;
   const familySize = householdSize(archetypeById(familyId));
   const fplAnnual = fpl2026(code, familySize);
-  const at = (pay: number) => points[Math.round((pay - points[0].earnings) / step)];
+  if (!points.length || !(step > 0)) throw new RangeError("A profile needs a nonempty pay range with a positive step");
+  const at = (pay: number) => {
+    const index = Math.round((pay - points[0].earnings) / step);
+    return points[Math.max(0, Math.min(points.length - 1, index))];
+  };
   const lo = at(fplAnnual), hi = at(2 * fplAnnual);
   const lineAnnual = lo.earnings, twiceAnnual = hi.earnings;
   const kept = (p: CurvePoint) => perMonth(p.netIncome);
   const gain = monthlyDelta(lo.netIncome, hi.netIncome), extra = monthlyDelta(lineAnnual, twiceAnnual);
-  const share = (hi.netIncome - lo.netIncome) / (twiceAnnual - lineAnnual);
+  const share = hi === lo ? null : (hi.netIncome - lo.netIncome) / (twiceAnnual - lineAnnual);
   const drops = stateDrops(curve, familyId, t).filter(d => d.lossMonthly >= 100);
   const largest = (list: StateBiggestDrop[]) => [...list].sort((a, b) => b.lossMonthly - a.lossMonthly)[0];
   const onWay = largest(drops.filter(d => d.toAnnual > lineAnnual && d.toAnnual <= twiceAnnual));
   const later = largest(drops.filter(d => d.toAnnual > twiceAnnual));
   const marked = [onWay, later].filter(Boolean);
-  const main = onWay?.lossMonthly >= 500 ? onWay : share >= 0.2 && later?.lossMonthly >= 500 ? later : null;
+  const main = onWay?.lossMonthly >= 500 ? onWay : share !== null && share >= 0.2 && later?.lossMonthly >= 500 ? later : null;
   const kind = main ? main === onWay ? "drop" : "later" : "climb";
+  const range = `from ${money(lineAnnual)} to ${money(twiceAnnual)} a year`;
+  const change = gain ? `${money(Math.abs(gain))} ${gain < 0 ? "less" : "more"}` : "the same amount";
+  const noComparison = english("This pay range is too narrow to compare earnings at the poverty line with twice that amount.");
+  const household = `a household of ${familySize} in ${countyName}`;
+  const nearPovertyLine = Math.abs(lineAnnual - fplAnnual) <= step / 2;
+  const startingPay = nearPovertyLine ? "Near the poverty line" : `At ${money(lineAnnual)} a year`;
   const lead: StateProfileViewModel["lead"] = {
     kind,
-    title: monthlyFinding(main
-      ? `in ${name}, a raise to ${money(main.toAnnual)} a year costs this family ${money(main.lossMonthly)}.`
-      : `in ${name}, this family keeps ${money(Math.abs(gain))} ${gain < 0 ? "less" : "more"} as pay doubles.`),
-    summary: withContext({ key: "receipt.rows.pay", fallback: "Pay from work" }, `${countyName}. `,
-      ` rises from ${money(lineAnnual)} to ${money(twiceAnnual)} a year for a household of ${familySize}.`),
-    why: main ? withContext({ key: "drops.title", fallback: "What happens at each drop" }, "", `. ${main.causeLabel}.`)
-      : monthlyFinding(`the family ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))} per extra dollar.`),
+    title: main ? english(`In ${name}, a raise to ${money(main.toAnnual)} a year costs this family ${money(main.lossMonthly)} a month.`)
+      : share === null ? english(`At ${money(lineAnnual)} a year, this family keeps ${money(kept(lo))} a month in ${name}.`)
+      : english(`In ${name}, this family keeps ${change} each month as pay rises ${range}.`),
+    summary: english(`The federal poverty line for ${household} is ${money(fplAnnual)} a year.`),
+    why: main?.causeMessage ?? (share === null ? noComparison
+      : english(`For each extra dollar of pay, the family ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))}.`)),
   };
-  const samples = [lo, at(1.5 * fplAnnual), hi];
+  const samples = [...new Set([lo, at(1.5 * fplAnnual), hi])];
   const high = Math.max(1, monthlyRent, ...samples.map(kept));
+  const afterRent = kept(lo) - monthlyRent;
   const enough = card(0, "partial", samples.map(p => {
     const rent = Math.max(0, Math.min(kept(p), monthlyRent));
     const segments = [...bar(rent, high, "muted")];
     if (kept(p) > rent) segments.push([100 * rent / high, 100 * kept(p) / high, "good"]);
     return { label: money(p.earnings), amountText: money(kept(p) - monthlyRent), segments };
   }), {
-    answer: monthlyFinding(`at the poverty line, ${money(Math.abs(kept(lo) - monthlyRent))} ${kept(lo) >= monthlyRent ? "remains after rent" : "is missing for rent"}.`),
-    notes: typical ? [monthlyFinding(`in the typical state, ${money(typical.afterRentMonthly)} remains after rent.`)] : [],
+    answer: english(afterRent >= 0 ? `${startingPay}, the family has ${money(afterRent)} left each month after rent.`
+      : `${startingPay}, the family falls ${money(-afterRent)} short of rent each month.`),
+    notes: typical ? [english(`In the typical state, the family has ${money(typical.afterRentMonthly)} left each month after rent.`)] : [],
     missingNotes: [missing("A local budget for food, transportation and other needs.")],
   });
   const breakdown = kinds.map(k => ({ k, amount: perMonth(help(lo, k)) })).filter(h => h.amount > 0).sort((a, b) => b.amount - a.amount);
@@ -307,7 +317,7 @@ export function buildStateProfileViewModel(input: {
   const adds = card(1, "known", [
     ...breakdown.map(({ k, amount }) => ({ label: labels[k], amountText: money(amount), segments: bar(amount, total, k) })),
     { label: "Total help", amountText: money(total), segments: bar(total, total, "ink"), strong: true },
-  ], { answer: monthlyFinding(`at the poverty line, help adds ${money(total)} on average.${typical ? ` The typical state adds ${money(typical.helpMonthly)}.` : ""}`) });
+  ], { answer: english(`${startingPay}, help adds ${money(total)} a month on average.${typical ? ` The typical state adds ${money(typical.helpMonthly)}.` : ""}`) });
 
   const changes = kinds.map(k => ({ label: labels[k], change: monthlyDelta(help(lo, k), help(hi, k)) }));
   changes.push({ label: "Health premiums", change: monthlyDelta(hi.medicalOOP, lo.medicalOOP) },
@@ -315,15 +325,16 @@ export function buildStateProfileViewModel(input: {
   changes.push({ label: "Taxes and rounding", change: gain - extra - changes.reduce((sum, m) => sum + m.change, 0) });
   const climbRows = [{ label: "Extra pay", change: extra }, ...changes.filter(m => m.change).sort((a, b) => a.change - b.change),
     { label: "Change in money kept", change: gain }];
-  const climb = card(2, "known", climbRows.map(({ label, change }, i) => ({
+  const climb = share === null ? card(2, "not_yet", [], { answer: noComparison }) : card(2, "known", climbRows.map(({ label, change }, i) => ({
     label, segments: bar(change, extra, change < 0 ? "drop" : "good"), amountText: money(change), strong: i === climbRows.length - 1,
-  })), { answer: monthlyFinding(`they have ${money(Math.abs(gain))} ${gain < 0 ? "less" : "more"} after the raise.${typical ? ` The typical change is ${money(typical.gainMonthly)}.` : ""}`) });
+  })), { answer: english(`As pay rises ${range}, the family keeps ${change} each month.${typical ? ` The typical change is ${money(typical.gainMonthly)}.` : ""}`) });
   const peak = largest(drops)?.lossMonthly ?? 1;
   const ends = card(3, "known", drops.map(d => ({
     label: money(d.toAnnual), sublabel: d.causeLabel, amountText: money(-d.lossMonthly), segments: bar(d.lossMonthly, peak, "drop"),
     strong: marked.includes(d),
-  })), { answer: withContext({ key: "drops.title", fallback: "What happens at each drop" }, "",
-    `. ${drops.length} pay steps cost this family at least $100 a month.`) });
+  })), { answer: english(drops.length
+    ? `The family loses at least $100 a month at ${drops.length} ${drops.length === 1 ? "point" : "points"} as pay rises.`
+    : "The family never loses $100 or more a month in a single pay increase shown here.") });
   return {
     code, stateName: name, countyName, familyId, familySize, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, ccdfModelStatus,
     reach, lead, figure: figureFor(curve, marked),
