@@ -1,0 +1,118 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { loadSummary, stateDefaults, stateEmpiricalFor } from "@hotgap/core";
+import { bmT } from "../../lib/copy.js";
+import { money } from "../../lib/format.js";
+import { buildStateProfileViewModel, evaluatedStateCurve } from "../model/index.js";
+import { renderProfileCard, renderProfileMain } from "./profileViews.js";
+
+const summary = loadSummary();
+const rulesMeta = { date: summary.generated.slice(0, 10), version: summary.model?.version ?? null };
+function profile(code: string, familyId = "single-2", empirical = stateEmpiricalFor(code)) {
+  return buildStateProfileViewModel({ familyId, curve: evaluatedStateCurve(code, familyId), monthlyRent: stateDefaults(code).monthlyRent,
+    empirical, rulesMeta, t: bmT });
+}
+const dirty = "?state=AK&hours=10&kids=3&rent=999&pin=heavy&wage=12#secret";
+const opts = { tryItHref: "/" + dirty, seeAllHref: "/places" + dirty, t: bmT };
+const css = readFileSync(new URL("../../../../design/system/benefits-meter.css", import.meta.url), "utf8");
+
+it("renders all seven questions in order, each with evidence, sources and a printable model stamp", () => {
+  const vm = profile("CO");
+  const html = renderProfileMain(vm, opts);
+  const cards = [...html.matchAll(/<section class="bm-card bm-profile-card[^"]*" data-question="([^"]+)">([\s\S]*?)<\/section>/g)];
+  expect(cards.map(c => c[1])).toEqual(["enough_to_live_on", "what_help_adds", "better_off_with_more_pay", "how_help_ends",
+    "who_actually_gets_it", "how_many_families_touched", "who_can_change_and_cost"]);
+  for (const [i, [section, , body]] of cards.entries()) {
+    const q = vm.questions[i];
+    expect(body).toContain(`<h2 class="bm-card__title">${bmT(q.question.key)}</h2>`);
+    expect(body).toContain(`class="bm-chip bm-chip--${q.status}">${q.badgeText}</span>`);
+    expect(section.includes("places-profile-card--wide")).toBe(i >= 4);
+    const footer = body.split('<footer class="bm-card__footnote bm-caption">')[1];
+    expect(footer).toContain(rulesMeta.date);
+    expect(footer).toContain(rulesMeta.version);
+    expect(footer).toContain("Colorado");
+    for (const source of q.citations) expect(footer).toContain(source.label);
+  }
+  expect(html).toContain('data-places-view="profile" aria-pressed="true"');
+  expect(html).toContain("20,099");
+  expect(html).toContain("$117,000,000");
+  const reach = cards[5][2];
+  expect(reach).toContain(vm.reach!.households!.toLocaleString("en-US"));
+  expect(reach).toContain(bmT("profile.moeBand", { moe: money(vm.reach!.medianMoe90!) }));
+  for (const n of vm.reach!.medianBounds90!) expect(reach).toContain(money(n));
+});
+
+it.each([["AK", "$34,150", "$175k"], ["HI", "$31,420", "$165k"], ["CO", "$27,320", "$150k"]])(
+  "uses the exact 2026 federal poverty line in %s and keeps the two endpoints visible", (code, line, top) => {
+    const html = renderProfileMain(profile(code), opts);
+    expect(html).toContain(line);
+    expect(html).toContain('fill="var(--bm-warn-fill)"');
+    expect(html.match(/bm-chart__tick--second-line/g)).toHaveLength(1);
+    expect(html).toContain('class="bm-chart__tick" style="--x:0">$0<');
+    expect(html).toContain(`class="bm-chart__tick" style="--x:100">${top}<`);
+    expect(html).toContain("places-plot--short");
+    for (const kind of ["care", "food", "credits", "cash"]) expect(html).toContain(`fill="var(--places-tone-${kind})"`);
+    expect(html.indexOf("Health coverage")).toBeGreaterThan(html.indexOf("places-plot--short"));
+    expect(html).toContain("var(--places-tone-muted)");
+    expect(html).not.toMatch(/\u2014|hotgap|\bhg\x2d|#[\da-f]{3,8}\b|\brgba?\(|\b(eligibility|portal|verify|compliance|case)\b|\bNaN\b|undefined/i);
+    for (const [, href] of html.matchAll(/href="([^"]+)"/g)) expect(href).not.toMatch(/hours=|kids=|rent=|pin=|wage=|secret/);
+    for (const cls of new Set(html.match(/\bbm-[\w-]+/g))) {
+      if (!html.includes("var(--" + cls + ")")) expect(css).toMatch(new RegExp("\\." + cls + "(?![\\w-])"));
+    }
+  });
+
+it.each([["DC", "single-3"], ["DC", "married-2"], ["ME", "single-3"]])("never presents suppressed Census data as zero in %s %s", (code, id) => {
+  const vm = profile(code, id);
+  const html = renderProfileCard(vm.questions[5], bmT, vm);
+  expect(vm.reach?.status).toBe("suppressed");
+  expect(html).toContain("places-profile-card--unknown");
+  expect(html).toContain('class="bm-chip bm-chip--unknown">Not yet</span>');
+  expect(html.match(/Not yet/g)).toHaveLength(1);
+  expect(html).toContain("Small sample in Census records");
+  expect(html).not.toMatch(/bm-profile-card__figure|places-bar-amount|>\s*\$?0\s*</);
+});
+
+it("shows the North Carolina entry limit only for profiles that count child care help", () => {
+  for (const familyId of ["single-0", "married-0", "married-1", "married-2", "married-3", "single-2-nosub"]) {
+    expect(renderProfileMain(profile("NC", familyId), opts)).not.toContain("entry limit");
+  }
+  expect(renderProfileMain(profile("NC", "single-2"), opts)).toContain("entry limit");
+});
+
+it("lists all missing participation measures together when state data is unavailable", () => {
+  const card = profile("NC", "single-2", null).questions[4];
+  const html = renderProfileCard(card);
+  expect(html).toContain("Federal earned income tax credit (EITC), Food assistance (SNAP), and Child care assistance");
+  expect(html.match(/Not yet/g)).toHaveLength(1);
+});
+
+it("uses the translated question to label the policy table region", () => {
+  const card = profile("NC").questions[6];
+  const question = "¿Quién puede cambiar las reglas y cuánto costaría?";
+  const html = renderProfileCard(card, (key, params) => key === card.question.key ? question : bmT(key, params));
+  expect(html).toContain(`<h2 class="bm-card__title">${question}</h2>`);
+  expect(html).toContain(`role="region" aria-label="${question}"`);
+});
+
+it("keeps known participation, unknown child care and missing waitlist costs distinct outside Colorado", () => {
+  const vm = profile("TX");
+  const participation = renderProfileCard(vm.questions[4]);
+  expect(participation).toContain('class="bm-chip bm-chip--known">We know');
+  expect(participation).toContain("irs.gov");
+  expect(participation).toContain("Child care assistance <span class=\"bm-chip bm-chip--unknown\">Not yet");
+  const cost = renderProfileCard(vm.questions[6]);
+  expect(cost).toMatch(/Not yet:.*cost.*waiting/);
+  expect(participation + cost).not.toMatch(/20,099|14,517|117,000,000|117 million|colorado\.gov/i);
+  expect(renderProfileMain(profile("AK", "married-3"), opts)).toContain("$230k");
+  expect(renderProfileMain(profile("WV"), opts)).toContain("entry limit");
+});
+
+it("does not emit private query strings or executable links from citations", () => {
+  const q = profile("CO").questions[0];
+  const html = renderProfileCard({ ...q, citations: [
+    { label: 'Source <&>', url: "https://example.org/report" + dirty }, { label: "Other", url: "javascript:alert(1)" },
+  ] });
+  expect(html).toContain('href="https://example.org/report"');
+  expect(html).toContain("Source &lt;&amp;&gt;");
+  expect(html).not.toMatch(/secret|hours=|javascript:/);
+});
