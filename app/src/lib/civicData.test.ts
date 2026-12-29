@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import { countyName, provideData, readData } from "@hotgap/core";
+import { answersFor, archetypeById, countyName, evaluateOffline, provideData, readData } from "@hotgap/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { hydrateCivicData, resetCivicDataHydrationForTest } from "./civicData.js";
 
 const calc = [
   "program-names.json", "reporting-rules.json", "local-offices.json", "unclaimed-rules.json",
-  "county-names.json", "state-defaults.json", "zip3-state.json", "zip5-county.json", "reach.json",
+  "county-names.json", "state-defaults.json", "zip3-state.json", "zip5-county.json", "reach.json", "smi.json",
 ];
 const all = [...calc, "state-empirical.json"];
 const original = Object.fromEntries(all.map(file => [file, readData(file)]));
@@ -41,6 +41,16 @@ describe("browser civic data", () => {
     resetCivicDataHydrationForTest();
     await hydrateCivicData("all", fetchImpl);
     expect(fetchImpl).toHaveBeenCalledTimes(all.length * 2);
+  });
+
+  test("calculator hydration supplies the state median income needed to evaluate a heating benefit", async () => {
+    // Block core's Node disk fallback, just as in a browser.
+    provideData({ "smi.json": null });
+    await hydrateCivicData("calc", async url => Response.json(original[String(url).slice("/data/".length)]));
+    const answers = answersFor("MA", archetypeById("single-2"));
+    expect(evaluateOffline(answers)?.liheap).toMatchObject({
+      limit: { kind: "smi", pct: 60 }, householdIncomeLimit: 83_641,
+    });
   });
 
   test("HTTP, network and JSON failures stay local and preserve existing data", async () => {

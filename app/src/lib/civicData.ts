@@ -4,7 +4,7 @@ export type CivicDataSet = "calc" | "places" | "all";
 
 const calcFiles = [
   "program-names.json", "reporting-rules.json", "local-offices.json", "unclaimed-rules.json",
-  "county-names.json", "state-defaults.json", "zip3-state.json", "zip5-county.json", "reach.json",
+  "county-names.json", "state-defaults.json", "zip3-state.json", "zip5-county.json", "reach.json", "smi.json",
 ];
 const allFiles = [...calcFiles, "state-empirical.json"];
 const requests = new Map<string, Promise<boolean>>();

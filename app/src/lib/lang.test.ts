@@ -11,14 +11,16 @@ afterEach(() => {
 });
 
 describe("language switch", () => {
+  const bmAttrs = { class: "bm-row", "data-bm-lang": "", "data-bm-no-print": "" };
+
   test("the public calculator hides the draft switch while legacy and preview links keep the page state", () => {
     vi.stubGlobal("location", { search: "?pay=20&pin=21&pin=22", hash: "#receipt" });
     expect(SPANISH_PUBLIC_READY).toBe(false);
-    expect(languageSwitch({ style: "bm" })).toMatchObject({ hidden: true, children: [] });
+    expect(languageSwitch({ style: "bm" })).toMatchObject({ ...bmAttrs, hidden: true, children: [] });
     const spanish = { tag: "a", lang: "es-US", hreflang: "es-US", href: "?pay=20&pin=21&pin=22&lang=es-US#receipt", children: ["Español"] };
     expect(languageSwitch()).toMatchObject({ class: "hg-lang hg-no-print", children: [spanish] });
     expect(languageSwitch({ style: "bm", showDraftLocales: true })).toMatchObject({
-      hidden: false, children: [{ ...spanish, class: "bm-button bm-button--text" }],
+      ...bmAttrs, hidden: false, children: [{ ...spanish, class: "bm-button bm-button--text" }],
     });
   });
 
@@ -30,7 +32,7 @@ describe("language switch", () => {
     const page = await import("./lang.js");
     expect(document.documentElement.lang).toBe(tag);
     expect(page.languageSwitch({ style: "bm" })).toMatchObject({
-      hidden: false,
+      ...bmAttrs, hidden: false,
       children: [{ tag: "a", lang: "en", hreflang: "en", href: "?lang=en&state=CT#help", class: "bm-button bm-button--text", children: ["English"] }],
     });
   });

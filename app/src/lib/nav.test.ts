@@ -17,10 +17,10 @@ describe("site navigation", () => {
     for (const opts of [{ style: "bm" }, { style: "bm", includePlaces: true }, { includePlaces: false }, {}] as const) {
       const nav = siteNav(current, { ...opts, householdParams });
       expect(nav).toMatchObject({
-        tag: "nav", class: "bm-nav bm-no-print", "aria-label": "Who is this for?",
+        tag: "nav", class: "bm-row", "data-bm-nav": "", "data-bm-no-print": "", "aria-label": "Who is this for?",
         children: [
-          { tag: "a", href: "/?state=CT&pay=18.25&pin=20&pin=22", children: ["For me"], "aria-current": current === "citizen" ? "page" : undefined },
-          { tag: "a", href: "/caseworker?state=CT&pay=18.25&pin=20&pin=22", children: ["Helping someone"], "aria-current": current === "caseworker" ? "page" : undefined },
+          { tag: "a", class: "bm-button bm-button--text", href: "/?state=CT&pay=18.25&pin=20&pin=22", children: ["For me"], "aria-current": current === "citizen" ? "page" : undefined },
+          { tag: "a", class: "bm-button bm-button--text", href: "/caseworker?state=CT&pay=18.25&pin=20&pin=22", children: ["Helping someone"], "aria-current": current === "caseworker" ? "page" : undefined },
         ],
       });
     }
@@ -58,6 +58,7 @@ describe("site navigation", () => {
     const es = await import("./nav.js");
     const householdParams = new URLSearchParams("pay=15");
     expect(es.siteNav("places", { style: "bm", householdParams })).toMatchObject({
+      class: "bm-row", "data-bm-nav": "", "data-bm-no-print": "",
       children: [{ href: "/places?lang=es-US" }, { href: "/?lang=es-US", children: ["Pruébalo con tu sueldo"] }],
     });
     expect(es.siteNav("citizen", { householdParams })).toMatchObject({

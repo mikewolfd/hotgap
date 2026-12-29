@@ -19,7 +19,7 @@ export function languageSwitch(opts: { style?: "bm" | "hg"; showDraftLocales?: b
   const showSpanish = !bm || SPANISH_PUBLIC_READY || opts.showDraftLocales;
   const links = LANGUAGES.filter(tag => tag !== active && (tag !== "es-US" || showSpanish));
   return h("nav", {
-    class: bm ? "bm-lang bm-no-print" : "hg-lang hg-no-print",
+    ...(bm ? { class: "bm-row", "data-bm-lang": "", "data-bm-no-print": "" } : { class: "hg-lang hg-no-print" }),
     "aria-label": catalog.shared.language.label,
     hidden: links.length === 0,
   }, ...links.map(tag => h("a", {

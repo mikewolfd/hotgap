@@ -43,7 +43,9 @@ export function siteNav(current: Page, opts: SiteNavOptions = { style: "hg" }): 
       href: pageHref(page, new URLSearchParams(params)),
       "aria-current": page === current ? "page" : undefined,
     }, text);
-  const attrs = { class: bm ? "bm-nav bm-no-print" : "hg-nav hg-no-print", "aria-label": bm ? N.label : legacy.label };
+  const attrs = bm
+    ? { class: "bm-row", "data-bm-nav": "", "data-bm-no-print": "", "aria-label": N.label }
+    : { class: "hg-nav hg-no-print", "aria-label": legacy.label };
   if (current === "places") {
     return h("nav", attrs, link("places", N.byState), link("citizen", N.tryWithYourPay));
   }

@@ -74,7 +74,7 @@ describe("The Benefits Meter footer", () => {
     const c = bmFooterContent(null);
     const rules = footer.element.children[3];
     expect(footer.element).toMatchObject({
-      tag: "footer", class: "bm-footer bm-no-print", "aria-label": c.label,
+      tag: "footer", class: "bm-footer", "data-bm-no-print": "", "aria-label": c.label,
       children: [
         { children: [{ children: [c.label] }, " ", c.scope] },
         { children: [c.privacy] }, { children: [c.estimate] }, { hidden: true }, { children: [c.openSource] },

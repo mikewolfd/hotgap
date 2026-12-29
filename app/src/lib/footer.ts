@@ -105,7 +105,7 @@ export function mountBmFooter(summary: SummaryJson | Promise<SummaryJson | null>
     rules.textContent = line ?? "";
     rules.hidden = line === null;
   };
-  const element = h("footer", { class: "bm-footer bm-no-print", "aria-label": c.label },
+  const element = h("footer", { class: "bm-footer", "data-bm-no-print": "", "aria-label": c.label },
     h("p", {}, h("strong", {}, c.label), " ", c.scope),
     h("p", {}, c.privacy), h("p", {}, c.estimate), rules, h("p", {}, c.openSource),
     ...c.links.map(link => h("a", { href: link.href, rel: "noopener" }, link.text)));
