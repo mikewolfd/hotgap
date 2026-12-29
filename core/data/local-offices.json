@@ -1,0 +1,382 @@
+{
+  "states": {
+    "AL": {
+      "agencyName": "Alabama Department of Human Resources",
+      "url": "https://mydhr.alabama.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/alabama",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dhr.alabama.gov/food-assistance/"
+    },
+    "AK": {
+      "agencyName": "Alaska Department of Health, Division of Public Assistance",
+      "url": "https://alaskaconnect.ilinx.com/engage/dpa",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/alaska",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://health.alaska.gov/en/services/division-of-public-assistance-dpa-services/snap-nutrition-assistance/"
+    },
+    "AZ": {
+      "agencyName": "Arizona Department of Economic Security",
+      "url": "https://www.healthearizonaplus.gov/Default/Default.aspx",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/arizona",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://des.az.gov/services/basic-needs/food-assistance/supplemental-nutrition-assistance-program-snap/how-apply"
+    },
+    "AR": {
+      "agencyName": "Arkansas Department of Human Services",
+      "url": "https://access.arkansas.gov/Learn/Home",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/arkansas",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://humanservices.arkansas.gov/divisions-shared-services/county-operations/supplemental-nutrition-assistance-snap/"
+    },
+    "CA": {
+      "agencyName": "California Department of Social Services",
+      "url": "https://benefitscal.com/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/california",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://cdss.ca.gov/inforesources/calfresh"
+    },
+    "CO": {
+      "agencyName": "Colorado Department of Human Services",
+      "url": "https://colorado.gov/PEAK",
+      "sourceUrl": "https://hcpf.colorado.gov/sites/hcpf/files/UnderstandingRenewals%20APartnerGuide-0225-AC2.pdf#page=9",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://cdhs.colorado.gov/snap"
+    },
+    "CT": {
+      "agencyName": "Connecticut Department of Social Services",
+      "url": "https://www.connect.ct.gov/access/jsp/access/Home.jsp",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/connecticut",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://portal.ct.gov/DSS/SNAP/Supplemental-Nutrition-Assistance-Program---SNAP/Apply"
+    },
+    "DE": {
+      "agencyName": "Delaware Department of Health and Social Services",
+      "url": "https://assist.dhss.delaware.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/delaware",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dhss.delaware.gov/dss/division-of-social-services/snap/"
+    },
+    "DC": {
+      "agencyName": "District of Columbia Department of Human Services",
+      "url": "https://districtdirect.dc.gov/ua/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/district-columbia",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dhs.dc.gov/service/supplemental-nutrition-assistance-program-snap"
+    },
+    "FL": {
+      "agencyName": "Florida Department of Children and Families",
+      "url": "https://myaccess.myflfamilies.com/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/florida",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://quality.healthfinder.fl.gov/report-guides/consumer-guide-programs"
+    },
+    "GA": {
+      "agencyName": "Georgia Department of Human Services, Division of Family and Children Services",
+      "url": "https://gateway.ga.gov/",
+      "sourceUrl": "https://dfcs.georgia.gov/services/snap",
+      "verifiedOn": "2026-12-29"
+    },
+    "HI": {
+      "agencyName": "Hawaii Department of Human Services",
+      "url": "https://pais-benefits.dhs.hawaii.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/hawaii",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://humanservices.hawaii.gov/bessd/snap/"
+    },
+    "ID": {
+      "agencyName": "Idaho Department of Health and Welfare",
+      "url": "https://idalink.idaho.gov/",
+      "sourceUrl": "https://idalink.idaho.gov/",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://healthandwelfare.idaho.gov/services-programs/food-assistance/about-snap"
+    },
+    "IL": {
+      "agencyName": "Illinois Department of Human Services",
+      "url": "https://abe.illinois.gov/access/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/illinois",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.illinois.gov/services/service.cash-food-stamps-assistance.html"
+    },
+    "IN": {
+      "agencyName": "Indiana Family and Social Services Administration, Division of Family Resources",
+      "url": "https://fssabenefits.in.gov/CitizenPortal/application.do",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/indiana",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.in.gov/fssa/dfr/snap-food-assistance/"
+    },
+    "IA": {
+      "agencyName": "Iowa Department of Health and Human Services",
+      "url": "https://hhsservices.iowa.gov/apspssp/ssp.portal",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/iowa",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://hhs.iowa.gov/assistance-programs/food-assistance/snap"
+    },
+    "KS": {
+      "agencyName": "Kansas Department for Children and Families",
+      "url": "https://cssp.kees.ks.gov/apspssp/sspNonMed.portal",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/kansas",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.dcf.ks.gov/services/ees/Pages/Food/FoodAssistanceFAQs.aspx"
+    },
+    "KY": {
+      "agencyName": "Kentucky Cabinet for Health and Family Services",
+      "url": "https://kynect.ky.gov/benefits/s/?language=en_US",
+      "sourceUrl": "https://kynect.ky.gov/benefits/s/?language=en_US",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.chfs.ky.gov/agencies/dcbs/dfs/nab/pages/snap.aspx"
+    },
+    "LA": {
+      "agencyName": "Louisiana Department of Health",
+      "url": "https://sspweb.ie.dcfs.la.gov/selfservice/",
+      "sourceUrl": "https://www.ldh.la.gov/page/family-support",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.ldh.la.gov/news/snap-to-ldh"
+    },
+    "ME": {
+      "agencyName": "Maine Department of Health and Human Services",
+      "url": "https://www.mymaineconnection.gov/benefits/s/?language=en_US",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/maine",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.maine.gov/dhhs/ofi/programs-services/food-supplement"
+    },
+    "MD": {
+      "agencyName": "Maryland Department of Human Services",
+      "url": "https://marylandbenefits.gov/",
+      "sourceUrl": "https://dhs.maryland.gov/express-center/",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dhs.maryland.gov/supplemental-nutrition-assistance-program/"
+    },
+    "MA": {
+      "agencyName": "Massachusetts Department of Transitional Assistance",
+      "url": "https://dtaconnect.eohhs.mass.gov/apply",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/massachusetts",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.mass.gov/how-to/supplemental-nutrition-assistance-program-snap-formerly-known-as-food-stamps"
+    },
+    "MI": {
+      "agencyName": "Michigan Department of Health and Human Services",
+      "url": "https://newmibridges.michigan.gov",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/michigan",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.michigan.gov/en/mdhhs/assistance-programs/food"
+    },
+    "MN": {
+      "agencyName": "Minnesota Department of Children, Youth, and Families",
+      "url": "https://mnbenefits.mn.gov/",
+      "sourceUrl": "https://dcyf.mn.gov/snap",
+      "verifiedOn": "2026-12-29"
+    },
+    "MS": {
+      "agencyName": "Mississippi Department of Human Services",
+      "url": "https://www.access.ms.gov/consumer/home",
+      "sourceUrl": "https://www.mdhs.ms.gov/help/snap/apply/",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.mdhs.ms.gov/help/snap/"
+    },
+    "MO": {
+      "agencyName": "Missouri Department of Social Services",
+      "url": "https://connect.dss.mo.gov/",
+      "sourceUrl": "https://mydss.mo.gov/food-assistance/apply-for-snap",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dss.mo.gov/food-assistance/apply-for-snap"
+    },
+    "MT": {
+      "agencyName": "Montana Department of Public Health and Human Services",
+      "url": "https://apply.mt.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/montana",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dphhs.mt.gov/hcsd/snap/"
+    },
+    "NE": {
+      "agencyName": "Nebraska Department of Health and Human Services",
+      "url": "https://iserve.nebraska.gov/",
+      "sourceUrl": "https://dhhs.ne.gov/Pages/SNAP.aspx",
+      "verifiedOn": "2026-12-29"
+    },
+    "NV": {
+      "agencyName": "Nevada Division of Social Services",
+      "url": "https://accessnevada.nv.gov/public/landing-page",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/nevada",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.dss.nv.gov/programs/snap/"
+    },
+    "NH": {
+      "agencyName": "New Hampshire Department of Health and Human Services",
+      "url": "https://nheasy.nh.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/new-hampshire",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.dhhs.nh.gov/sites/g/files/ehbemt476/files/documents2/bfa-form-77d-snap-information-sheet.pdf#page=1"
+    },
+    "NJ": {
+      "agencyName": "New Jersey Department of Human Services",
+      "url": "https://mynjhelps.gov/home",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/new-jersey",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.nj.gov/humanservices/njsnap/"
+    },
+    "NM": {
+      "agencyName": "New Mexico Health Care Authority",
+      "url": "https://yes.nm.gov/",
+      "sourceUrl": "https://yes.nm.gov/nmhr/s/yesnm-how-to-apply?language=en_US",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.srca.nm.gov/parts/title08/08.139.0110.html"
+    },
+    "NY": {
+      "agencyName": "New York State Office of Temporary and Disability Assistance",
+      "url": "https://mybenefits.ny.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/new-york",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://otda.ny.gov/programs/snap/snapsb.pdf#page=51"
+    },
+    "NC": {
+      "agencyName": "North Carolina Department of Health and Human Services",
+      "url": "https://epass.nc.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/north-carolina",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.ncdhhs.gov/divisions/child-and-family-well-being/food-and-nutrition-services-food-stamps"
+    },
+    "ND": {
+      "agencyName": "North Dakota Health and Human Services",
+      "url": "https://www.applyforhelp.nd.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/north-dakota",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.hhs.nd.gov/applyforhelp/snap"
+    },
+    "OH": {
+      "agencyName": "Ohio Department of Job and Family Services",
+      "url": "https://ssp.benefits.ohio.gov/apspssp/ssp.portal",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/ohio",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dam.assets.ohio.gov/image/upload/jfs.ohio.gov/RELEASES/December2024SNAPFraudRelease.pdf#page=1"
+    },
+    "OK": {
+      "agencyName": "Oklahoma Human Services",
+      "url": "https://www.okdhslive.org/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/oklahoma",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://oklahoma.gov/okdhs/services/snap.html"
+    },
+    "OR": {
+      "agencyName": "Oregon Department of Human Services",
+      "url": "https://one.oregon.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/oregon",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.oregon.gov/odhs/food/Pages/snap.aspx"
+    },
+    "PA": {
+      "agencyName": "Pennsylvania Department of Human Services",
+      "url": "https://www.compass.dhs.pa.gov/home/#/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/pennsylvania",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.pa.gov/agencies/dhs/resources/snap"
+    },
+    "RI": {
+      "agencyName": "Rhode Island Department of Human Services",
+      "url": "https://healthyrhode.ri.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/rhode-island",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dhs.ri.gov/programs-and-services/supplemental-nutrition-assistance-program-snap/supplemental-nutrition-0"
+    },
+    "SC": {
+      "agencyName": "South Carolina Department of Social Services",
+      "url": "https://benefitsportal.dss.sc.gov/#/login",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/south-carolina",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dss.sc.gov/assistance-programs/snap/"
+    },
+    "SD": {
+      "agencyName": "South Dakota Department of Social Services",
+      "url": "https://eaportal.sd.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/south-dakota",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dss.sd.gov/economicassistance/snap.aspx"
+    },
+    "TN": {
+      "agencyName": "Tennessee Department of Human Services",
+      "url": "https://onedhs.tn.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/tennessee",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.tn.gov/content/tn/humanservices/for-families/supplemental-nutrition-assistance-program-snap.html"
+    },
+    "TX": {
+      "agencyName": "Texas Health and Human Services Commission",
+      "url": "https://www.yourtexasbenefits.com/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/texas",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://hhs.texas.gov/contact"
+    },
+    "UT": {
+      "agencyName": "Utah Department of Workforce Services",
+      "url": "https://jobs.utah.gov/mycase-app/ui/home",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/utah",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://jobs.utah.gov/customereducation/services/foodstamps/"
+    },
+    "VT": {
+      "agencyName": "Vermont Department for Children and Families",
+      "url": "https://dcf.vermont.gov/esd/applicants/mybenefits",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/vermont",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dcf.vermont.gov/benefits/3SquaresVT"
+    },
+    "VA": {
+      "agencyName": "Virginia Department of Social Services",
+      "url": "https://commonhelp.virginia.gov/access/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/virginia",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.dss.virginia.gov/relief/"
+    },
+    "WA": {
+      "agencyName": "Washington State Department of Social and Health Services",
+      "url": "https://www.washingtonconnection.org",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/washington",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dshs.wa.gov/family-food-and-housing-services/food-assistance/basic-food-benefits"
+    },
+    "WV": {
+      "agencyName": "West Virginia Department of Human Services, Bureau for Family Assistance",
+      "url": "https://www.wvpath.wv.gov/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/west-virginia",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://bfa.wv.gov/snap"
+    },
+    "WI": {
+      "agencyName": "Wisconsin Department of Health Services",
+      "url": "https://access.wi.gov/",
+      "sourceUrl": "https://www.dhs.wisconsin.gov/forwardhealth/apply.htm",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://www.dhs.wisconsin.gov/foodshare/index.htm"
+    },
+    "WY": {
+      "agencyName": "Wyoming Department of Family Services",
+      "url": "https://dfs.wyo.gov/assistance-programs/food-assistance/supplemental-nutrition-assistance-program-snap/snap-how-to-apply-and-frequently-used-forms/",
+      "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/wyoming",
+      "verifiedOn": "2026-12-29",
+      "agencySourceUrl": "https://dfs.wyo.gov/assistance-programs/food-assistance/supplemental-nutrition-assistance-program-snap/snap-how-to-apply-and-frequently-used-forms/"
+    }
+  },
+  "counties": {
+    "08031": {
+      "name": "Denver Human Services",
+      "phone": "720-944-4347",
+      "sourceUrl": "https://www.coloradojudicial.gov/sites/default/files/2026-10/Lista%20De%20Recursos.pdf#page=4",
+      "verifiedOn": "2026-12-29",
+      "directoryUrl": "https://cdhs.colorado.gov/contact-your-county"
+    },
+    "08041": {
+      "name": "El Paso County Department of Human Services",
+      "phone": "719-636-0000",
+      "sourceUrl": "https://www.coloradojudicial.gov/sites/default/files/2026-07/Legal%20Assistance%20Handout%20Accessible%20Version%20July%202026.pdf#page=6",
+      "verifiedOn": "2026-12-29",
+      "directoryUrl": "https://cdhs.colorado.gov/contact-your-county"
+    }
+  },
+  "fallback": {
+    "name": "211",
+    "phone": "211",
+    "url": "https://www.211.org",
+    "note": "Free, confidential local help connecting to benefits offices and caseworkers.",
+    "sourceUrl": "https://www.211.org",
+    "verifiedOn": "2026-12-29"
+  }
+}
