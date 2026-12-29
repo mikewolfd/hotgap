@@ -2244,7 +2244,7 @@
         "plainName": "Health coverage for people with low incomes",
         "plainSpanishName": "Cobertura médica para personas con bajos ingresos",
         "statutoryRegister": "Medicaid (Social Security Act, Title XIX)",
-        "sourceUrl": "https://www.oregon.gov/oha/ohp/policy/pages/index.aspx",
+        "sourceUrl": "https://www.oregon.gov/oha/hsd/ohp/pages/index.aspx",
         "verifiedOn": "2026-12-29"
       },
       "chip": {
@@ -2253,7 +2253,7 @@
         "plainName": "Health coverage for children",
         "plainSpanishName": "Cobertura médica para niños",
         "statutoryRegister": "Children’s Health Insurance Program (CHIP, Social Security Act, Title XXI)",
-        "sourceUrl": "https://www.oregon.gov/oha/ohp/policy/pages/index.aspx",
+        "sourceUrl": "https://www.oregon.gov/oha/hsd/ohp/pages/index.aspx",
         "verifiedOn": "2026-12-29"
       },
       "childcare": {

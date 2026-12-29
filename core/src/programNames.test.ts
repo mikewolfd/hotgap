@@ -68,6 +68,14 @@ describe("program names", () => {
     expect(programDisplayName(state.toLowerCase(), id, "es-US")).toBe(name);
   });
 
+  it("links both Oregon coverage programs to the Oregon Health Plan landing page", () => {
+    const { medicaid, chip } = stateProgramNames("OR");
+    for (const program of [medicaid, chip]) {
+      expect(program.officialName).toBe("Oregon Health Plan");
+      expect(program.sourceUrl).toBe("https://www.oregon.gov/oha/hsd/ohp/pages/index.aspx");
+    }
+  });
+
   it("uses the 2026 enrollment platforms, including Oregon before its 2027 switch", () => {
     expect(STATE_CODES.filter(s => programDisplayName(s, "aca") === "HealthCare.gov")).toHaveLength(30);
     expect(programDisplayName("OR", "aca")).toBe("HealthCare.gov");

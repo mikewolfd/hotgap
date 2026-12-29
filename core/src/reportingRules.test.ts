@@ -49,7 +49,10 @@ describe("reporting rules", () => {
     }
     expect(reportingRuleFor("CA", "snap").citation).toContain("7 CFR 273.12(a)(5)");
     expect(reportingRuleFor("CA", "snap").triggerSummary).toContain("10 days of receipt");
-    expect(reportingRuleFor("CO", "snap").citation).toContain("4.601");
+    expect(reportingRuleFor("CO", "snap")).toMatchObject({
+      citation: "10 CCR 2506-1, §§ 4.601(A)-(B) and 4.603(B), (D)-(E)",
+      sourceUrl: expect.stringMatching(/#page=238$/),
+    });
   });
 
   it("preserves child coverage and avoids assuming a national Medicaid or CHIP deadline", () => {
@@ -57,11 +60,30 @@ describe("reporting rules", () => {
       const rule = reportingRuleFor("TX", id);
       expect(rule.windowDays).toBeNull();
       expect(rule.triggerSummary).toMatch(/under 19.*12 months/);
-      expect(rule.citation).toMatch(/1396a\(e\)\(12\).*435\.916/);
+      expect(rule.citation).toContain("1396a(e)(12)");
+      expect(rule.citation).toContain(id === "medicaid"
+        ? "42 CFR 435.916 and 435.926"
+        : "42 CFR 435.916, 435.926, 457.342 and 457.343");
     }
     expect(reportingRuleFor(" co ", "medicaid")).toMatchObject({
       windowDays: 10, windowStarts: "change", triggerSummary: expect.stringContaining("PEAK"),
     });
+  });
+
+  it("links Head Start eligibility and the Early Head Start transition to the current rule", () => {
+    expect(reportingRuleFor("OR", "headstart")).toMatchObject({
+      citation: "45 CFR 1301.01(a) and (d), Head Start Act § 645(a)(1)(B)(v) (42 U.S.C. 9840)",
+      sourceUrl: "https://www.ecfr.gov/current/title-45/section-1301.01",
+    });
+  });
+
+  it("distinguishes the SSI wage reporting recommendation from the federal deadline", () => {
+    const ssi = reportingRuleFor("OR", "ssi");
+    expect(ssi).toMatchObject({ windowDays: 6, windowStarts: "month_end" });
+    expect(ssi.triggerSummary).toContain("sixth day");
+    expect(ssi.timingNote).toContain("10th day of the month following the change");
+    expect(ssi.citation).toContain("20 CFR 416.714");
+    expect(ssi.additionalSources).toContain("https://www.ecfr.gov/current/title-20/section-416.714");
   });
 
   it("uses state median income for child care and limits the ten-day rule to Colorado", () => {

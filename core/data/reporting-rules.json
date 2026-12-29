@@ -18,7 +18,7 @@
       "triggerSummary": "Report changes in income, address or household size promptly. Renewal is generally annual. Children under 19 generally keep coverage for 12 months even when income rises.",
       "stateNote": "State and county timelines may vary. Check your notice or state benefits portal, or ask your caseworker for the deadline.",
       "verbatimQuestion": "When must I report my new pay, and will my children keep coverage until renewal?",
-      "citation": "Consolidated Appropriations Act, 2023, § 5112, 42 U.S.C. 1396a(e)(12), 42 CFR 435.916, 435.919 and 435.926",
+      "citation": "Consolidated Appropriations Act, 2023, § 5112, 42 U.S.C. 1396a(e)(12), 42 CFR 435.916 and 435.926",
       "sourceUrl": "https://www.medicaid.gov/medicaid/enrollment-strategies/continuous-eligibility-medicaid-and-chip-coverage",
       "verifiedOn": "2026-12-29",
       "timingNote": "Some states allow 10 days and others allow 30. Check your own deadline now.",
@@ -34,7 +34,7 @@
       "triggerSummary": "Report changes in income, address or household size promptly. Renewal is generally annual. Children under 19 generally keep coverage for 12 months even when income rises.",
       "stateNote": "State and county timelines may vary. Check your notice or state benefits portal, or ask your caseworker for the deadline.",
       "verbatimQuestion": "When do I report my new income, and when does my child’s current coverage period end?",
-      "citation": "Consolidated Appropriations Act, 2023, § 5112, 42 U.S.C. 1396a(e)(12) and 1397gg(e)(1), 42 CFR 435.916, 435.919 and 435.926, 457.342 and 457.343",
+      "citation": "Consolidated Appropriations Act, 2023, § 5112, 42 U.S.C. 1396a(e)(12) and 1397gg(e)(1), 42 CFR 435.916, 435.926, 457.342 and 457.343",
       "sourceUrl": "https://www.medicaid.gov/medicaid/enrollment-strategies/continuous-eligibility-medicaid-and-chip-coverage",
       "verifiedOn": "2026-12-29",
       "timingNote": "Some states allow 10 days and others allow 30. Check your own deadline now.",
@@ -110,10 +110,14 @@
       "windowDays": 6,
       "windowStarts": "month_end",
       "triggerSummary": "Social Security asks you to report monthly wages by the sixth day of the next month unless it receives them directly from your employer. Report job changes too.",
+      "timingNote": "Report changes as soon as possible. The federal deadline is the 10th day of the month following the change.",
       "stateNote": "State and county timelines may vary. Check your notice or state benefits portal, or ask your caseworker for the deadline.",
       "verbatimQuestion": "Do you receive my wages directly, or should I send my pay stubs each month?",
-      "citation": "Social Security Administration, Report monthly wages and other income",
+      "citation": "20 CFR 416.714(a), Social Security Administration, Report monthly wages and other income",
       "sourceUrl": "https://www.ssa.gov/ssi/reporting/wages",
+      "additionalSources": [
+        "https://www.ecfr.gov/current/title-20/section-416.714"
+      ],
       "verifiedOn": "2026-12-29"
     },
     "ssdi": {
@@ -145,8 +149,8 @@
       "triggerSummary": "A child who participates generally stays eligible through the next program year. Ask about exceptions and the transition from Early Head Start.",
       "stateNote": "State and county timelines may vary. Check your notice or state benefits portal, or ask your caseworker for the deadline.",
       "verbatimQuestion": "When will you check our eligibility again?",
-      "citation": "45 CFR 1302.12",
-      "sourceUrl": "https://www.ecfr.gov/current/title-45/section-1302.12",
+      "citation": "45 CFR 1301.01(a) and (d), Head Start Act § 645(a)(1)(B)(v) (42 U.S.C. 9840)",
+      "sourceUrl": "https://www.ecfr.gov/current/title-45/section-1301.01",
       "verifiedOn": "2026-12-29"
     },
     "liheap": {
@@ -208,8 +212,8 @@
         "triggerSummary": "Under simplified reporting, report the first time your monthly income before deductions goes above 130% of the federal poverty level for your household. Report by the 10th of the following month.",
         "stateNote": "If you were certified above that threshold or already reported crossing it, further increases generally wait until your next periodic report or renewal. Check your notice for other reporting duties.",
         "verbatimQuestion": "What is my monthly SNAP reporting limit, and do I need to report this increase by the 10th of next month?",
-        "citation": "10 CCR 2506-1, § 4.601(A), (B), (D) and (E)",
-        "sourceUrl": "https://www.coloradosos.gov/CCR/GenerateRulePdf.do?fileName=10+CCR+2506-1&ruleVersionId=12718#page=239",
+        "citation": "10 CCR 2506-1, §§ 4.601(A)-(B) and 4.603(B), (D)-(E)",
+        "sourceUrl": "https://www.coloradosos.gov/CCR/GenerateRulePdf.do?fileName=10+CCR+2506-1&ruleVersionId=12718#page=238",
         "verifiedOn": "2026-12-29"
       },
       "medicaid": {

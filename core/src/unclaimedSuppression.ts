@@ -87,6 +87,7 @@ export function evaluateUnclaimedSuppression(
       ? hide(`Income is above the usual SNAP gross limit of ${limit}% of the federal poverty level. Exceptions may apply.`)
       : show;
   }
+  // Target non-expansion coverage gaps so we preserve MAGI deductions, Medicaid Buy-In and pregnancy pathways.
   if (rules.medicaidExpansion) return show;
   const adult = rules.adultMedicaidLimitPctFpl;
   if (adult !== null && !above(adult)) return show;
