@@ -1732,6 +1732,7 @@
     },
     "county": {
       "county": "{name} County",
+      "planningRegion": "{name} Planning Region",
       "parish": "{name} Parish",
       "municipio": "{name} Municipio",
       "municipality": "{name} Municipality",
@@ -1759,6 +1760,338 @@
       "issues": "Report a problem or ask a question",
       "run": "Data updated {date}, with {model}.",
       "privacy": "We don't save what you type. No sign up, no tracking."
+    }
+  },
+  "bm": {
+    "brand": {
+      "name": "The Benefits Meter",
+      "tagline": "Run it before you say yes.",
+      "skipToAnswer": "Skip to the answer"
+    },
+    "nav": {
+      "label": "Who is this for?",
+      "forMe": "For me",
+      "helpingSomeone": "Helping someone",
+      "byState": "By state",
+      "tryWithYourPay": "Try it with your pay",
+      "editAnswers": "Edit answers",
+      "done": "Done"
+    },
+    "footer": {
+      "label": "About The Benefits Meter",
+      "scope": "For working families: food, cash, health, child care. Not yet for Medicare, SSI or aging services.",
+      "privacy": "We don't save what you type. No sign up, no tracking.",
+      "estimate": "These are estimates from public rules, not a decision from any agency.",
+      "rules": "Rules as of {date}, from PolicyEngine US {version}.",
+      "rulesUnversioned": "Rules as of {date}, from PolicyEngine US.",
+      "openSource": "Open source (AGPL-3.0).",
+      "code": "See the code",
+      "issues": "Report a problem or ask a question"
+    },
+    "provenance": {
+      "entered": "You entered",
+      "estimate": "Our estimate",
+      "rentBasis": "Typical two-bedroom rent for {place} ({vintage}). Use your real rent if you know it.",
+      "childcareBasis": "Typical child care cost for {place}. Use your real bill if you know it.",
+      "hoursBasis": "Assumed 40 hours a week. Change it if you work different hours."
+    },
+    "setup": {
+      "title": "Check 6 things. Fix anything wrong.",
+      "intro": "The answer is only as good as this page. We don't save what you type.",
+      "submit": "See the answer",
+      "q1Title": "1. Where you live",
+      "zipLabel": "ZIP code",
+      "stateLabel": "Or choose a state",
+      "statePlaceholder": "Choose a state",
+      "q2Title": "2. Who's home",
+      "adultsLabel": "Adults",
+      "oneAdult": "1 adult",
+      "twoAdults": "2 adults (married)",
+      "kidsCountLabel": "Children under 18",
+      "kidAgeLabel": "Age of child {num}",
+      "kidAgePlaceholder": "0 to 17",
+      "kidsHint": "Ages set child care and school meals. Enter each child's age.",
+      "q3Title": "3. Is anyone in the home on Medicare, SSI or Social Security retirement?",
+      "yes": "Yes",
+      "no": "No",
+      "q4Title": "4. Pay and work",
+      "payAmountLabel": "Pay before taxes",
+      "payUnitLabel": "Per",
+      "units": {
+        "hour": "hour",
+        "week": "week",
+        "month": "month",
+        "year": "year"
+      },
+      "hoursLabel": "Hours a week",
+      "heavyHoursLabel": "Heavy week hours, if any",
+      "heavyHoursHint": "If your hours swing, enter a usual week and add a heavy week to see both.",
+      "q5Title": "5. Help you get now",
+      "q5Hint": "Check what the household already receives today.",
+      "helpSnap": "Food money ({name})",
+      "helpChildcare": "Child care help ({name})",
+      "helpMedicaid": "Health coverage ({name})",
+      "helpWic": "WIC",
+      "helpHousing": "Housing help (voucher or public housing)",
+      "helpTanf": "Cash help ({name})",
+      "q6Title": "6. Big bills",
+      "childcareBillLabel": "Child care, dollars a month",
+      "rentBillLabel": "Rent, dollars a month",
+      "rentNotSubtracted": "Rent changes food money, and is never subtracted from what you keep.",
+      "moreDetailsSummary": "More details (other income, job health plan, savings, status)",
+      "more": {
+        "age": "Your age",
+        "spouseAge": "Spouse's age",
+        "spousePay": "Spouse's yearly pay",
+        "ssdi": "SSDI (dollars a month)",
+        "childSupport": "Child support received (dollars a month)",
+        "unemployment": "Unemployment pay (dollars a month)",
+        "savings": "Savings (bank balance)",
+        "selfEmployed": "Self-employed",
+        "employerCoverage": "Health plan offered through work",
+        "headStart": "Child in Head Start",
+        "energyAssistance": "Heating bill help (LIHEAP)",
+        "heatInRent": "Heat is included in rent",
+        "ccdfEnrolled": "Already receiving child care help (continuing rules)",
+        "youDisabled": "You live with a disability",
+        "spouseDisabled": "Spouse lives with a disability",
+        "childDisabled": "Child {num} lives with a disability",
+        "youStatus": "Your immigration status",
+        "spouseStatus": "Spouse's immigration status",
+        "yearsInUs": "Years in the US"
+      },
+      "errors": {
+        "place": "Enter a 5-digit ZIP code or pick a state.",
+        "kidAge": "Enter an age from 0 to 17 for child {num}.",
+        "medicare": "Choose Yes or No for Medicare, SSI or Social Security retirement.",
+        "payRange": "Enter pay between {min} and {max}. This page covers yearly pay up to {axisTop}.",
+        "hoursRange": "Enter 1 to 80 hours a week, up to {axisTop} a year.",
+        "heavyHoursRange": "Enter a heavy week longer than your usual week, up to 80 hours, or leave it blank.",
+        "nonNegative": "Enter 0 or more."
+      }
+    },
+    "compare": {
+      "label": "Compare",
+      "groupLabel": "Pay to compare",
+      "now": "Now",
+      "raiseHourly": "+{amount}/hr",
+      "heavyWeeks": "Heavy weeks",
+      "keepsMoreAgain": "Keeps more again",
+      "otherLabel": "Another hourly pay",
+      "otherPlaceholder": "Other",
+      "perHourShort": "/hr"
+    },
+    "verdict": {
+      "nowHeadline": "At {pay} {who, select, self {you keep} other {she keeps}} about {monthly} a month{hasRefund, select, yes {, plus {refund} at tax time} other {}}",
+      "nowBracketHeadline": "At {pay} {who, select, self {you keep} other {she keeps}} about {near} or about {far} a month",
+      "nowAverage": "That averages {average} a month.",
+      "nextDropAhead": "Next drop: {from} to {to}, when {cause}.",
+      "noDropsAhead": "No drops ahead on this page, which goes up to {axisTop} a year.",
+      "compareHeadline": "{lead} {paycheck}{taxTime}",
+      "compareLeadPay": "At {pay} {who, select, self {you'd} other {she'd}}",
+      "compareLeadHeavy": "If every week were {hours} hours at {pay}, {who, select, self {you'd} other {she'd}}",
+      "comparePaycheckDelta": "keep about {amount} a month {dir, select, up {more} other {less}} than {than}",
+      "comparePaycheckSame": "keep about the same each month as {than}",
+      "compareTaxTime": ", {sameDir, select, yes {and} other {but}} get a tax refund about {amount} {dir, select, up {bigger} other {smaller}}",
+      "compareBracketHeadline": "{lead} keep about {near} or about {far} than {than}",
+      "compareEarned": "{who, select, self {You'd} other {She'd}} earn {amount} a month {dir, select, up {more} other {less}}.",
+      "compareWithRefund": "With the refund counted in, {who, select, self {you come} other {she comes}} out {dir, select, even {about even} up {about {amount} a month ahead} other {about {amount} a month behind}}.",
+      "compareBiggestChange": "The biggest change besides pay: {change}.",
+      "besideDropDetail": "{cause} somewhere between {from} and {to}. This page can't tell which side of that {pay} is on.",
+      "nowBesideDropCaveat": "This counts today's pay as already past the drop it sits beside.",
+      "notCounted": "Not counted here: help for anyone in the home on Medicare, SSI or Social Security retirement."
+    },
+    "receipt": {
+      "titleSelf": "Where the money goes",
+      "titleHelper": "Monthly money, side by side",
+      "caption": "Money in and out each month",
+      "eachMonthCol": "Each month",
+      "totalKept": "{who, select, self {You keep} other {She keeps}}",
+      "ofThatEachMonth": "Of that, each month",
+      "onceAtTaxTime": "And once, at tax time",
+      "afterTheDrop": "after the drop",
+      "legacyBaselineBadge": "new-applicant 2026 baseline",
+      "legacyBaselineNote": "Showing the offline 2026 baseline while live calculation is unavailable. Taxes are estimated from the total.",
+      "rows": {
+        "pay": "Pay from work",
+        "spousePay": "Spouse's pay",
+        "akPfd": "Alaska Permanent Fund Dividend",
+        "taxes": "Taxes",
+        "taxesNote": "payroll, federal, state",
+        "credits": "Tax credits",
+        "creditsNote": "EITC and CTC, paid once a year",
+        "snap": "Food money ({name})",
+        "schoolmeals": "School meals",
+        "childcare": "Child care help ({name})",
+        "housing": "Housing help",
+        "tanf": "Cash help ({name})",
+        "wic": "WIC",
+        "ssi": "SSI",
+        "headstart": "Head Start",
+        "liheap": "Heating bill help",
+        "otherBenefits": "Other help",
+        "otherBenefitsWithNonWage": "includes SSDI, child support or unemployment",
+        "medicalOOP": "Health premiums",
+        "childcareBill": "Child care bill"
+      },
+      "taxSubLines": {
+        "federalIncomeTax": "Federal income tax",
+        "employeePayrollTax": "Payroll tax (FICA and state payroll)",
+        "selfEmploymentTax": "Self-employment tax",
+        "stateIncomeTax": "State income tax",
+        "localAndOtherTax": "Local and other tax"
+      },
+      "changeDesc": {
+        "ends": "{name} {plural, select, yes {end} other {ends}}",
+        "goesAway": "{name} {plural, select, yes {go away} other {goes away}}",
+        "starts": "{name} of {amount} a month {plural, select, yes {start} other {starts}}",
+        "moves": "{name} {plural, select, yes {go} other {goes}} {dir, select, up {up} other {down}} {amount} a month"
+      }
+    },
+    "programs": {
+      "title": "Where each program ends",
+      "scaleNote": "$0 to {axisTop} a year. Line = pay now. Right = each month now.",
+      "covered": "covered",
+      "notCovered": "Not covered now.",
+      "nothingNow": "Nothing now.",
+      "couldNote": "could get, not signed up",
+      "lastsPastAxis": "Lasts past {axisTop} a year.",
+      "toPay": "to {pay}",
+      "legendOn": "{who, select, self {You get it now} other {Gets it now}}",
+      "legendOff": "Not at this pay",
+      "legendCould": "Could get, not signed up",
+      "ccdfModelGap": "Child care help in {state} is priced at the entry limit here; continuing rules for families already enrolled are not yet in the model."
+    },
+    "drops": {
+      "title": "What happens at each drop",
+      "titleAhead": "The drops ahead",
+      "itemBody": "{cause}. {who, select, self {You'd} other {She'd}} keep about {loss} a month less at {to} a year than at {from}.",
+      "newFamilyNote": "New families are cut off sooner, at {limit} a year.",
+      "deferredBadge": "Wait: {until}",
+      "immediateBadge": "Starts with the raise"
+    },
+    "reports": {
+      "title": "Who to tell about the raise",
+      "federalFloorNote": "Federal baseline rule; ask your local office to confirm state deadlines.",
+      "askPrompt": "Not sure? Call and ask: \"{question}\"",
+      "callOffice": "Call {office}",
+      "call211": "Call 211 for free local help",
+      "stateWebsite": "State benefits website ({agency})"
+    },
+    "unclaimed": {
+      "title": "Help {who, select, self {you} other {she}} may not be getting: {program}, about {amount} a month",
+      "titleAnon": "Help to ask about: {program}",
+      "detail": "{who, select, self {You said you aren't signed up. You may qualify} other {Answers say they aren't signed up. They may qualify}}, up to about {until} a year.",
+      "detailAnon": "A family this size may qualify up to about {until} a year.",
+      "onHandout": "On the handout",
+      "addToHandout": "Add to handout",
+      "waitlistTitle": "Programs with waiting lists (named, not counted)",
+      "waitlistHousing": "Housing vouchers and public housing have long waiting lists in most areas, so they are never counted unless you already have one.",
+      "waitlistChildcare": "Child care help ({name}) has waiting lists in many counties, so it is never counted unless you already get it.",
+      "waitlistHeadStart": "Head Start slots are limited locally, so they are not counted unless your child is enrolled."
+    },
+    "hours": {
+      "title": "Which hours keep the most",
+      "flatRangeLead": "At {wage} an hour, any week from {from} to {to} hours keeps about the same, within {within} a month. The most is {best}, at {bestHours} hours.",
+      "singleBestLead": "At {wage} an hour, {bestHours} hours a week keeps the most of any week from {first} to {last} hours: about {best} a month.",
+      "footnote": "Counts hours as a change in pay only, with every week the same. Some programs also have their own rules about hours."
+    },
+    "stop": {
+      "headline": "This page can't count help for them yet",
+      "body": "Someone in the home is on Medicare, SSI or Social Security retirement. Their help follows different rules, so their part of the picture would be wrong.",
+      "kidsNote": "Kids in the home may still get help with food, health coverage and school meals.",
+      "freeHelp": "For the person on Medicare, SSI or Social Security, free help near you:",
+      "eldercare": "Eldercare Locator: 1-800-677-1116",
+      "ship": "Medicare: shiphelp.org",
+      "changeAnswer": "Change that answer",
+      "continueAnyway": "Continue anyway"
+    },
+    "helper": {
+      "pinButton": "Pin {label}",
+      "clearPins": "Clear pins",
+      "printHandout": "Print handout",
+      "anonymousToggle": "Leave out name, pay and answers",
+      "pinnedToast": "Pinned beside today's pay."
+    },
+    "handout": {
+      "anonTitle": "What changes as pay rises",
+      "anonSubtitle": "For {household} in {place}, working {hours} hours a week."
+    },
+    "share": {
+      "title": "Share this",
+      "copyWithAnswers": "Copy link with my answers",
+      "copyWithAnswersDetail": "Anyone with the link sees what you entered.",
+      "copyBlank": "Copy blank link",
+      "copyBlankDetail": "Opens the questions fresh, nothing about you in it.",
+      "copiedAnswers": "Link copied. Anyone with it sees these answers.",
+      "copiedBlank": "Blank link copied."
+    },
+    "method": {
+      "title": "How these numbers are made",
+      "kept": "Pay plus benefits, minus taxes, health premiums and child care. Rent isn't subtracted.",
+      "assumes": "Assumes they already have child care help, and no health plan through work. Some counties have waiting lists.",
+      "careLimit": "Child care help ends here at the limit for families already getting it. New families are often cut off sooner.",
+      "monthly": "Each monthly figure is a year's total divided by 12, with every week the same. If your hours swing, use a usual week and add a heavy week to see both.",
+      "taxCredits": "Tax credits are only the part paid out as a refund, once a year at tax time. The rest already lowers the taxes line.",
+      "gridStep": "2026 program rules, checked at every $1,000 of yearly pay. That is why a drop is given as a range of pay, not an exact one."
+    },
+    "places": {
+      "findStateTitle": "Find your state",
+      "findStateNote": "How much of the child care bill is covered, as yearly pay rises from $0 to {axisTop}",
+      "howToRead": "Full height is the whole bill. The figure is the yearly pay where help ends, and a straight right edge is a sudden stop. A white line is where a new family is cut off, when that is sooner.",
+      "fourWaysTitle": "Four ways it goes",
+      "whatToKnowTitle": "What to know",
+      "everyStateTableTitle": "Every state in a table",
+      "everyCurveTitle": "Every state's curve",
+      "takeAwayTitle": "Use this in a story or a post",
+      "saveMap": "Save the map",
+      "saveChart": "Save the chart",
+      "saveRaise": "Save this chart",
+      "copyCitation": "Copy the citation",
+      "downloadData": "Download the data",
+      "seeEveryState": "See every state",
+      "stateProfileTab": "7-question state profile",
+      "stateStoryTab": "State comparison",
+      "firstStateNone": "Every state",
+      "secondStateNone": "Compare with...",
+      "anchorRoles": {
+        "mostLasts": "A lot of help, and it lasts",
+        "mostStops": "A lot of help, then a sudden stop",
+        "soonestStops": "A sudden stop, early on",
+        "fades": "No sudden stop"
+      },
+      "endingWords": {
+        "lasts": "lasts past {axisTop} a year",
+        "stops": "lasts to {ends} a year, then stops all at once",
+        "fades": "fades out by {ends} a year"
+      }
+    },
+    "profile": {
+      "badges": {
+        "known": "We know",
+        "partial": "Partly",
+        "notYet": "Not yet"
+      },
+      "questions": {
+        "enough": "Is it enough to live on?",
+        "adds": "What does the help add?",
+        "climb": "Does more pay leave them better off?",
+        "ends": "How does the help end?",
+        "reach": "Who actually gets it?",
+        "affected": "How many families does this touch?",
+        "who": "Who can change it, and what would it cost?"
+      },
+      "notYetPrefix": "Not yet:",
+      "suppressedCell": "Small sample in Census records for this family shape in {state}; kept blank rather than printing zero.",
+      "moeBand": "90% margin of error: plus or minus {moe}."
+    },
+    "errors": {
+      "loading": "Working out your estimate across pay levels...",
+      "title": "We couldn't work out your answer.",
+      "rateLimited": "That's a few tries in a row. Give it a minute and try again.",
+      "busy": "The service is busy right now. Try again in a few seconds.",
+      "other": "The service didn't answer, and nothing you typed was saved. Try again in a minute.",
+      "tryAgain": "Try again"
     }
   }
 }

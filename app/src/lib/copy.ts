@@ -4,7 +4,7 @@
 //
 // THE SHAPE. A locale file (src/i18n/<locale>.json) is one nest of ICU
 // MessageFormat messages, namespaced by surface (`editor`, `citizen`,
-// `caseworker`, `places`, `shared`), and nothing else — no function, no
+// `caseworker`, `places`, `shared`, `bm`), and nothing else — no function, no
 // number, no formatter. A leaf is a whole message: a sentence, a label, a
 // heading, with its values as named arguments ({pay}, {state}). Where a
 // message has variants they are one ICU `plural` or `select` — the count or
@@ -20,11 +20,8 @@
 // formatted — money, a date, a list, a pay figure in the person's unit — by
 // lib/format.ts through Intl in the active locale, and is handed to the
 // message as a string; a raw number is handed over only as a plural's or
-// select's selector. Composition: only whole sentences are ever joined (with
-// a space, in the order the surface reads them) and only lists are ever
-// joined (through Intl.ListFormat); a clause is never an argument. An
-// argument may carry another message's rendering only when that message is
-// a name or a phrase — a program's, a county's — the way a value would.
+// select's selector. The catalog also controls the order of the clauses in
+// a Benefits Meter comparison (`bm.verdict.compareHeadline`).
 //
 // THE READER. `fill` formats a message through intl-messageformat in the
 // active locale and throws on an argument left unfilled, a param with no
@@ -227,6 +224,10 @@ export function bind(copy: object): (key: string, params?: Params) => string {
     return fill(s, params);
   };
 }
+
+/** The active Benefits Meter messages and their translator, keyed relative to `bm`. */
+export const bmCopy = (): Catalog["bm"] => catalog.bm;
+export const bmT = bind(catalog.bm);
 
 /**
  * A sentence core wrote, in the active language: its code rendered from

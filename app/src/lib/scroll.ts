@@ -43,17 +43,18 @@ export function scrollEdges(el: HTMLElement): void {
   update();
 }
 
+const SCROLL_SELECTOR = ".hg-scroll-x, .bm-table-scroll, .bm-pill-row";
 let watching = false;
 
 /**
- * Every `.hg-scroll-x` in the document, now and later — a scroller a page
+ * Every horizontal scroller in the document, now and later — a scroller a page
  * builds after this call (the "Show the numbers" table, the map's grid, which
  * becomes a scroller only when render adds the class) included. Idempotent,
  * so each surface that owns a scroller may call it. One observer; its
  * callback runs once per batch of mutations, however large the redraw.
  */
 export function watchScrollEdges(root: ParentNode & Node = document.body): void {
-  const all = (): void => { for (const el of root.querySelectorAll<HTMLElement>(".hg-scroll-x")) scrollEdges(el); };
+  const all = (): void => { for (const el of root.querySelectorAll<HTMLElement>(SCROLL_SELECTOR)) scrollEdges(el); };
   all();
   if (watching) return;
   watching = true;
@@ -62,6 +63,6 @@ export function watchScrollEdges(root: ParentNode & Node = document.body): void 
      disclosure opens: re-measure the ones inside it on toggle (which does not bubble, hence capture). */
   document.addEventListener("toggle", (e) => {
     const d = e.target as HTMLElement;
-    if (d instanceof HTMLElement) for (const el of d.querySelectorAll<HTMLElement>(".hg-scroll-x")) updaters.get(el)?.();
+    if (d instanceof HTMLElement) for (const el of d.querySelectorAll<HTMLElement>(SCROLL_SELECTOR)) updaters.get(el)?.();
   }, true);
 }
