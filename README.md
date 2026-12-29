@@ -125,7 +125,7 @@ In brief — the full account, with sources for every correction, is in
 | `pipeline/` | The weekly 51-state sweep that produces `core/data/` |
 | `app/` | The three site pages (Vite) — [README](app/README.md) |
 | `worker/` | The Cloudflare Worker: serves `app/dist`, answers `/api/evaluate` |
-| `design/` | The design system (`tokens.css`), component inventory and design reviews — [README](design/README.md) |
+| `design/` | The [Benefits Meter design system](design/system/), component inventory and design reviews — [README](design/README.md) |
 | `engine/` | HotGap's self-hosted PolicyEngine endpoint (Python) — [README](engine/README.md) |
 | `contract/` | Live contract tests against a PolicyEngine endpoint |
 | `fixtures/` | Recorded PolicyEngine requests and responses for tests — [README](fixtures/README.md) |
@@ -137,9 +137,16 @@ In brief — the full account, with sources for every correction, is in
 ```sh
 npm test              # unit tests
 npm run typecheck     # tsc across core, pipeline, app and worker
+npm run test:design   # build and test the Benefits Meter design system
 npm run contract      # live contract tests (public API, or HOTGAP_PE_URL)
 npm run pipeline      # re-run the full sweep (~35 min against the engine)
 ```
+
+Run `cd app && npx playwright test --reporter=list` to test the built site
+in Chromium. Playwright starts a local Worker on port 8787 or reuses one
+already running there. To exercise the offline fallback, temporarily set
+`HOTGAP_PE_URL=http://127.0.0.1:1/us/calculate` in `worker/.dev.vars` before
+starting the Worker. Restore your previous setting after the run.
 
 `npm run pipeline -- --from-data` recomputes the summary from curves already
 on disk with no network, and `--dry-run` builds every request without sending

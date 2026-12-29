@@ -87,7 +87,7 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
 }
 
 export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { destroy: () => void } {
-  const surface = opts.surface ?? (root.dataset.bmSurface === "helper" || location.pathname.includes("caseworker") ? "helper" : "citizen");
+  const surface = opts.surface ?? ((root.dataset.bmSurface ?? root.dataset.surface) === "helper" ? "helper" : "citizen");
   const helper = surface === "helper";
   const url = parseCalcUrl(opts.initialSearch ?? location.search);
   const href = () => buildCalcHref(surface, url, langParams());
@@ -132,12 +132,11 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
 
   function drawHeader() {
     const nav = siteNav(helper ? "caseworker" : "citizen", {
-      style: "bm", includePlaces: false,
       householdParams: new URL(buildCalcHref("citizen", url), location.origin).searchParams,
     });
     nav.classList.add("calc-views");
     for (const link of nav.querySelectorAll("a")) link.className = "bm-pill bm-pill--view";
-    const lang = languageSwitch({ style: "bm" });
+    const lang = languageSwitch();
     lang.classList.add("calc-language");
     const household = h("div", { class: "calc-household", hidden: !evaluated && !editing });
     if (!editing && evaluated) household.innerHTML = `<span>${renderHouseholdSummary(setup)}</span>`;
@@ -234,7 +233,9 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     watchScrollEdges();
     const row = byId("pay-row");
     if (row) row.scrollLeft = scroll;
-    const target = id && (byId(id) ?? (id === "pin" ? byId("clear-pins") : null));
+    let target = id ? byId(id) : null;
+    if (!target && id === "pin") target = byId("clear-pins") ?? main;
+    if (!target && id === "clear-pins") target = byId("pin") ?? main;
     if (target) {
       target.focus({ preventScroll: true });
       if (caret !== null && target instanceof HTMLInputElement) target.setSelectionRange(caret, caret);

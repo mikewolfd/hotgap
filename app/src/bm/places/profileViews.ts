@@ -7,7 +7,6 @@ import {
 import { dropLine, each, esc, gridlines, linePath, moneyScale, onScale, plotSvg, scrollRegion, when } from "../shared/html.js";
 import { familyLabel, hasCare, modelGap, payAxis, renderViewTabs, rulesLine, thousands, tryItBand } from "./storyViews.js";
 
-const labels = { care: "Child care help", food: "Food help", credits: "Refundable tax credits", cash: "Other cash help" };
 const chips = { known: "bm-chip--known", partial: "bm-chip--partial", not_yet: "bm-chip--unknown" };
 
 function chip(status: ProfileQuestionCard["status"], t: BmTranslator): string {
@@ -34,13 +33,13 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   const kept = moneyScale(keptSeries.map(p => p.monthly));
   const path = linePath(keptSeries.map(p => [x(p.annualPay), kept.yOf(p.monthly)]));
   const band = `<rect x="${x(lineAnnual)}%" y="0" width="${+(x(twiceAnnual) - x(lineAnnual)).toFixed(2)}%" height="300" fill="var(--bm-warn-fill)"></rect>`;
-  const items = each(marks, mark => `<li><span class="places-mark">${mark.index}</span> ${esc(money(mark.toAnnual))} · ${esc(mark.causeText)} · ${esc(signedMoney(-mark.lossMonthly))} a month</li>`);
+  const items = each(marks, mark => `<li><span class="places-mark">${mark.index}</span> ${esc(money(mark.toAnnual))} · ${esc(mark.causeText)} · ${esc(t("places.monthly", { amount: signedMoney(-mark.lossMonthly) }))}</li>`);
   const pins = each(marks, (mark, i) => {
     const close = i > 0 && x(mark.toAnnual) - x(marks[i - 1].toAnnual) < 12;
     return `<span class="places-mark${when(close, " places-mark--lower")}" aria-hidden="true" style="--x:${x(mark.toAnnual)}">${mark.index}</span>`;
   });
   const keptLabel = keptSeries.filter(p => p.annualPay === lineAnnual || p.annualPay === twiceAnnual)
-    .map(p => `${money(p.monthly)} a month at ${money(p.annualPay)} a year`).join(". ");
+    .map(p => t("profile.keptAt", { amount: money(p.monthly), pay: money(p.annualPay) })).join(". ");
   const layers = stackedHelp.filter(layer => layer.series.some(p => p.top > p.bottom));
   const help = moneyScale(layers.flatMap(layer => layer.series.map(p => p.top)));
   const stack = each(layers, ({ kind, series }) => {
@@ -49,28 +48,28 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     return `<path d="${upper} ${lower.replace("M", "L")} Z" fill="var(--places-tone-${kind})" stroke="var(--bm-card)" stroke-width="2" vector-effect="non-scaling-stroke"></path>`;
   });
   const key = each(layers, ({ kind }) =>
-    `<span class="bm-legend__item"><span class="bm-legend__swatch" style="background:var(--places-tone-${kind})"></span>${esc(labels[kind])}</span>`);
+    `<span class="bm-legend__item"><span class="bm-legend__swatch" style="background:var(--places-tone-${kind})"></span>${esc(t("profile." + kind))}</span>`);
   const amounts = layers.map(({ kind, series }) => {
     const p = series.find(p => p.annualPay === lineAnnual)!;
-    return `${labels[kind]} ${money(p.top - p.bottom)}`;
+    return `${t("profile." + kind)} ${money(p.top - p.bottom)}`;
   });
   const coverage: ProfileBarRow[] = coverageRanges.map(r => ({
-    label: r.label, sublabel: `${money(r.fromAnnual)} to ${money(r.toAnnual)}${r.lastsPastAxis ? "+" : ""}`,
+    label: r.label, sublabel: t("profile.span", { from: money(r.fromAnnual), to: money(r.toAnnual) + (r.lastsPastAxis ? "+" : "") }),
     segments: [[x(r.fromAnnual), x(r.toAnnual), "muted"]], amountText: thousands(r.toAnnual) + (r.lastsPastAxis ? "+" : ""),
   }));
   return `<figure class="bm-card bm-chart bm-chart--scaled">
-    <figcaption class="bm-chart__caption"><h2 class="bm-card__title">What this family keeps each month, before rent</h2>
-      <p class="bm-chart__key">The 2026 federal poverty line is ${esc(money(fplAnnual))}. Shading shows the closest pay steps from that line to twice it, ${esc(money(lineAnnual))} to ${esc(money(twiceAnnual))}.</p></figcaption>
+    <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept"))}</h2>
+      <p class="bm-chart__key">${esc(t("profile.band", { line: money(fplAnnual), from: money(lineAnnual), to: money(twiceAnnual) }))}</p></figcaption>
     ${when(items, `<ol class="places-marks">${items}</ol>`)}
     <div class="bm-chart__plot">${gridlines(kept, money)}
       ${plotSvg(keptLabel, band + each(marks, m => dropLine(m.toAnnual, axisTop)) + `<path class="bm-chart__line" d="${path}"></path>`)}${pins}</div>
-    <h3 class="bm-card__title">Monthly help by program</h3><div class="bm-legend">${key}</div>
+    <h3 class="bm-card__title">${esc(t("profile.programs"))}</h3><div class="bm-legend">${key}</div>
     <div class="bm-chart__plot places-plot--short">${gridlines(help, money)}
-      ${plotSvg(`At ${money(lineAnnual)} a year, ${amounts.join(", ")}`, stack)}</div>
-    ${payAxis(axisTop)}
-    <h3 class="bm-card__title">Health coverage</h3>
+      ${plotSvg(t("profile.stackAt", { pay: money(lineAnnual), amounts: listOf(amounts) }), stack)}</div>
+    ${payAxis(axisTop, t)}
+    <h3 class="bm-card__title">${esc(t("profile.health"))}</h3>
     ${coverage.length ? bars(coverage, t) : `<p>${esc(t("programs.notCovered"))}</p>`}
-    <p class="bm-caption">The bars show yearly pay with coverage. Health coverage stays separate from money the family can spend. ${esc(rulesLine(vm.provenance, t))}</p>
+    <p class="bm-caption">${esc(t("profile.coverageNote"))} ${esc(rulesLine(vm.provenance, t))}</p>
   </figure>`;
 }
 
@@ -88,7 +87,7 @@ function sources(card: ProfileQuestionCard): string {
 
 function decisions(card: ProfileQuestionCard, t: BmTranslator): string {
   return `<div class="bm-table-scroll"${scrollRegion(renderMessage(card.question, t))}><table class="bm-table places-who-table">
-    <thead><tr><th scope="col">Program or cost</th><th scope="col">Who sets the rules or reported the cost</th><th scope="col">Yearly pay limit or cost</th></tr></thead>
+    <thead><tr><th scope="col">${esc(t("profile.program"))}</th><th scope="col">${esc(t("profile.authority"))}</th><th scope="col">${esc(t("profile.limit"))}</th></tr></thead>
     <tbody>${each(card.rows, r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.sublabel ?? "")}</td><td>${esc(r.amountText)}</td></tr>`)}</tbody></table></div>`;
 }
 
@@ -100,13 +99,13 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   const citations = sources(card);
   const stamp = vm ? `${vm.stateName} · ${familyLabel(vm.familyId, t)} · ${rulesLine(vm.provenance, t)}` : "";
   const notes = each(card.notes, n => `<p class="bm-caption">${esc(renderMessage(n, t))}</p>`);
-  const missing = card.missingNotes.map(n => renderMessage(n, t).replace(/^Not yet:\s*/, ""))
+  const missing = card.missingNotes.map(n => renderMessage(n, t))
     .filter(note => !rows.some(r => r.status === "not_yet" && r.label === note));
   // The only observed cost in this card carries its own source. Program limits alone do not establish a cost.
-  if (isDecisions && !card.citations.length) missing.push("The cost of serving families waiting for child care help.");
+  if (isDecisions && !card.citations.length) missing.push(t("profile.waitCost"));
   const missingText = card.id === "who_actually_gets_it" ? listOf(missing) : missing.join(" ");
   const gaps = missingText ? `<p class="places-missing">${unknown ? "" : `<strong>${esc(t("profile.notYetPrefix"))}</strong> `}${esc(missingText)}</p>` : "";
-  const rent = vm && card.id === "enough_to_live_on" ? `<p class="bm-caption">The first part of each bar covers rent of ${esc(money(vm.monthlyRent))} a month. The figures show what remains.</p>` : "";
+  const rent = vm && card.id === "enough_to_live_on" ? `<p class="bm-caption">${esc(t("profile.rentNote", { rent: money(vm.monthlyRent) }))}</p>` : "";
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";
   const body = isDecisions && !unknown ? decisions(card, t) : bars(isReach ? rows.slice(1) : rows, t);
   return `<section class="bm-card bm-profile-card${when(card.wide, " places-profile-card--wide")}${when(unknown, " places-profile-card--unknown")}" data-question="${esc(card.id)}">

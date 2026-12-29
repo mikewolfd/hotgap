@@ -4,7 +4,6 @@ import {
 } from "@hotgap/core";
 import type { HouseholdAnswers, HouseholdFlags, ImmigrationStatus, PayUnit, StateDefaults } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
-import { english } from "./index.js";
 
 export type ProvenanceTag = "entered" | "estimate";
 
@@ -277,7 +276,7 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
     key: "setup.q5Hint", fallback: "Check what the household already receives today.",
   } });
   if (!PAY_UNITS.includes(s.payUnit)) {
-    errors.push({ field: "payAmount", message: english("Choose a pay period.") });
+    errors.push({ field: "payAmount", message: { key: "setup.errors.period", fallback: "Choose a pay period." } });
     return { ok: false, errors, provenance };
   }
   const flags = flagsFromSetup(s);
@@ -311,10 +310,10 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
       errors.push({ field: s.zip ? "zip" : "state", message: { key: "setup.errors.place", fallback: "Enter a 5-digit ZIP code or pick a state." } });
     } else if (validated.detail === "age" || validated.detail === "spouseAge") {
       const field = validated.detail;
-      errors.push({ field, message: english(field === "age"
-        ? "Enter your age from 16 to 110." : "Enter your spouse's age from 16 to 110.") });
+      errors.push({ field, message: { key: "setup.errors." + field,
+        fallback: field === "age" ? "Enter your age from 16 to 110." : "Enter your spouse's age from 16 to 110." } });
     } else if (validated.detail === "youYearsInUs" || validated.detail === "spouseYearsInUs") {
-      errors.push({ field: validated.detail, message: english("Enter the number of years in the US, from 0 to 100.") });
+      errors.push({ field: validated.detail, message: { key: "setup.errors.years", fallback: "Enter the number of years in the US, from 0 to 100." } });
     } else if (validated.detail === "youStatus" || validated.detail === "spouseStatus") {
       errors.push({ field: validated.detail, message: { key: "setup.more." + validated.detail,
         fallback: validated.detail === "youStatus" ? "Your immigration status" : "Spouse's immigration status" } });

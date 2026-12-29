@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { bmT } from "../../lib/copy.js";
 import {
   answersFor, ARCHETYPES, archetypeById, evaluateCurve, evaluateOffline, loadStateFile, loadSummary, STATE_CODES,
   type CurvePoint, type HouseholdEvaluation, type UnclaimedBenefit,
@@ -268,68 +269,10 @@ it("keeps the county and basis for estimated costs when only a ZIP was entered",
   }
 });
 
-// Keys and sorted ICU arguments from Wave 2 section 3.1, independent of the parallel catalog work.
-const plainKeys = new Set([
-  "provenance.entered", "provenance.estimate", "provenance.hoursBasis", "setup.units.hour",
-  "setup.units.week", "setup.units.month", "setup.units.year", "setup.q5Hint", "setup.more.youStatus",
-  "setup.more.spouseStatus", "setup.errors.place", "setup.errors.medicare", "setup.errors.heavyHoursRange",
-  "setup.errors.nonNegative", "compare.now", "compare.heavyWeeks", "compare.keepsMoreAgain",
-  "verdict.nowBesideDropCaveat", "verdict.notCounted", "receipt.legacyBaselineBadge", "receipt.rows.pay",
-  "receipt.rows.spousePay", "receipt.rows.akPfd", "receipt.rows.taxes", "receipt.rows.credits",
-  "receipt.rows.otherBenefits", "receipt.rows.medicalOOP", "receipt.rows.childcareBill",
-  "programs.notCovered", "programs.couldNote", "unclaimed.waitlistHousing", "unclaimed.waitlistHeadStart",
-  "stop.headline", "stop.body", "stop.kidsNote", "places.anchorRoles.mostLasts",
-  "places.anchorRoles.mostStops", "places.anchorRoles.soonestStops", "places.anchorRoles.fades",
-  "profile.questions.enough", "profile.questions.adds", "profile.questions.climb", "profile.questions.ends",
-  "profile.questions.reach", "profile.questions.affected", "profile.questions.who",
-]);
-const parameterKeys: Record<string, string> = {
-  "provenance.rentBasis": "place vintage",
-  "provenance.childcareBasis": "place",
-  "setup.errors.kidAge": "num",
-  "setup.errors.payRange": "axisTop max min",
-  "setup.errors.hoursRange": "axisTop",
-  "compare.raiseHourly": "amount",
-  "verdict.nowHeadline": "hasRefund monthly pay refund who",
-  "verdict.nowBracketHeadline": "far near pay who",
-  "verdict.nowAverage": "average",
-  "verdict.nextDropAhead": "cause from to",
-  "verdict.noDropsAhead": "axisTop",
-  "verdict.compareHeadline": "lead paycheck taxTime",
-  "verdict.compareLeadPay": "pay who",
-  "verdict.compareLeadHeavy": "hours pay who",
-  "verdict.comparePaycheckDelta": "amount dir than",
-  "verdict.comparePaycheckSame": "than",
-  "verdict.compareTaxTime": "amount dir sameDir",
-  "verdict.compareBracketHeadline": "far lead near than",
-  "verdict.compareEarned": "amount dir who",
-  "verdict.compareWithRefund": "amount dir who",
-  "verdict.compareBiggestChange": "change",
-  "verdict.besideDropDetail": "cause from pay to",
-  "receipt.changeDesc.ends": "name plural",
-  "receipt.changeDesc.goesAway": "name plural",
-  "receipt.changeDesc.starts": "amount name plural",
-  "receipt.changeDesc.moves": "amount dir name plural",
-  "programs.lastsPastAxis": "axisTop",
-  "programs.toPay": "pay",
-  "programs.ccdfModelGap": "state",
-  "unclaimed.title": "amount program who",
-  "unclaimed.titleAnon": "program",
-  "unclaimed.waitlistChildcare": "name",
-  "hours.flatRangeLead": "best bestHours from to wage within",
-  "hours.singleBestLead": "best bestHours first last wage",
-  "places.endingWords.lasts": "axisTop",
-  "places.endingWords.stops": "ends",
-  "places.endingWords.fades": "ends",
-  "profile.suppressedCell": "state",
-  "profile.moeBand": "moe",
-};
-
-it("translates only whole messages with the exact Wave 2 keys and parameters", () => {
+it("translates whole messages with the exact catalog keys and arguments", () => {
   const seen = new Set<string>();
   const t: BmTranslator = (key, params) => {
-    const expected = plainKeys.has(key) ? "" : parameterKeys[key];
-    if (!key || expected !== Object.keys(params ?? {}).sort().join(" ")) throw Error("Unexpected translation " + key);
+    bmT(key, params); // The catalog rejects missing keys, missing arguments and extra arguments.
     seen.add(key);
     return "⟦" + key + "⟧";
   };
@@ -355,9 +298,9 @@ it("translates only whole messages with the exact Wave 2 keys and parameters", (
   for (const selectedCodes of [[], ["CO"], ["AK", "TX"]]) {
     const vm = buildStoryViewModel({ selectedCodes, curves, familyId, summaryMeta: loadSummary(), canonicalHref: "/places", t });
     check(vm);
-    expect(vm.finding.title.key).toBe("");
-    expect(vm.raise.title.key).toBe("");
-    expect(vm.raise.detail.key).toBe("");
+    expect(vm.finding.title.key).toBe(["places.countryTitle", "places.singleTitle", "places.pairLead"][selectedCodes.length]);
+    expect(vm.raise.title.key).toBe("places.raiseTitle");
+    expect(vm.raise.detail.key).toBe("places.raiseDetail");
     expect(vm.provenance.citationText).not.toMatch(/⟦|\(CCDF\)/);
     if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/^Child care help covers most of the bill/);
   }
@@ -367,7 +310,7 @@ it("translates only whole messages with the exact Wave 2 keys and parameters", (
     const profile = buildStateProfileViewModel({ curve, familyId,
       rulesMeta: { date: "2026", version: null }, monthlyRent: 1800, t });
     check(profile);
-    expect(profile.questions[3].answer?.key).toBe("");
+    expect(profile.questions[3].answer?.key).toBe(profile.questions[3].rows.length ? "profile.drops" : "profile.noDrops");
     expect(profile.questions[3].answer?.fallback).not.toContain("What happens at each drop");
     const args = example(curve.code);
     const setup = setupFromFlags({ state: curve.code, pay: "18.27", kids: "3,7", "heavy-hours": "50" });
@@ -390,7 +333,8 @@ it("translates only whole messages with the exact Wave 2 keys and parameters", (
   for (const invalid of [{ age: 15 }, { spouseAge: 120 }, { youYearsInUs: 101 }, { spouseYearsInUs: -1 }]) {
     const result = validateSetup({ ...setup, ...invalid });
     if (result.ok) throw Error("Invalid age or duration accepted");
-    expect(result.errors[0].message.key).toBe("");
+    const field = result.errors[0].field;
+    expect(result.errors[0].message.key).toBe("setup.errors." + (field.endsWith("YearsInUs") ? "years" : field));
     check(result);
   }
   for (const key of ["verdict.nowAverage", "verdict.compareWithRefund", "verdict.compareEarned",

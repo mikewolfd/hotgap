@@ -71,13 +71,14 @@ describe("the locale", () => {
     expect(resolveLocale("", null, ["fr"])).toBe("en");
     expect(supported("EN")).toBe("en");
   });
-  test("the default catalog is English, every namespace in", () => {
-    for (const ns of ["editor", "citizen", "caseworker", "places", "shared"]) expect(catalog).toHaveProperty(ns);
-    expect(catalog.citizen.tryAgain).toBe("Try again");
+  test("the English catalog contains only bm, core and shared", () => {
+    expect(Object.keys(catalog).sort()).toEqual(["bm", "core", "shared"]);
+    expect(Object.keys(esUS.shared).sort()).toEqual(Object.keys(en.shared).sort());
+    expect(catalog.bm.errors.tryAgain).toBe("Try again");
   });
   test("a translation is laid over English, so a message it lacks still renders", async () => {
     const es = await loadCatalog("es-US");
-    expect(es.citizen.tryAgain).not.toBe("");
+    expect(es.bm.errors.tryAgain).not.toBe("");
     for (const [path] of leaves(en as unknown as Nest)) {
       if (path.startsWith("_")) continue;
       const v = path.split(/[.[\]]+/).filter(Boolean).reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], es);
@@ -97,7 +98,7 @@ describe("the locale", () => {
       expect(shape(v), path).toEqual(shape(m));
       if (v !== m) translated++;
     }
-    // Nearly everything reads differently; what does not is a name, a figure or a symbol ("HotGap", "SNAP", "{from} → {to}").
+    // Nearly everything reads differently; what does not is a name, a figure or a symbol ("SNAP", "{from} → {to}").
     expect(translated / enAll.length).toBeGreaterThan(0.85);
   });
 });
@@ -105,7 +106,7 @@ describe("the locale", () => {
 describe("the pseudo-locale", () => {
   test("accents, brackets and lengthens every English message and keeps its arguments", () => {
     const messages = leaves(en as unknown as Nest).filter(([p]) => !p.startsWith("_"));
-    expect(messages.length).toBeGreaterThan(900);
+    expect(messages.length).toBeGreaterThan(350);
     for (const [path, m] of messages) {
       const p = pseudo(m);
       expect(p, path).toMatch(/^\[.*\]$/s);

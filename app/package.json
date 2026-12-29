@@ -11,10 +11,12 @@
   },
   "dependencies": {
     "@hotgap/core": "*",
+    "@hotgap/design-system": "*",
     "intl-messageformat": "^13.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "axe-core": "4.14.1",
     "vite": "^8.4.4"
   }
 }

@@ -13,17 +13,16 @@ export const langHref = (tag: string): string => {
   return `?${q}${location.hash}`;
 };
 
-export function languageSwitch(opts: { style?: "bm" | "hg"; showDraftLocales?: boolean } = {}): HTMLElement {
+export function languageSwitch(opts: { showDraftLocales?: boolean } = {}): HTMLElement {
   const active = locale();
-  const bm = opts.style === "bm";
-  const showSpanish = !bm || SPANISH_PUBLIC_READY || opts.showDraftLocales;
+  const showSpanish = SPANISH_PUBLIC_READY || opts.showDraftLocales;
   const links = LANGUAGES.filter(tag => tag !== active && (tag !== "es-US" || showSpanish));
   return h("nav", {
-    ...(bm ? { class: "bm-row", "data-bm-lang": "", "data-bm-no-print": "" } : { class: "hg-lang hg-no-print" }),
+    class: "bm-row", "data-bm-lang": "", "data-bm-no-print": "",
     "aria-label": catalog.shared.language.label,
     hidden: links.length === 0,
   }, ...links.map(tag => h("a", {
-    class: bm ? "bm-button bm-button--text" : undefined,
+    class: "bm-button bm-button--text",
     href: langHref(tag), lang: tag, hreflang: tag,
   }, languageName(tag))));
 }

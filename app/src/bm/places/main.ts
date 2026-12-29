@@ -87,17 +87,18 @@ function profileFor(curve: EvaluatedStateCurve, familyId: string, summary: Summa
   // Label them separately instead of comparing that amount with all benefits in the profile.
   const typical = typicalBenchmarks(summary, familyId);
   if (typical) {
-    const line = summary.fplYear ? `the ${summary.fplYear} poverty line` : "the poverty line";
+    const line = summary.fplYear ? bmT("profile.lineYear", { year: summary.fplYear }) : bmT("profile.line");
     const [rent, help, raise] = vm.questions;
-    const afterRent = typical.afterRentMonthly < 0
-      ? `${money(-typical.afterRentMonthly)} short of rent` : `${money(typical.afterRentMonthly)} left after rent`;
     const gain = Math.round(typical.gainMonthly);
-    const change = gain ? `${money(Math.abs(gain))} ${gain < 0 ? "less" : "more"}` : "no change";
-    rent.notes = [...rent.notes, english(`At ${line}, the median across states is ${afterRent} each month.`)];
+    const change = gain ? bmT(gain < 0 ? "places.less" : "places.more", { amount: money(Math.abs(gain)) })
+      : bmT("profile.unchanged");
+    rent.notes = [...rent.notes, english(bmT("profile.medianRent", {
+      line, amount: money(Math.abs(typical.afterRentMonthly)), dir: typical.afterRentMonthly < 0 ? "short" : "left",
+    }))];
     if (hasCare(familyId)) {
-      help.notes = [...help.notes, english(`At ${line}, the median across states for child care help alone is ${money(typical.helpMonthly)} a month.`)];
+      help.notes = [...help.notes, english(bmT("profile.medianCare", { line, amount: money(typical.helpMonthly) }))];
     }
-    raise.notes = [...raise.notes, english(`From ${line} to about twice that pay, the median monthly change across states is ${change}.`)];
+    raise.notes = [...raise.notes, english(bmT("profile.medianGain", { line, change }))];
   }
   return vm;
 }
@@ -113,11 +114,12 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   const addedClasses = ["bm-root", "places-root"].filter(name => !body.classList.contains(name));
   body.classList.add("bm-root", "places-root");
   body.dataset.print = "view";
+  document.title = bmT("brand.name");
   const strip = h("section", { id: "states", class: "places-strip places-states", "aria-label": bmT("places.findStateTitle") });
   const main = h("main", { id: "main", tabindex: -1 });
   const announcer = h("p", { id: "announcer", class: "bm-sr-only", role: "status" });
   const toast = h("p", { id: "toast", class: "places-toast", role: "status" });
-  const header = h("header", { class: "bm-page__header places-header" }, bmWordmark(), siteNav("places", { style: "bm" }));
+  const header = h("header", { class: "bm-page__header places-header" }, bmWordmark(), siteNav("places"));
   const page = h("div", { class: "bm-page" }, header, strip, main);
   const footer = mountBmFooter(null, page);
   root.replaceChildren(h("a", { class: "bm-skip-link", href: "#main" }, bmT("brand.skipToAnswer")), page, announcer, toast);
@@ -151,7 +153,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     const families = summary.archetypes.map(a => ({ id: a.id, label: familyLabel(a.id) }));
     strip.innerHTML = renderPlacesStrip({ states, families, selectedCodes: state.states, selectedFamily: state.family, tryItHref });
     // The shared language switch mirrors the current address. Rebuild even its English return link from public choices.
-    const languages = languageSwitch({ style: "bm" });
+    const languages = languageSwitch();
     for (const link of languages.querySelectorAll("a")) {
       link.href = buildPlacesHref(state, new URLSearchParams({ lang: link.lang })) + (link.lang === "en" ? "&lang=en" : "");
     }
@@ -197,7 +199,6 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
         main.innerHTML = renderStoryMain(vm, { hrefForStates, tryItHref, activeTileCode });
         title = renderMessage(vm.finding.title, bmT);
       }
-      document.title = title + " | " + bmT("brand.name");
       for (const id of open) main.querySelector("details#" + id)?.setAttribute("open", "");
       announcer.textContent = raising && story ? renderMessage(story.raise.title, bmT) : title;
       if (focusId) root.querySelector<HTMLElement>("#" + focusId)?.focus({ preventScroll: true });
@@ -259,19 +260,19 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     const filename = storyCsvFilename(vm);
     if (id === "cite") {
       await navigator.clipboard.writeText(vm.provenance.citationText);
-      notify("Citation copied.");
+      notify(bmT("places.copied"));
     } else if (id === "download" || id === "download-sweep") {
       if (id === "download-sweep") {
         const label = familyLabel(vm.familyId);
         const rows = sweepRows(summary, vm.familyId, vm.allStates.map(s => s.code));
         download(sweepCsvFor(summary, vm.familyId, label, rows), sweepCsvFilename(label, summary.generated));
       } else download(vm.mode === "country" ? storyCountryCsv(vm) : storyStateCsv(vm), filename);
-      notify("Data downloaded.");
+      notify(bmT("places.downloaded"));
     } else if (id === "save-image" || id === "save-raise") {
       const raiseOnly = id === "save-raise";
       const image = buildShareSvg(vm, { site: location.host, raiseOnly });
       const result = await saveSharePng(image, filename.replace(".csv", raiseOnly ? "-raise.png" : ".png"));
-      notify(result === "shared" ? "Picture shared." : "Picture saved.");
+      notify(result === "shared" ? bmT("places.shared") : bmT("places.saved"));
     }
   }
 
@@ -293,7 +294,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     } else if (el.closest("#map, #raise-bars")) strip.querySelector("select")?.focus();
     else if (el.closest("#retry")) location.reload();
     else if (story && button) void save(button.id, story).catch(error => {
-      if (error?.name !== "AbortError") notify("Couldn’t save. Try again.");
+      if (error?.name !== "AbortError") notify(bmT("places.saveError"));
     });
   }, { signal });
 

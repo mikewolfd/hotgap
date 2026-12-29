@@ -138,9 +138,6 @@ export interface HouseholdEvaluation {
   /** The employer-plan tier and charge at this household's own earnings. */
   esi: EsiSummary | null;
   maTafdc: MaTafdcCorrection | null;
-  /** Legacy app readers still inspect the program label on older evaluations. */
-  premiumWrap?: { program: string } | null;
-  perMemberPremiumHelp?: null;
   /** The state's modeled premium assistance netted out of the premium, when the endpoint served it. */
   statePremiumAssistance: StatePremiumAssistanceSummary | null;
   /**
@@ -682,8 +679,6 @@ export function evaluateCurve(
     headStart: source === "live" ? headStartSummary(raw, answers) : null,
     esi: source === "live" ? esiSummary(answers, points, curve.currentEarnings) : null,
     maTafdc: tafdc.correction,
-    premiumWrap: null,
-    perMemberPremiumHelp: null,
     statePremiumAssistance,
     // The swept household on the archetype path, this one on the live path —
     // the same choice every poverty-line test above makes.

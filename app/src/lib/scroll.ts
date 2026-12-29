@@ -1,18 +1,4 @@
-// What a sideways scroller says about itself (design/TASKS.md, 2026-09-24):
-// the edge fade on `.hg-scroll-x` is drawn only on a side that still has
-// content, and the words that invite the gesture name the gesture the reader
-// actually has.
-//
-// The fade used to be pure CSS — covering gradients that scroll with the
-// content over shadows that do not — which needs the scroller's ground to be
-// exactly one colour. It is not: the curve sits on the figure's surface, the
-// map on the page's plane, the "Show the numbers" table inside a disclosure,
-// and wherever the two disagreed a grey band stood at both edges of a figure
-// that did not scroll at all (the chart gutters and the /places map at 1280).
-// So the page measures instead: `data-overflow-start` / `data-overflow-end`
-// are set while there is content past that edge, and tokens.css keys the
-// shadows on them. O(1) per scroll or resize; no layout is forced beyond the
-// three numbers read.
+// Show an edge fade only while a table or pill row has more content on that side.
 
 /**
  * Whether the reader has a mouse or a trackpad rather than a finger: "swipe"
@@ -43,7 +29,7 @@ export function scrollEdges(el: HTMLElement): void {
   update();
 }
 
-const SCROLL_SELECTOR = ".hg-scroll-x, .bm-table-scroll, .bm-pill-row";
+const SCROLL_SELECTOR = ".bm-table-scroll, .bm-pill-row";
 let watching = false;
 
 /**

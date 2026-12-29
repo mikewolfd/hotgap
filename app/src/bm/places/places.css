@@ -125,6 +125,13 @@
   margin-block: var(--bm-space-4);
 }
 
+/* These labels end at the mark. Let them use the space to its left,
+   even when larger text leaves only a few characters to its right. */
+.places-root .bm-chart__name:not(.bm-chart__name--under) {
+  width: max-content;
+  max-width: calc(var(--x) * 1%);
+}
+
 .places-profile {
   --places-tone-care: var(--bm-compare);
   --places-tone-food: var(--bm-bar);

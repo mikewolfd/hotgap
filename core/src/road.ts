@@ -215,9 +215,7 @@ export const cliffsBetween = (cliffs: Cliff[], lo: number, hi: number): Cliff[] 
  * Everything the road says about one evaluated curve, in one O(points) pass.
  * Null when the road runs off the axis.
  */
-export function roadSummary(analysis: CurveAnalysis, answers: HouseholdAnswers, points?: CurvePoint[]): RoadSummary | null {
-  // A two-argument legacy caller has no axis from which to read the road.
-  if (!points) return null;
+export function roadSummary(analysis: CurveAnalysis, answers: HouseholdAnswers, points: CurvePoint[]): RoadSummary | null {
   const road = povertyRoad(answers, points);
   if (road === null) return null;
   const cliffs = cliffsBetween(analysis.cliffs, road.lo, road.hi);

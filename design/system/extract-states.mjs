@@ -4,18 +4,16 @@
 //   app/public/data/states/*.json, the live site's, which prices a new family   }
 //   app/public/data/county-names.json, state-defaults.json                      }
 //   app/src/i18n/en.json, for state names                                  }  ->  design/ultimate/src/states.json
-//   app/src/places/tiles.ts, for where each state sits on the map          }
+//   app/src/bm/places/tiles.ts, for where each state sits on the map          }
 import { readFileSync, writeFileSync } from "node:fs";
-import { TILES } from "../../app/src/places/tiles.ts";
+import { TILES } from "../../app/src/bm/places/tiles.ts";
 import { pointsOf } from "./household.mjs";
 
 const FAMILY = "single-2"; // one parent, kids 3 and 7
 const STEPS = 151; // $0 to $150,000, every $1,000
 const read = (path) => JSON.parse(readFileSync(new URL(`../../app/${path}`, import.meta.url), "utf8"));
 
-const findNames = (node) =>
-  node?.AL === "Alabama" ? node : typeof node === "object" ? Object.values(node).map(findNames).find(Boolean) : undefined;
-const names = findNames(read("src/i18n/en.json"));
+const names = read("src/i18n/en.json").shared.state;
 const { states: defaults, childcareBasis: careBasis } = read("public/data/state-defaults.json");
 const counties = read("public/data/county-names.json");
 /** Connecticut replaced its counties in 2022, after the list of names was made. */

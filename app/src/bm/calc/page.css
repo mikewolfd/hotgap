@@ -34,6 +34,14 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
   background: var(--bm-accent);
   color: var(--bm-on-accent);
 }
+@media (forced-colors: active) {
+  .calc-views [aria-current="page"] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
 .calc-language { grid-column: -2; }
 .calc-welcome { padding: var(--bm-space-4) var(--bm-gutter) 0; background: var(--bm-card); }
 .calc-setup {
@@ -109,6 +117,7 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 }
 
 .calc-result .bm-reports { grid-template-columns: minmax(0, 30%) minmax(0, 1fr); }
+#hours .bm-chart { padding-block: 1em; }
 .calc-result, .calc-result .bm-chart { container-type: inline-size; }
 @container (max-width: 15em) {
   .calc-result .bm-chart { padding-inline: var(--bm-space-1); }

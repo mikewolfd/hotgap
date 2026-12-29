@@ -129,9 +129,6 @@ else to the public PolicyEngine API.
     guard (an adult already on Medicaid does not need the plan) and a
     30-hour eligibility floor (26 U.S.C. 4980H(c)(4)) below which no
     employer owes a plan at all
-  - `premiumWrap` — the state's own $0-premium marketplace tier this
-    household's curve fell inside, if any (Connecticut, Massachusetts, New
-    Mexico, California — see [methodology](../docs/methodology.md#honesty))
   - `statePremiumAssistance` — the state's own marketplace premium help as
     PolicyEngine modeled it, netted out of the premium here, when the endpoint
     served the variable (California, New Mexico, Maryland, Colorado, Vermont

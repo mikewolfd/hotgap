@@ -100,7 +100,6 @@ describe("state premium assistance from the model", () => {
     // The same curve with the amount served: $500 everywhere, more than the premium at some points.
     const served = fixturePoints.map((p) => ({ ...p, statePremiumAssistance: 500 }));
     const modeled = evaluateCurve(ca, { year: "2026", currentEarnings: 23000, points: served }, "live");
-    expect(modeled.premiumWrap).toBeNull();
     expect(modeled.statePremiumAssistance).toMatchObject({ state: "CA", variables: ["assigned_ca_premium_subsidy"], maxAnnual: 500 });
     for (let i = 0; i < served.length; i++) {
       const before = unserved.curve.points[i]; const after = modeled.curve.points[i];

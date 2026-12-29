@@ -127,7 +127,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     + basis("rent") + caption(copy("rentNotSubtracted")));
 
   const more = (key: string) => copy("more." + key);
-  const statuses = IMMIGRATION_STATUSES.map(code => ({ code, name: statusLabel(code, lang) }));
+  const statuses = IMMIGRATION_STATUSES.map(code => ({ code, name: statusLabel(code, t) }));
   const status = (spouse: boolean) => {
     const key = spouse ? "spouseStatus" : "youStatus";
     const years = spouse ? "spouseYearsInUs" : "youYearsInUs";
@@ -139,7 +139,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const drawer = `<details class="bm-drawer calc-setup__drawer" id="setup-more"${when(opts.drawerOpen, " open")}>
     <summary class="bm-drawer__summary">${esc(copy("moreDetailsSummary"))}</summary>
     <div class="bm-drawer__body"><div class="bm-grid">
-      ${counties.length ? select("county", "countyFips", lang === "es-US" ? "Condado" : "County", counties) : ""}
+      ${counties.length ? select("county", "countyFips", t("setup.county"), counties) : ""}
       ${input("age", "age", more("age"), s.age)}
       ${s.married ? input("spouse-age", "spouseAge", more("spouseAge"), s.spouseAge ?? 30)
         + input("spouse-earnings", "spouseAnnualEarnings", more("spousePay"), s.spouseAnnualEarnings, decimal) : ""}

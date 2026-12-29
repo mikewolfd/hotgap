@@ -1,5 +1,5 @@
 import type { ApiErrorCode, Coded, LocalOfficeResult, PayUnit } from "@hotgap/core";
-import { bmT, coreText, deferralUntil, locale } from "../../lib/copy.js";
+import { bmT, coreText, deferralUntil } from "../../lib/copy.js";
 import { capitalize, listOf, money, signedMoney, tickMoney, unitFigure } from "../../lib/format.js";
 import { localProgramName } from "../../lib/names.js";
 import {
@@ -72,7 +72,7 @@ export function renderStopCard(facts: Pick<VerdictFacts, "stopScreen"> | { offic
 
 // The directory's English rules include technical language. Preserve all
 // thresholds, trigger conditions and dates when presenting those sentences.
-function plainRule(text: string): string {
+export function plainRule(text: string): string {
   return text.replace(/Child care eligibility/g, "Child care help")
     .replace(/CCCAP eligibility period/g, "CCCAP period")
     .replace(/report and verify/g, "report and document")
@@ -90,10 +90,8 @@ function trigger(rule: ReportingRuleItem, anonymous: boolean): string {
 
 function question(rule: ReportingRuleItem | undefined, anonymous: boolean, t: BmTranslator): string {
   if (!rule) return t("profile.questions.ends");
-  // The facts prepend the proposed rate (and sometimes hours) to the script.
-  const text = plainRule(rule.verbatimQuestion);
-  if (!anonymous) return text;
-  return text.replace(/^My pay will be .+?\. /, "")
+  if (!anonymous) return plainRule(rule.verbatimQuestion);
+  return plainRule(rule.questionWithoutPay)
     .replace(/\b([Dd])o (I|we)\b/g, "$1oes the family")
     .replace(/\b(I|we)\b/g, "the family").replace(/\b(my|our)\b/g, "the")
     .replace(/\b[Dd]o you /g, "Does the office ").replace(/you received/g, "the office received")
@@ -135,7 +133,7 @@ const taxComponents: TaxSubLineId[] = [
 ];
 
 function change(delta: number, t: BmTranslator): string {
-  if (!delta) return `<span class="bm-change">${twice("–", ", " + (locale() === "es-US" ? "sin cambio" : "no change"))}</span>`;
+  if (!delta) return `<span class="bm-change">${twice("–", ", " + t("receipt.unchanged"))}</span>`;
   const tone = delta > 0 ? "bm-change--up" : "bm-change--down";
   return `<span class="bm-change ${tone}">${twice(signedMoney(delta), `, ${t("compare.label")}: ${signedMoney(delta)}`)}</span>`;
 }

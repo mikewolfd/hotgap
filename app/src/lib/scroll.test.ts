@@ -3,7 +3,7 @@ import { watchScrollEdges } from "./scroll.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("legacy scrollers, tables and pill rows track both edges, including after insertion and disclosure", () => {
+test("tables and pill rows track both edges, including after insertion and disclosure", () => {
   class Scroller extends EventTarget {
     readonly children: Scroller[] = [];
     readonly attributes = new Set<string>();
@@ -20,9 +20,9 @@ test("legacy scrollers, tables and pill rows track both edges, including after i
     }
   }
   const body = new Scroller("body");
-  const legacy = new Scroller(".hg-scroll-x"), table = new Scroller(".bm-table-scroll");
+  const table = new Scroller(".bm-table-scroll");
   const pills = new Scroller(".bm-pill-row"), unrelated = new Scroller(".other");
-  body.children.push(legacy, table, unrelated);
+  body.children.push(table, unrelated);
   let rescan: () => void;
   vi.stubGlobal("document", { body, addEventListener: body.addEventListener.bind(body) });
   vi.stubGlobal("HTMLElement", Scroller);
@@ -37,7 +37,7 @@ test("legacy scrollers, tables and pill rows track both edges, including after i
   body.children.push(pills);
   rescan!();
   const start = "data-overflow-start", end = "data-overflow-end";
-  for (const el of [legacy, table, pills]) {
+  for (const el of [table, pills]) {
     expect(el.attributes).toEqual(new Set([end]));
     el.scrollLeft = 50;
     el.dispatchEvent(new Event("scroll"));
@@ -48,5 +48,5 @@ test("legacy scrollers, tables and pill rows track both edges, including after i
     el.scrollWidth = el.clientWidth;
   }
   body.dispatchEvent(new Event("toggle"));
-  for (const el of [legacy, table, pills]) expect(el.attributes.size).toBe(0);
+  for (const el of [table, pills]) expect(el.attributes.size).toBe(0);
 });

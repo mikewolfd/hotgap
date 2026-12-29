@@ -2,7 +2,7 @@ import {
   answersFor, archetypeById, CASH_PROGRAMS, ccdfContinuingSupport, countyName, evaluateCurve, loadStateFile,
   readData, STATE_NAMES, stateDefaultsProvenance, type StateFileJson, type TaxBreakdown,
 } from "@hotgap/core";
-import { english, lastIndexMatching, money, renderMessage } from "./index.js";
+import { lastIndexMatching, money, renderMessage } from "./index.js";
 import { leadingChange } from "./facts.js";
 import { buildReceipt, creditsOf, monthlyDelta, perMonth, totalCredits } from "./receipt.js";
 import { buildPlacesHref, DEFAULT_STORY_RAISE, validRaise } from "./url.js";
@@ -264,8 +264,10 @@ function raisePlot(states: StoryStateRecord[], range: PlacesRaiseRange): StoryVi
     .sort((a, b) => a.shareOfExtraDollar - b.shareOfExtraDollar)[0];
   const lessCount = rows.filter(r => r.isLoss).length;
   return { rows, range, typicalShare, lessCount, moreOnFewerCents: better ? { better, steepest } : null,
-    title: english(`Pay rises from ${money(from)} to ${money(to)} a year. In the typical state, the family ${typicalShare < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(typicalShare))} per extra dollar.`),
-    detail: english(`In ${lessCount} of ${rows.length} places, the family has less money each month after the raise.`) };
+    title: { key: "places.raiseTitle", params: { from: money(from), to: money(to), dir: typicalShare < 0 ? "loss" : "gain", share: formatOfADollar(Math.abs(typicalShare)) },
+      fallback: `Pay rises from ${money(from)} to ${money(to)} a year. In the typical state, the family ${typicalShare < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(typicalShare))} per extra dollar.` },
+    detail: { key: "places.raiseDetail", params: { count: lessCount, total: rows.length },
+      fallback: `In ${lessCount} of ${rows.length} places, the family has less money each month after the raise.` } };
 }
 
 function endingWords(s: StoryStateRecord): BmMessage {
@@ -277,7 +279,7 @@ function endingWords(s: StoryStateRecord): BmMessage {
     : { key: "places.endingWords.fades", params: { ends }, fallback: `fades out by ${ends} a year` };
 }
 
-function pairFacts(shown: StoryStateRecord[], chartAxisTop: number) {
+function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, t?: BmTranslator) {
   const pay = STORY_COMPARE_PAY;
   const [a, b] = [...shown].sort((a, b) => monthly(b, pay) - monthly(a, pay));
   const apart = monthly(a, pay) - monthly(b, pay);
@@ -287,21 +289,26 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number) {
     return perMonth((p.childcareBill ?? 0) - (p.programs.childcare ?? 0));
   };
   const whyAheadCare = lead && expense(b) - expense(a) >= lead / 2
-    ? english(`At ${money(pay)} a year, the family pays ${money(expense(a))} a month for child care in ${a.name} and ${money(expense(b))} in ${b.name} after help.`)
+    ? { key: "places.pairCare", params: { pay: money(pay), first: a.name, second: b.name, a: money(expense(a)), b: money(expense(b)) },
+      fallback: `At ${money(pay)} a year, the family pays ${money(expense(a))} a month for child care in ${a.name} and ${money(expense(b))} in ${b.name} after help.` }
     : null;
   const shared = a.points.filter(p => p.earnings <= chartAxisTop);
   const last = lastIndexMatching(shared, p => monthly(a, p.earnings) >= monthly(b, p.earnings));
   const fromAnnual = shared[last + 1]?.earnings;
   const changesOverAt = lead && fromAnnual ? {
-    fromAnnual, leaderName: b.name, message: english(
-      `The family keeps more in ${b.name} at yearly pay from ${money(fromAnnual)} through ${money(chartAxisTop)}.`),
+    fromAnnual, leaderName: b.name, message: { key: "places.crossing", params: { state: b.name, from: money(fromAnnual), to: money(chartAxisTop) },
+      fallback: `The family keeps more in ${b.name} at yearly pay from ${money(fromAnnual)} through ${money(chartAxisTop)}.` },
   } : null;
-  const finding = {
+  const finding: StoryViewModel["finding"] = {
     aheadCode: lead ? a.code : null, behindCode: lead ? b.code : null, leadMonthly: lead,
-    title: english(`At ${money(pay)} a year, this family keeps ${lead ? `${money(lead)} more each month in ${a.name} than in ${b.name}` : `about the same each month in ${a.name} and ${b.name}`}.`),
+    title: { key: lead ? "places.pairLead" : "places.pairSame",
+      params: { pay: money(pay), first: a.name, second: b.name, ...(lead ? { amount: money(lead) } : {}) },
+      fallback: `At ${money(pay)} a year, this family keeps ${lead ? `${money(lead)} more each month in ${a.name} than in ${b.name}` : `about the same each month in ${a.name} and ${b.name}`}.` },
     detail: shown.some(s => s.help.endsAnnual === 0)
-      ? english(`The family keeps ${money(monthly(a, pay))} a month in ${a.name} and ${money(monthly(b, pay))} in ${b.name}.`)
-      : english(`In ${a.name}, child care help ${endingWords(a).fallback}. In ${b.name}, it ${endingWords(b).fallback}.`),
+      ? { key: "places.pairMonthly", params: { first: a.name, second: b.name, a: money(monthly(a, pay)), b: money(monthly(b, pay)) },
+      fallback: `The family keeps ${money(monthly(a, pay))} a month in ${a.name} and ${money(monthly(b, pay))} in ${b.name}.` }
+      : { key: "places.pairEnds", params: { first: a.name, second: b.name, a: renderMessage(endingWords(a), t), b: renderMessage(endingWords(b), t) },
+      fallback: `In ${a.name}, child care help ${endingWords(a).fallback}. In ${b.name}, it ${endingWords(b).fallback}.` },
   };
   return { finding, pairNotes: { whyAheadCare, changesOverAt } };
 }
@@ -333,15 +340,19 @@ export function buildStoryViewModel(input: {
       : drops.get(s.code)!.filter(d => pointAt(s, d.fromAnnual).netIncome - pointAt(s, d.toAnnual).netIncome >= 1000);
     return selected.map(d => ({ ...d, stateCode: s.code, stateName: s.name }));
   });
-  const pair = mode === "pair" ? pairFacts(shown, chartAxisTop) : null;
+  const pair = mode === "pair" ? pairFacts(shown, chartAxisTop, t) : null;
   const s = shown[0], pay = money(STORY_COMPARE_PAY);
   const noCare = allStates.every(s => s.help.endsAnnual === 0);
   const finding: StoryViewModel["finding"] = pair?.finding ?? {
     leadMonthly: 0, aheadCode: null, behindCode: null,
-    title: noCare ? raise.title : s ? english(`In ${s.name}, child care help ${endingWords(s).fallback}.`)
-      : english(`Child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} places at ${pay} a year. By then, it has ended in ${nationalCounts.endedByComparePay}.`),
-    detail: s ? english(`At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.`)
-      : noCare ? raise.detail : english(`Child care help stops all at once in ${nationalCounts.stopsAllAtOnce} of ${allStates.length} places.`),
+    title: noCare ? raise.title : s ? { key: "places.singleTitle", params: { state: s.name, ending: renderMessage(endingWords(s), t) },
+      fallback: `In ${s.name}, child care help ${endingWords(s).fallback}.` }
+      : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, pay, ended: nationalCounts.endedByComparePay },
+      fallback: `Child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} places at ${pay} a year. By then, it has ended in ${nationalCounts.endedByComparePay}.` },
+    detail: s ? { key: "places.singleDetail", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where },
+      fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.` }
+      : noCare ? raise.detail : { key: "places.countryDetail", params: { count: nationalCounts.stopsAllAtOnce, total: allStates.length },
+      fallback: `Child care help stops all at once in ${nationalCounts.stopsAllAtOnce} of ${allStates.length} places.` },
   };
   const rulesDate = summaryMeta.generated.slice(0, 10), modelVersion = summaryMeta.model?.version ?? null;
   const supplied = new URL(input.canonicalHref, "https://example.invalid");
@@ -350,7 +361,7 @@ export function buildStoryViewModel(input: {
   const shape = archetypeById(familyId);
   const household = `${shape.married ? "Two adults" : "One adult"}${shape.childAges.length ? ` with children aged ${shape.childAges.join(", ")}` : " without children"}`;
   const assumed = noCare ? "No child care subsidy counted" : "Child care subsidy modeled under the published baseline";
-  const citationText = `The Benefits Meter. ${renderMessage(finding.title, t)} ${household}. ${assumed}. ${summaryMeta.year} rules as of ${rulesDate}. PolicyEngine US${modelVersion ? " " + modelVersion : ""}. ${canonicalHref}`;
+  const citationText = `The Benefits Meter. ${finding.title.fallback} ${household}. ${assumed}. ${summaryMeta.year} rules as of ${rulesDate}. PolicyEngine US${modelVersion ? " " + modelVersion : ""}. ${canonicalHref}`;
   return { mode, familyId, shown, chartAxisTop, allStates, anchors: examples(allStates), nationalCounts, raise,
     steps, finding, pairNotes: pair?.pairNotes ?? null, provenance: { rulesDate, modelVersion, canonicalHref, citationText } };
 }

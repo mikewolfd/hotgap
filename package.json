@@ -16,14 +16,16 @@
     "core",
     "pipeline",
     "app",
-    "worker"
+    "worker",
+    "design/system"
   ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "npm run -s types -w worker && tsc -b core pipeline app worker",
     "contract": "RUN_CONTRACT=1 vitest run contract --no-file-parallelism",
     "pipeline": "tsx pipeline/src/run.ts",
-    "hotgap": "tsx core/src/cli.ts"
+    "hotgap": "tsx core/src/cli.ts",
+    "test:design": "npm test -w @hotgap/design-system"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

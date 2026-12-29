@@ -53,14 +53,14 @@ function mapPicture(vm: StoryViewModel, top: number) {
   return { shapes, bottom: top + 8 * 112 };
 }
 
-function raisePicture(vm: StoryViewModel, top: number) {
+function raisePicture(vm: StoryViewModel, top: number, t: BmTranslator) {
   const { rows, range } = vm.raise;
   const scale = raiseScale(rows), count = Math.ceil(rows.length / 2);
   const dot = (x: number, y: number, tone: string, solid: boolean) =>
     `<circle cx="${x}" cy="${y}" r="${solid ? 4 : 8}" fill="var(--bm-${solid ? tone : "paper"})" stroke="var(--bm-${tone})" stroke-width="3"/>`;
-  const key = dot(74, top + 20, "bar", false) + text(95, top + 28, 24, `Monthly at ${money(range.from)}`) +
-    dot(444, top + 20, "bar", true) + text(464, top + 28, 24, `Monthly at ${money(range.to)}`) +
-    text(1135, top + 28, 24, "Kept per extra dollar", "end");
+  const key = dot(74, top + 20, "bar", false) + text(95, top + 28, 24, t("places.imageMonthly", { pay: money(range.from) })) +
+    dot(444, top + 20, "bar", true) + text(464, top + 28, 24, t("places.imageMonthly", { pay: money(range.to) })) +
+    text(1135, top + 28, 24, t("places.keptPerDollar"), "end");
   const lines = each(rows, (r, i) => {
     const left = i < count ? 66 : 620, y = top + 82 + i % count * 36;
     const from = left + 213 + scale(r.beforeMonthly) * 90, to = left + 213 + scale(r.afterMonthly) * 90;
@@ -74,12 +74,12 @@ function raisePicture(vm: StoryViewModel, top: number) {
   return { shapes: key + lines, bottom: top + 72 + count * 36 };
 }
 
-function chartPicture(vm: StoryViewModel, top: number) {
-  const { lines, scale, drops } = layOut(vm);
+function chartPicture(vm: StoryViewModel, top: number, t: BmTranslator) {
+  const { lines, scale, drops } = layOut(vm, t);
   const { shown, chartAxisTop } = vm;
   const color = (i: number) => i ? "compare" : "ink";
-  const labels = shown.flatMap((s, i) => wrap(dropSummary(s), 62).map(words => ({ words, i })));
-  const header = text(66, top + 24, 27, "Money kept each month") + each(labels, ({ words, i }, j) =>
+  const labels = shown.flatMap((s, i) => wrap(dropSummary(s, t), 62).map(words => ({ words, i })));
+  const header = text(66, top + 24, 27, t("places.monthlyTitle")) + each(labels, ({ words, i }, j) =>
     text(66, top + 66 + j * 34, 24, words, "start", color(i)));
   const y = top + 96 + labels.length * 34, height = Math.max(360, scale.marks.length * 48);
   const foot = y + height;
@@ -98,7 +98,7 @@ function chartPicture(vm: StoryViewModel, top: number) {
   }).reverse().join("");
   const ticks = each(payTickValues(chartAxisTop), pay => text(across(onScale(pay, chartAxisTop)), foot + 38, 24, thousands(pay),
     !pay ? "start" : pay === chartAxisTop ? "end" : "middle", "text-soft", 500, true));
-  return { shapes: header + grid + curves + ticks + text(664, foot + 78, 25, "yearly pay", "middle"), bottom: foot + 96 };
+  return { shapes: header + grid + curves + ticks + text(664, foot + 78, 25, t("places.axis"), "middle"), bottom: foot + 96 };
 }
 
 export function buildShareSvg(vm: StoryViewModel, opts: BuildShareSvgOptions = {}): ShareSvgResult {
@@ -110,15 +110,15 @@ export function buildShareSvg(vm: StoryViewModel, opts: BuildShareSvgOptions = {
   const states = country ? vm.allStates : vm.shown;
   const gaps = states.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.name);
   const rules = rulesLine(vm.provenance, t);
-  const about = [family, country ? "Each state’s largest county" : listOf(states.map(s => s.where)),
-    map ? mapNote(vm, t) : vm.mode === "pair" ? `Solid line for ${states[0].name}, dashed for ${states[1].name}` : ""].filter(Boolean).join(" · ");
+  const about = [family, country ? t("places.counties") : listOf(states.map(s => s.where)),
+    map ? mapNote(vm, t) : vm.mode === "pair" ? t("places.lines", { first: states[0].name, second: states[1].name }) : ""].filter(Boolean).join(" · ");
   const notes = [map && hasCare(vm.familyId) ? t("places.howToRead") : t("method.kept"),
     assumptions(vm.familyId, country || states.length > 1 ? undefined : states[0].ccdfModelStatus, t),
     hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && t("programs.ccdfModelGap", { state: listOf(gaps) }),
-    raise && centsExample(vm.raise), "An estimate.", rules].filter(Boolean).join(" ");
+    raise && centsExample(vm.raise, t), t("places.imageEstimate"), rules].filter(Boolean).join(" ");
   const titles = wrap(title, 40), context = wrap(about, 64), footnotes = wrap(notes, 74);
   const aboutY = 132 + titles.length * 56;
-  const { shapes, bottom } = (map ? mapPicture : raise ? raisePicture : chartPicture)(vm, aboutY + context.length * 38);
+  const { shapes, bottom } = (map ? mapPicture : raise ? raisePicture : chartPicture)(vm, aboutY + context.length * 38, t);
   const height = Math.ceil(bottom + 68 + footnotes.length * 34);
   const svg = `<svg class="bm-share-image" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(title + " " + rules)}">
     <desc>${esc(family + ". " + notes + " " + site)}</desc>

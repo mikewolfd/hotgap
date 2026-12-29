@@ -1,0 +1,136 @@
+import type { HouseholdEvaluation, CurvePoint } from "@hotgap/core";
+import { test, expect, visit, citizen, assertZeroForbiddenCopy, assertZeroPlacesLinks } from "./support.js";
+
+// Recompute this household's paycheck and refund from the two surrounding API samples.
+function expectedHeadline({ source, answers, curve }: HouseholdEvaluation) {
+  const pay = answers.annualEarnings;
+  const i = curve.points.findIndex(p => p.earnings >= pay);
+  const a = curve.points[i - 1], b = curve.points[i];
+  const interpolate = (value: (p: CurvePoint) => number) =>
+    value(a) + (value(b) - value(a)) * (pay - a.earnings) / (b.earnings - a.earnings);
+  const net = interpolate(p => p.netIncome - (source === "archetype" ? p.programs.wic + p.programs.tanf : 0));
+  const refund = interpolate(p => p.taxes
+    ? p.taxes.federalRefundableCredits + p.taxes.stateRefundableCredits + p.taxes.localRefundableCredits
+    : p.programs.eitc + p.programs.ctc + (p.stateCredits ?? 0));
+  const usd = (amount: number) => "$" + Math.round(amount).toLocaleString("en-US");
+  return `At $18.27/hr you keep about ${usd((net - refund) / 12)} a month` +
+    (Math.round(refund) ? `, plus ${usd(refund)} at tax time` : "");
+}
+
+test("six blank questions, validation focus, local names and a phone-sized first answer", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await visit(page, "/");
+  await expect(page.locator("#compare")).toBeHidden();
+  await expect(page.locator(".calc-setup__cards .bm-card")).toHaveCount(6);
+  await expect(page.locator("#setup-pay")).toHaveValue("");
+  await page.locator("#setup-kids-count").selectOption("2");
+  for (const i of [0, 1]) await expect(page.locator("#setup-kid-age-" + i)).toHaveValue("");
+  await expect(page.locator('[name="medicare-stop"]:checked')).toHaveCount(0);
+  await page.locator("#setup-submit").click();
+  await expect(page.locator('.bm-error[role="alert"]:visible').first()).toHaveText(/\S/);
+  await expect(page.locator('[aria-invalid="true"]').first()).toBeFocused();
+  await page.locator("#setup-state").selectOption("CA");
+  await expect(page.locator("#setup")).toContainText("CalFresh");
+  await page.locator("#setup-zip").fill("80903");
+  await expect(page.locator("#setup-state")).toHaveValue("CO");
+  await expect(page.locator("#setup")).toContainText("CCCAP");
+  await expect(page.locator("#setup-married")).toHaveValue("false");
+  await page.locator("#setup-kid-age-0").fill("3");
+  await page.locator("#setup-kid-age-1").fill("7");
+  await page.locator("#setup-medicare-no").check();
+  await page.locator("#setup-pay").fill("18.27");
+  await page.locator("#setup-hours").fill("40");
+  await page.locator("#setup-gets-snap").check();
+  await page.locator("#setup-gets-childcare").check();
+  const response = page.waitForResponse("**/api/evaluate");
+  await page.locator("#setup-submit").click();
+  const api = await response;
+  expect(api.status()).toBe(200);
+  const result: HouseholdEvaluation = await api.json();
+  expect(result.answers).toMatchObject({ state: "CO", childAges: [3, 7], getsSnap: true, getsChildcareSubsidy: true, hoursPerWeek: 40 });
+  await expect(page.locator("#setup")).toBeHidden();
+  await expect(page.locator("main h1")).toHaveText(expectedHeadline(result));
+  await page.evaluate(() => document.fonts.ready);
+  for (const el of [page.locator("main h1"), page.locator("main .bm-chart__plot").first()]) {
+    const box = (await el.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(667);
+  }
+  expect((await page.locator("main").innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(120);
+  await assertZeroForbiddenCopy(page);
+});
+
+test("compare pills and typed pay update the verdict, focus, announcement and address together", async ({ page }) => {
+  await visit(page, citizen);
+  const pill = page.getByRole("button", { name: /\+\$2\/hr/ });
+  await pill.click();
+  await expect(pill).toBeFocused();
+  await expect(pill).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/compare=20\.27/);
+  await expect(page.locator("main h1")).toContainText("$20.27/hr");
+  await expect(page.locator("#announcer")).toContainText(await page.locator("main h1").innerText());
+  const input = page.locator("#other-pay");
+  await input.fill("22.75");
+  await input.press("Enter");
+  await expect(page.locator("main h1")).toContainText("$22.75/hr");
+  await expect(page).toHaveURL(/compare=22\.75/);
+  await input.fill("999");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('#other-pay-error[role="alert"]')).toHaveText(/\S/);
+  await expect(page).not.toHaveURL(/compare=/);
+  await expect(page.locator("main h1")).toContainText("$18.27/hr");
+});
+
+test("a heavy week survives a reload and keeps the usual week as its baseline", async ({ page }) => {
+  await visit(page, citizen);
+  await page.locator("#edit").click();
+  await page.locator("#setup-heavy-hours").fill("50");
+  await page.locator("#setup-submit").click();
+  const pill = page.getByRole("button", { name: /Heavy weeks/ });
+  await pill.click();
+  await page.reload();
+  await expect(pill).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("main h1")).toHaveText(/50 hours.*40 hours/i);
+  await expect(page).toHaveURL(/heavy-hours=50.*compare=heavy/);
+});
+
+test("both sides of a $1,000 drop appear in the headline and chart", async ({ page }) => {
+  await visit(page, citizen.replace("18.27", "26.20"));
+  await expect(page.locator("main h1")).toHaveText(/\$[\d,]+ or about \$[\d,]+ a month/);
+  await expect(page.locator("main .bm-chart__tag").first()).toHaveText(/\$[\d,]+ or \$[\d,]+/);
+  await expect(page.locator("main .bm-band").first()).toContainText(/between .* and /);
+});
+
+test("Medicare and SSI stop evaluation until the reader explicitly continues", async ({ page }) => {
+  await visit(page, citizen);
+  await page.locator("#edit").click();
+  await page.locator("#setup-medicare-yes").check();
+  await page.locator("#setup-submit").click();
+  const stop = page.locator(".bm-card--stop");
+  await expect(stop).toContainText("1-800-677-1116");
+  await expect(stop.locator('a[href*="shiphelp.org"]')).toBeVisible();
+  await expect(page.locator("#compare")).toBeHidden();
+  await expect(page).toHaveURL(/medicare-stop=1/);
+  await page.locator("#continue-anyway").click();
+  await expect(page.locator("main .calc-not-counted + .bm-band h1")).toBeVisible();
+  await expect(page).toHaveURL(/continue-anyway=1/);
+  await page.reload();
+  await expect(page.locator("main .calc-not-counted")).toContainText(/Medicare, SSI/);
+});
+
+test("only an explicit share or household navigation carries answers", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await visit(page, citizen);
+  await page.locator("#share summary").click();
+  await assertZeroPlacesLinks(page);
+  for (const [id, note, url] of [["answers", "Anyone with the link", page.url()], ["blank", "Opens the questions fresh", new URL("/", page.url()).href]]) {
+    const button = page.locator("#copy-" + id);
+    await expect(button).toContainText(note);
+    await button.click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  }
+  const search = new URL(page.url()).search;
+  await page.getByRole("link", { name: "Helping someone" }).click();
+  await expect(page.locator(".calc-columns")).toBeVisible();
+  expect(new URL(page.url()).search).toBe(search);
+});

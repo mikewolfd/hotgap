@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { expect, it } from "vitest";
-import { evaluateOffline, STATE_CODES, type HouseholdFlags } from "@hotgap/core";
+import { evaluateOffline, readData, STATE_CODES, type HouseholdFlags, type ReportingRule } from "@hotgap/core";
 import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
 import { buildVerdictFacts, renderMessage, setupFromFlags, validateSetup,
@@ -10,10 +10,24 @@ import { renderMoneyCurve } from "./chart.js";
 import { renderHandout } from "./handout.js";
 import { renderSetupSection } from "./setupView.js";
 import {
-  renderCalculatorMain, renderCcdfGapNotice, renderCompareStrip, renderDropList, renderErrorState,
+  plainRule, renderCalculatorMain, renderCcdfGapNotice, renderCompareStrip, renderDropList, renderErrorState,
   renderLoadingState, renderMoneyTable, renderReportingCard, renderShareButtons, renderUnclaimedBands,
   renderVerdictBand, renderWaitlistNotices,
 } from "./views.js";
+
+it("keeps translated reporting keys tied to every published rule and question", () => {
+  type Rules = Record<string, ReportingRule>;
+  const data = readData<{ federal: Rules; states: Record<string, Rules> }>("reporting-rules.json")!;
+  const checkRules = (rules: Rules, prefix = "") => {
+    for (const [program, rule] of Object.entries(rules)) {
+      const key = "reports.rules." + (prefix + program).toLowerCase();
+      expect(bmT(key + ".summary")).toBe(plainRule(rule.triggerSummary));
+      expect(bmT(key + ".question")).toBe(plainRule(rule.verbatimQuestion));
+    }
+  };
+  checkRules(data.federal);
+  for (const [state, rules] of Object.entries(data.states)) checkRules(rules, state + ".");
+});
 
 function example(flags: HouseholdFlags = {}, opts: Partial<BuildVerdictFactsInput> = {}) {
   const setup = setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40", "heavy-hours": "50",

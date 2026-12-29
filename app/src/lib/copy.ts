@@ -3,11 +3,10 @@
 // 2026-09-17, this module carries it into the locale files).
 //
 // THE SHAPE. A locale file (src/i18n/<locale>.json) is one nest of ICU
-// MessageFormat messages, namespaced by surface (`editor`, `citizen`,
-// `caseworker`, `places`, `shared`, `bm`), and nothing else — no function, no
-// number, no formatter. A leaf is a whole message: a sentence, a label, a
-// heading, with its values as named arguments ({pay}, {state}). Where a
-// message has variants they are one ICU `plural` or `select` — the count or
+// MessageFormat messages, namespaced as `shared` and `bm`. The reader adds
+// core/src/messages/<locale>.json under `core`. Each leaf is a whole message,
+// such as a sentence, a label or a heading. Values use named arguments
+// ({pay}, {state}). A single ICU `plural` or `select` handles variants. The count or
 // the select value is an argument the code hands over, and the locale's own
 // CLDR rules choose the branch (`{n, plural, one {# child} other {# children}}`);
 // the code never picks a plural form. A nest of labels keyed by a data
