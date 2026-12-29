@@ -131,10 +131,15 @@ describe("stateCoverage — vintages", () => {
     expect(vintages.rent.vintage).toContain("FY2026");
     expect(vintages.county.publisher).toContain("Census");
     expect(vintages.county.vintage).toContain("Vintage 2024");
-    // Connecticut's most populous "county" is a planning region the 2020 gazetteer predates: the FIPS is there, the name is not.
-    expect(vintages.county).toMatchObject({ fips: "09110", name: null });
-    // Connecticut's planning regions post-date the NDCP, so its price is the state-median rule.
-    expect(vintages.childcare).toEqual({ infant: "stateMedianCounty 2018", toddler: "stateMedianCounty 2018", preschool: "stateMedianCounty 2018", schoolAge: "stateMedianCounty 2018" });
+    // Connecticut's most populous "county" is a 2022+ planning region, now carried in county-names.json alongside the 2020 counties.
+    expect(vintages.county).toMatchObject({ fips: "09110", name: "Capitol Planning Region" });
+    // Connecticut maps Capitol Planning Region (09110) to Hartford County (09003) for NDCP child-care prices.
+    expect(vintages.childcare).toEqual({
+      infant: "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)",
+      toddler: "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)",
+      preschool: "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)",
+      schoolAge: "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)",
+    });
     expect(vintages.reach).toEqual({ basis: expect.stringContaining("PUMS"), cellDefinition: REACH_CELL_DEFINITION, vintages: ["2024-1yr"], growthFactor: 1.067533 });
     // Who "families like this" are is `cellDefinition` (R15), never an English sentence inside the basis the Spanish page prints.
     expect(vintages.reach.basis).not.toContain("children's ages");
@@ -151,11 +156,12 @@ describe("stateCoverage — the county named (places review B4)", () => {
     expect(county("LA").name).toBe("East Baton Rouge Parish");
     expect(county("AK").name).toBe("Anchorage Municipality");
     expect(county("DC").name).toBe("District of Columbia");
-    // Every state but Connecticut has a name; every state has its FIPS.
+    expect(county("CT")).toMatchObject({ fips: "09110", name: "Capitol Planning Region" });
+    // Every state and DC has both a FIPS and a non-null display name.
     for (const state of STATE_CODES) {
       const c = county(state);
       expect(c.fips, state).toMatch(/^\d{5}$/);
-      expect(c.name !== null, state).toBe(state !== "CT");
+      expect(c.name !== null, state).toBe(true);
     }
   });
 });

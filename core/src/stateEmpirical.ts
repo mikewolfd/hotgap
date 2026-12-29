@@ -31,8 +31,8 @@ export interface ReachSummaryCell extends Provenance {
   seZero: boolean | null;
 }
 
-type SnapRate = EmpiricalDatum<number> & { confidenceInterval90: [number, number] };
-type CcdfModelStatus = "entry_only_model_gap" | "dual_threshold" | "single_limit";
+export type SnapRate = EmpiricalDatum<number> & { confidenceInterval90: [number, number] };
+export type CcdfModelStatus = "entry_only_model_gap" | "dual_threshold" | "single_limit";
 
 export interface StateEmpiricalRecord {
   state: string;
