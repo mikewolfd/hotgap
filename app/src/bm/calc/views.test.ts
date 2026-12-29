@@ -1,0 +1,282 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { expect, it } from "vitest";
+import { evaluateOffline, STATE_CODES, type HouseholdFlags } from "@hotgap/core";
+import { bind, bmT, loadCatalog } from "../../lib/copy.js";
+import { money } from "../../lib/format.js";
+import { buildVerdictFacts, renderMessage, setupFromFlags, validateSetup,
+  type BuildVerdictFactsInput, type VerdictFacts } from "../model/index.js";
+import { esc } from "../shared/html.js";
+import { renderMoneyCurve } from "./chart.js";
+import { renderHandout } from "./handout.js";
+import { renderSetupSection } from "./setupView.js";
+import {
+  renderCalculatorMain, renderCcdfGapNotice, renderCompareStrip, renderDropList, renderErrorState,
+  renderLoadingState, renderMoneyTable, renderReportingCard, renderShareButtons, renderUnclaimedBands,
+  renderVerdictBand, renderWaitlistNotices,
+} from "./views.js";
+
+function example(flags: HouseholdFlags = {}, opts: Partial<BuildVerdictFactsInput> = {}) {
+  const setup = setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40", "heavy-hours": "50",
+    "childcare-subsidy": true, "ccdf-enrolled": true, "no-wic": true, ...flags });
+  const v = validateSetup(setup);
+  if (!v.ok) throw Error(JSON.stringify(v.errors));
+  const evaluation = evaluateOffline(v.answers)!;
+  evaluation.unclaimed = [{ program: "wic", annual: 1212 }];
+  const facts = buildVerdictFacts({ setup, surface: "citizen", evaluation, t: bmT, ...opts });
+  return { facts, setup, evaluation };
+}
+
+const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+// Keep each outer summary, but remove its closed body, including nested tax details.
+function fold(html: string): string {
+  let withoutBodies = html;
+  while (withoutBodies.includes("<details")) {
+    const start = withoutBodies.lastIndexOf("<details");
+    const end = withoutBodies.indexOf("</details>", start);
+    if (end < 0) throw Error("Unclosed disclosure");
+    const summary = withoutBodies.slice(start, end).match(/<summary[\s\S]*?<\/summary>/)![0];
+    withoutBodies = withoutBodies.slice(0, start) + summary + withoutBodies.slice(end + "</details>".length);
+  }
+  return text(withoutBodies.replace(/<span class="bm-sr-only">[^<]*<\/span>/g, ""));
+}
+
+const css = readFileSync(new URL("../../../../design/system/benefits-meter.css", import.meta.url), "utf8");
+const definitions = css.replace(/\/\*[\s\S]*?\*\//g, "");
+const shipped = new Set([...definitions.matchAll(/\.(bm-[\w-]+)/g)].map(m => m[1]));
+const forbidden = /\u2014|hotgap|\b(eligibility|portal|verify|compliance|case)\b/i;
+function check(html: string) {
+  expect(html).not.toMatch(/href="[^"]*(\/places|#story)|class="[^"]*\bhg[-]|>211<\/a>/i);
+  expect(text(html)).not.toMatch(forbidden);
+  const used = [...html.matchAll(/class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/));
+  expect(used.filter(name => name.startsWith("bm-") && !shipped.has(name))).toEqual([]);
+}
+
+it("keeps the default citizen answer including summary labels and one offer under 120 words", () => {
+  const { facts } = example();
+  expect(facts.unclaimed).toHaveLength(1);
+  for (const unclaimed of [facts.unclaimed, []]) {
+    const html = renderCalculatorMain({ ...facts, unclaimed });
+    const visible = fold(html);
+    expect(visible).toContain("Share this");
+    expect(visible).toContain("Where the money goes");
+    expect(visible).not.toContain("Copy blank link");
+    expect(visible).not.toContain("waiting lists");
+    expect(visible.split(/\s+/).length, visible).toBeLessThanOrEqual(120);
+    expect(html.match(/<details /g)).toHaveLength(5);
+    expect(html).not.toContain("bm-reports");
+    expect(html.match(/<h1 /g)).toHaveLength(1);
+    check(html);
+  }
+});
+
+it("preserves every headline sentence, receipt total, loss and reporting deadline for the same raise", () => {
+  const input = { pick: { kind: "pay", amount: 20.27 } } as const;
+  const { facts: citizen, setup, evaluation } = example({}, input);
+  const helper = buildVerdictFacts({ ...input, evaluation, setup, t: bmT, surface: "helper" });
+  expect(citizen.headline.numbers).toEqual(helper.headline.numbers);
+  expect(citizen.headline.additionalDetails.length).toBeGreaterThan(0);
+  expect(citizen.drops.some(d => d.isAhead)).toBe(true);
+  expect(citizen.reportingRules.some(r => r.windowDays === 10)).toBe(true);
+  for (const f of [citizen, helper]) {
+    const screen = renderCalculatorMain(f), paper = renderHandout(f, setup);
+    for (const html of [screen, paper]) {
+      check(html);
+      expect(html).toContain(renderVerdictBand(f));
+      for (const msg of f.headline.additionalDetails) expect(html).toContain(esc(renderMessage(msg, bmT)));
+      for (const { receipt } of [citizen.now, citizen.compared!.snapshot]) {
+        for (const n of [receipt.keptMonthly, receipt.keptEachMonthMonthly, receipt.atTaxTimeAnnual]) {
+          expect(html).toContain(`<td>${money(n)}`);
+        }
+      }
+      for (const d of citizen.handout.dropsAhead) expect(html).toContain(money(d.lossPerMonth));
+      expect(html).toContain(esc(citizen.reportingRules[0].verbatimQuestion));
+      expect(html).toContain("10th of the following month");
+      expect(html).toContain("within 10 calendar days");
+      expect(html).toContain("El Paso County Department");
+      expect(html).toContain(bmT("reports.federalFloorNote"));
+    }
+    expect(screen).toContain('href="tel:7196360000"');
+    expect(screen.includes('id="print"')).toBe(f.surface === "helper");
+    expect(screen.includes("calc-columns")).toBe(f.surface === "helper");
+  }
+});
+
+it("keeps both warnings visible inside the budget at the North Carolina child care cutoff", () => {
+  const { facts } = example({ state: "NC", pay: "26.20", "medicare-stop": true, "continue-anyway": true });
+  const visible = fold(renderCalculatorMain(facts));
+  expect(facts.headline.numbers.bracket).not.toBeNull();
+  expect(visible).toContain(bmT("verdict.notCounted"));
+  expect(visible).toContain(renderMessage(facts.ccdfModelGap!.message, bmT));
+  expect(visible).toContain(money(facts.nextDrop!.lossPerMonth));
+  expect(visible.split(/\s+/).length).toBeLessThanOrEqual(120);
+});
+
+it("gives the helper up to two pinned columns, names heavy weeks and marks a bracket as after the drop", () => {
+  const opts = { surface: "helper", pick: { kind: "pay", amount: 26.2 },
+    pins: [{ kind: "heavy" }, { kind: "pay", amount: 24 }] } as const;
+  const { facts } = example({}, opts);
+  expect(facts.compared?.snapshot.besideDrop).toBeTruthy();
+  expect(facts.pinned).toHaveLength(2);
+  const html = renderCalculatorMain(facts);
+  expect(html).toContain("after the drop");
+  expect(html).toContain("$54,000 – $55,000");
+  expect(html).toContain("Heavy weeks");
+  expect(html).toContain('id="clear-pins"');
+  expect(html).not.toContain('id="pin"');
+  expect(renderMoneyTable(facts).match(/<th scope="col">/g)).toHaveLength(5);
+  expect(renderCalculatorMain({ ...facts, pinned: [] })).toContain('id="pin"');
+  const strip = renderCompareStrip(facts, { typedValue: '"><bad>', typedError: "Too <high>" });
+  expect(strip).toContain('aria-invalid="true"');
+  expect(strip).toContain("Too &lt;high&gt;");
+  expect(strip).not.toContain("<bad>");
+  expect(strip).toContain("Heavy weeks");
+  check(strip);
+  expect(renderReportingCard(example({}, { pick: { kind: "pay", amount: 10 } }).facts)).toBe("");
+});
+
+it("keeps typed comparisons in the household's pay unit when there is no hours chart", () => {
+  for (const [unit, pay] of [["week", "720"], ["month", "3200"], ["year", "38000"]] as const) {
+    const { facts } = example({ pay, unit });
+    const strip = renderCompareStrip(facts, { unit });
+    expect(strip).toContain('id="other-pay"');
+    expect(strip).toContain("/" + unit);
+    expect(strip).not.toContain("/hr");
+    expect(renderCalculatorMain(facts)).not.toContain('id="hours"');
+  }
+});
+
+it("shows five tax rows for exact receipts, including components omitted at zero, and only a badge on legacy data", () => {
+  const { facts, evaluation, setup } = example();
+  const legacy = renderMoneyTable(facts);
+  expect(legacy).toContain('class="bm-chip bm-chip--estimate">new-applicant 2026 baseline');
+  expect(legacy).toContain(bmT("receipt.legacyBaselineNote"));
+  expect(legacy).not.toContain("tax-breakdown");
+  const points = evaluation.curve.points.map(p => ({ ...p, taxes: {
+    totalTaxBeforeCredits: 6240, federalIncomeTax: 1200, employeePayrollTax: 2400, selfEmploymentTax: 0,
+    stateIncomeTax: 2160, localAndOtherTax: 480, repaidAdvancePtc: 0, federalRefundableCredits: 1200,
+    stateRefundableCredits: 0, localRefundableCredits: 0,
+  } }));
+  const input = { setup, pick: { kind: "pay", amount: 22 }, t: bmT,
+    evaluation: { ...evaluation, source: "live", curve: { ...evaluation.curve, points } } } as const;
+  const live = buildVerdictFacts({ ...input, surface: "helper" });
+  const citizen = buildVerdictFacts({ ...input, surface: "citizen" });
+  const html = renderMoneyTable(live);
+  expect(html).not.toContain("baseline");
+  const tax = html.split('<details class="bm-disclosure" id="tax-breakdown">')[1];
+  expect(tax.match(/<th scope="row"/g)).toHaveLength(5);
+  expect(tax).toMatch(/Self-employment tax<\/th>\s*<td>\$0<\/td>/);
+  for (const line of live.now.receipt.lines.find(l => l.id === "taxes")!.subLines!) {
+    expect(tax).toContain(bmT(line.labelKey));
+    expect(tax).toContain(`<td>${money(line.monthly)}`);
+  }
+  for (const f of [citizen, live]) {
+    const screen = renderCalculatorMain(f), handout = renderHandout(f, setup);
+    check(screen + handout);
+    expect(screen).toContain(renderMoneyTable(f));
+    expect(handout).toContain(renderMoneyTable(f, bmT, true));
+    expect(handout).toContain(renderVerdictBand(f));
+    expect(screen).toContain(tax);
+    expect(handout).toContain(tax);
+  }
+});
+
+it("stops on Medicare, routes a missing county number to a descriptive 211 link, and retains the bypass warning", () => {
+  for (const surface of ["citizen", "helper"] as const) {
+    const { facts } = example({ state: "WV", "medicare-stop": true }, { surface });
+    const html = renderCalculatorMain(facts);
+    expect(html).toContain("bm-card--stop");
+    expect(html).toContain("1-800-677-1116");
+    expect(html).toContain("https://www.shiphelp.org");
+    expect(html).toContain('href="tel:211">Call 211');
+    expect(html).toContain(facts.office.statePortal!.agencyName);
+    expect(html).not.toMatch(/bm-chart|bm-band|bm-table/);
+    expect(renderCompareStrip(facts)).toBe("");
+    check(html);
+    const bypass = example({ "medicare-stop": true, "continue-anyway": true }, { surface }).facts;
+    expect(renderCalculatorMain(bypass)).toContain('class="calc-not-counted" role="note"');
+  }
+});
+
+it("shows waitlists without amounts, entry-limit notices only where applicable, and every deferred loss", () => {
+  for (const state of ["NC", "WV", "CO"]) {
+    const { facts } = example({ state });
+    expect(renderCcdfGapNotice(facts).includes("entry limit")).toBe(state !== "CO");
+    const off = example({ state, "childcare-subsidy": false }).facts;
+    expect(renderCcdfGapNotice(off)).toBe("");
+    const notices = renderWaitlistNotices(off);
+    expect(notices.match(/class="bm-notice"/g)).toHaveLength(3);
+    expect(notices).not.toContain("$");
+    expect(renderUnclaimedBands(off)).not.toMatch(/Housing|Head Start|child care/i);
+    check(notices);
+  }
+  const { facts } = example();
+  const d = facts.drops[0];
+  const drops = renderDropList({ ...facts, drops: [{ ...d, isChildcare: true, newFamilyLimitAnnual: 34000,
+    deferral: { reason: "head_start_program_year", until: "renewal", complete: true } }] });
+  expect(drops).toContain('class="bm-deferral">Wait: the end of the next Head Start');
+  expect(drops).toContain("$34,000");
+  expect(drops).toContain(money(d.lossPerMonth));
+});
+
+it("keeps both sharing decisions explicit, handles failure types and escapes untrusted copy", () => {
+  const share = renderShareButtons();
+  for (const key of ["copyWithAnswers", "copyWithAnswersDetail", "copyBlank", "copyBlankDetail"]) expect(share).toContain(bmT("share." + key));
+  expect(renderLoadingState()).toContain('role="status"');
+  for (const code of ["network", "timeout", "upstream_timeout", "upstream_error", "internal", "rate_limited", "busy"] as const) {
+    const html = renderErrorState(code);
+    expect(html).toContain('id="retry"');
+    expect(html).toContain(bmT(code === "rate_limited" ? "errors.rateLimited" : code === "busy" ? "errors.busy" : "errors.other"));
+  }
+  expect(renderErrorState("bad_input", { detail: "<b>oops</b>" })).toContain("&lt;b&gt;oops&lt;/b&gt;");
+  check(renderErrorState("bad_input", { message: { code: "place.territory" } }));
+  check(renderErrorState("bad_input", { detail: "Verify eligibility in the portal" }));
+});
+
+it("uses only shipped classes and clean copy in all 51 states, disclosures, labels and printouts", async () => {
+  const es = bind((await loadCatalog("es-US")).bm);
+  for (const state of STATE_CODES) {
+    const today = renderCalculatorMain(example({ state }).facts);
+    const visible = fold(today);
+    expect(visible.split(/\s+/).length, state + " " + visible).toBeLessThanOrEqual(120);
+    expect(today).toContain("Help you may not be getting");
+    if (state === "NC" || state === "WV") expect(visible).toContain("entry limit");
+    const { setup, facts } = example({ state }, { surface: "helper", pick: { kind: "pay", amount: 20.27 } });
+    check(renderCalculatorMain(facts) + renderHandout(facts, setup) + renderCompareStrip(facts));
+    check(renderSetupSection({ setup, provenance: facts.provenance, stateOptions: [] }));
+    const anon: VerdictFacts = { ...facts, handout: { ...facts.handout, anonymous: true } };
+    check(renderHandout(anon, setup));
+  }
+  const { facts, setup } = example({ state: "CA" }, { t: es, locale: "es-US", pick: { kind: "heavy" } });
+  const translated = renderCalculatorMain(facts, es);
+  expect(translated).toContain(es("share.copyBlank"));
+  expect(translated).toContain(esc(renderMessage(facts.headline.title, es)));
+  check(translated + renderHandout(facts, setup, es));
+  expect(renderMoneyCurve(facts, { t: es })).toContain(es("compare.now"));
+});
+
+it("limits browser APIs, styles and imports to their owners and uses token colors in print too", () => {
+  const dir = new URL(".", import.meta.url);
+  for (const file of readdirSync(dir).filter(n => n.endsWith(".ts") || n === "page.css")) {
+    const source = readFileSync(new URL(file, dir), "utf8");
+    if (!file.endsWith(".test.ts")) {
+      // Include conditional classes and the browser-only shell. Ignore CSS
+      // variables, data attributes and the host element's ID.
+      const names = [...source.matchAll(/(?<![\w-])(bm-[\w-]+)/g)].map(m => m[1]);
+      expect(names.filter(n => n !== "bm-app" && !shipped.has(n)), file).toEqual([]);
+      expect(source).not.toMatch(/\.(?:findLastIndex|toSorted)\(/);
+    }
+    for (const [, path] of source.matchAll(/(?:from\s+|import\s*\(?\s*)["']([^"'\s;]+)["']/g)) {
+      if (file.endsWith(".test.ts") && /^(vitest|node:fs)$/.test(path)) continue;
+      if (file === "main.ts" && ["@hotgap/design-system/styles.css", "./page.css"].includes(path)) continue;
+      expect(path, file).toMatch(/^(?:@hotgap\/core|\.\.\/(?:shared\/html|model\/index)\.js|\.\.\/\.\.\/(?:editor\/api|lib\/(?:copy|dom|format|names|nav|lang|footer|scroll|summary|civicData))\.js|\.\/\w+\.js)$/);
+    }
+    if (file === "main.ts" || file === "page.css" || file.endsWith(".test.ts")) continue;
+    expect(source).not.toMatch(/\b(document|window|location|fetch)\s*[.(]|\bimport\s*["'][^"']*\.css/);
+  }
+  const style = readFileSync(new URL("page.css", dir), "utf8");
+  expect(style).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|white-space:\s*nowrap/i);
+  expect(style).toMatch(/@media \(min-height: 500px\)[^{]*\{[^}]*position: sticky/);
+  for (const [, token] of style.matchAll(/var\((--[\w-]+)/g)) expect(css).toContain(token + ":");
+  for (const selector of ["[data-bm-no-print]", ".calc-no-print", "button", ".bm-skip-link", ".calc-toast",
+    ".calc-household", ".calc-setup", ".calc-strip"]) expect(style.split("@media print")[1]).toContain(selector);
+});

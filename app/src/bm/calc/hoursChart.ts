@@ -1,0 +1,43 @@
+import { bmT, intlLocale } from "../../lib/copy.js";
+import { money } from "../../lib/format.js";
+import { renderMessage, type VerdictFacts, type WeeksPoint } from "../model/index.js";
+import { each, esc, gridlines, linePath, moneyScale, onScale, plotSvg, scrollRegion, when } from "../shared/html.js";
+import { chartPosition, chartTag, monthlyFigures } from "./chart.js";
+
+export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
+  if (!facts.weeks) return "";
+  const { now, firstHours, lastHours, points, headline, landmarkRows } = facts.weeks;
+  const lead = renderMessage(headline, t);
+  const x = (hours: number) => onScale(hours - firstHours, lastHours - firstHours);
+  const figures = (p: WeeksPoint) => monthlyFigures(p.nearSideMonthly, p.keepsMonthly);
+  // A vertical segment at a discontinuity shows both possible answers at those hours.
+  const pairs = points.flatMap(p => (p.nearSideMonthly === null ? [p.keepsMonthly] : [p.nearSideMonthly, p.keepsMonthly])
+    .map(amount => [x(p.hours), amount] as const));
+  const scale = moneyScale(pairs.map(([, amount]) => amount));
+  const path = linePath(pairs.map(([at, amount]) => [at, scale.yOf(amount)]));
+  const hoursLabel = t("setup.hoursLabel");
+  const nowLabel = t("compare.now").toLocaleLowerCase(intlLocale());
+  const ticks = points.filter(p => p.hours > firstHours && p.hours < lastHours && p.hours % 10 === 0);
+  const rows = [...landmarkRows.filter(p => p.hours !== now.hours), now].sort((a, b) => a.hours - b.hours);
+  const at = x(now.hours), y = scale.yOf(now.keepsMonthly);
+  const tag = `${now.hours}h ${nowLabel}: ${figures(now)}`;
+  const kept = t("receipt.totalKept", { who: facts.surface === "citizen" ? "self" : "other" });
+  const caption = `${hoursLabel} · ${kept} · ${t("receipt.eachMonthCol")}`;
+  return `<p>${esc(lead)}</p><figure class="bm-chart bm-chart--scaled">
+    <div class="bm-chart__plot">${gridlines(scale, money)}
+      ${plotSvg(lead + " " + tag, `<path class="bm-chart__line" d="${path}"></path>`)}
+      <div aria-hidden="true"><span class="bm-chart__dot" style="${chartPosition(at, y)}"></span>
+        ${chartTag(at, y, tag, now.nearSideMonthly !== null)}</div>
+    </div>
+    <div class="bm-chart__axis bm-chart__axis--two-lines" aria-hidden="true">
+      <span class="bm-chart__tick" style="--x:0">${esc(firstHours)}h</span>
+      ${each(ticks, p => `<span class="bm-chart__tick bm-chart__optional" style="--x:${x(p.hours)}">${esc(p.hours)}h</span>`)}
+      ${when(lastHours > firstHours, `<span class="bm-chart__tick" style="--x:100">${esc(lastHours)}h</span>`)}
+      <span class="bm-chart__tick bm-chart__tick--second-line" style="--x:50">${esc(hoursLabel)}</span>
+    </div></figure>
+    <div class="bm-table-scroll"${scrollRegion(caption)}><table class="bm-table">
+      <caption class="bm-sr-only">${esc(caption)}</caption>
+      <thead><tr><th scope="col">${esc(hoursLabel)}</th><th scope="col">${esc(kept)} · ${esc(t("receipt.eachMonthCol"))}</th></tr></thead>
+      <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${when(p.hours === now.hours, ", " + esc(nowLabel))}</th><td>${esc(figures(p))}</td></tr>`)}</tbody>
+    </table></div><p class="bm-caption">${esc(t("hours.footnote"))}</p>`;
+}
