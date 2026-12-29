@@ -1,11 +1,11 @@
 import { bmT } from "../../lib/copy.js";
-import { money, reachWord, signedMoney } from "../../lib/format.js";
+import { listOf, money, reachWord, signedMoney } from "../../lib/format.js";
 import {
   buildPlacesHref, parsePlacesUrl, renderMessage, type BmTranslator, type ProfileBarRow,
   type ProfileQuestionCard, type StateProfileViewModel,
 } from "../model/index.js";
 import { dropLine, each, esc, gridlines, linePath, moneyScale, onScale, plotSvg, scrollRegion, when } from "../shared/html.js";
-import { familyLabel, modelGap, payAxis, renderViewTabs, rulesLine, thousands, tryItBand } from "./storyViews.js";
+import { familyLabel, hasCare, modelGap, payAxis, renderViewTabs, rulesLine, thousands, tryItBand } from "./storyViews.js";
 
 const labels = { care: "Child care help", food: "Food help", credits: "Refundable tax credits", cash: "Other cash help" };
 const chips = { known: "bm-chip--known", partial: "bm-chip--partial", not_yet: "bm-chip--unknown" };
@@ -86,8 +86,8 @@ function sources(card: ProfileQuestionCard): string {
   return [...new Set(links)].join(" · ");
 }
 
-function decisions(card: ProfileQuestionCard): string {
-  return `<div class="bm-table-scroll"${scrollRegion(card.question.fallback)}><table class="bm-table places-who-table">
+function decisions(card: ProfileQuestionCard, t: BmTranslator): string {
+  return `<div class="bm-table-scroll"${scrollRegion(renderMessage(card.question, t))}><table class="bm-table places-who-table">
     <thead><tr><th scope="col">Program or cost</th><th scope="col">Who sets the rules or reported the cost</th><th scope="col">Yearly pay limit or cost</th></tr></thead>
     <tbody>${each(card.rows, r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.sublabel ?? "")}</td><td>${esc(r.amountText)}</td></tr>`)}</tbody></table></div>`;
 }
@@ -104,10 +104,11 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
     .filter(note => !rows.some(r => r.status === "not_yet" && r.label === note));
   // The only observed cost in this card carries its own source. Program limits alone do not establish a cost.
   if (isDecisions && !card.citations.length) missing.push("The cost of serving families waiting for child care help.");
-  const gaps = missing.length ? `<p class="places-missing">${unknown ? "" : `<strong>${esc(t("profile.notYetPrefix"))}</strong> `}${esc(missing.join(" "))}</p>` : "";
+  const missingText = card.id === "who_actually_gets_it" ? listOf(missing) : missing.join(" ");
+  const gaps = missingText ? `<p class="places-missing">${unknown ? "" : `<strong>${esc(t("profile.notYetPrefix"))}</strong> `}${esc(missingText)}</p>` : "";
   const rent = vm && card.id === "enough_to_live_on" ? `<p class="bm-caption">The first part of each bar covers rent of ${esc(money(vm.monthlyRent))} a month. The figures show what remains.</p>` : "";
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";
-  const body = isDecisions && !unknown ? decisions(card) : bars(isReach ? rows.slice(1) : rows, t);
+  const body = isDecisions && !unknown ? decisions(card, t) : bars(isReach ? rows.slice(1) : rows, t);
   return `<section class="bm-card bm-profile-card${when(card.wide, " places-profile-card--wide")}${when(unknown, " places-profile-card--unknown")}" data-question="${esc(card.id)}">
     <header class="bm-card__header"><h2 class="bm-card__title">${esc(renderMessage(card.question, t))}</h2>${chip(card.status, t)}</header>
     <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}
@@ -128,7 +129,7 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
     <div class="places-profile-top"><h1 class="bm-page-title">${esc(renderMessage(vm.lead.title, t))}</h1>
     <p class="places-summary">${esc(renderMessage(vm.lead.summary, t))}</p>
     <p class="places-why">${esc(familyLabel(vm.familyId, t))} · ${esc(renderMessage(vm.lead.why, t))}</p></div>
-    ${modelGap([{ name: vm.stateName, ccdfModelStatus: vm.ccdfModelStatus }], t)}
+    ${when(hasCare(vm.familyId), modelGap([{ name: vm.stateName, ccdfModelStatus: vm.ccdfModelStatus }], t))}
     ${renderProfileFigure(vm, t)}
     <div class="bm-profile-grid">${each(vm.questions, q => renderProfileCard(q, t, vm))}</div>
     <p class="places-no-print"><a class="bm-button" id="see-all" href="${esc(all)}">${esc(t("places.seeEveryState"))}</a></p>

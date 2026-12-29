@@ -201,7 +201,7 @@ export function renderWhatToKnow(vm: StoryViewModel, t: BmTranslator = bmT): str
   return card(t("places.whatToKnowTitle"), `<div class="bm-card__body">
     <p><strong>A bigger drop can mean there was more help to lose.</strong> A raise of $1,000 a year costs this family over $1,000 a month in ${n.over1000DropCount} of ${n.totalJurisdictions} places.</p>
     ${when(hasCare(vm.familyId), `<p>In ${n.biggestDropFromCare} places, losing child care help causes the biggest drop.</p>`)}
-    <p>${esc(assumptions(vm.familyId, undefined, t))}</p>${modelGap(vm.allStates, t)}
+    <p>${esc(assumptions(vm.familyId, undefined, t))}</p>${when(hasCare(vm.familyId), modelGap(vm.allStates, t))}
   </div>`);
 }
 
@@ -384,7 +384,7 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
       <div aria-hidden="true">${each(names, n => `<span class="bm-chart__name${when(n.under, " bm-chart__name--under")} ${lineColor(n.position)}" style="--x:${n.x};--y:${n.y}">${esc(n.name)}</span>`)}${pin}</div>
     </div>${payAxis(top)}
     <p class="bm-caption">${esc(listOf(shown.map(s => s.where)))}. ${esc(assumptions(vm.familyId, pair ? undefined : shown[0].ccdfModelStatus, t))} ${esc(rulesLine(vm.provenance, t))}</p>
-    ${modelGap(shown, t)}</figure>`;
+    ${when(hasCare(vm.familyId), modelGap(shown, t))}</figure>`;
 }
 
 export function renderStateDrops(vm: StoryViewModel, t: BmTranslator = bmT): string {

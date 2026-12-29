@@ -112,12 +112,6 @@
   outline-offset: calc(-1 * var(--bm-border-strong));
 }
 
-@media screen {
-  .places-print-tile {
-    display: none;
-  }
-}
-
 .places-figures {
   max-width: 45rem;
 }
@@ -356,7 +350,7 @@
     box-shadow: none;
   }
 
-  .places-root :is([data-bm-no-print], .places-no-print, button, .bm-skip-link, .bm-footer a, .places-toast, .places-strip) {
+  .places-root :is([data-bm-no-print], .places-no-print, button:not(.bm-map__tile), .bm-skip-link, .bm-footer a, .places-toast, .places-strip) {
     display: none !important;
   }
 

@@ -22,7 +22,7 @@ import {
 } from "./csv.js";
 import { renderProfileMain } from "./profileViews.js";
 import { buildShareSvg, saveSharePng } from "./shareImage.js";
-import { familyLabel, publicStory, renderPlacesStrip, renderStoryMain } from "./storyViews.js";
+import { familyLabel, hasCare, publicStory, renderPlacesStrip, renderStoryMain } from "./storyViews.js";
 import { tileNeighbor } from "./tiles.js";
 
 export interface MountPlacesOptions { initialSearch?: string }
@@ -87,13 +87,17 @@ function profileFor(curve: EvaluatedStateCurve, familyId: string, summary: Summa
   // Label them separately instead of comparing that amount with all benefits in the profile.
   const typical = typicalBenchmarks(summary, familyId);
   if (typical) {
-    const line = `the ${summary.fplYear ?? ""} poverty line`;
-    const notes = [
-      `At ${line}, the median across states after rent is ${money(typical.afterRentMonthly)} a month.`,
-      `At ${line}, the median across states for child care help alone is ${money(typical.helpMonthly)} a month.`,
-      `From ${line} to about twice that pay, the median monthly change across states is ${money(typical.gainMonthly)}.`,
-    ];
-    notes.forEach((note, i) => { vm.questions[i].notes = [...vm.questions[i].notes, english(note)]; });
+    const line = summary.fplYear ? `the ${summary.fplYear} poverty line` : "the poverty line";
+    const [rent, help, raise] = vm.questions;
+    const afterRent = typical.afterRentMonthly < 0
+      ? `${money(-typical.afterRentMonthly)} short of rent` : `${money(typical.afterRentMonthly)} left after rent`;
+    const gain = Math.round(typical.gainMonthly);
+    const change = gain ? `${money(Math.abs(gain))} ${gain < 0 ? "less" : "more"}` : "no change";
+    rent.notes = [...rent.notes, english(`At ${line}, the median across states is ${afterRent} each month.`)];
+    if (hasCare(familyId)) {
+      help.notes = [...help.notes, english(`At ${line}, the median across states for child care help alone is ${money(typical.helpMonthly)} a month.`)];
+    }
+    raise.notes = [...raise.notes, english(`From ${line} to about twice that pay, the median monthly change across states is ${change}.`)];
   }
   return vm;
 }
@@ -220,20 +224,6 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
 
   window.addEventListener("popstate", () => {
     if (summary) void draw(read(location.search), "back");
-  }, { signal });
-
-  // Print hides controls. Keep a static copy of the map itself on paper.
-  window.addEventListener("beforeprint", () => {
-    const map = main.querySelector("#map");
-    if (!map || map.querySelector(".places-print-tile")) return;
-    for (const button of map.querySelectorAll("button")) {
-      const tile = h("span", { class: "bm-map__tile places-print-tile", style: button.style.cssText, "aria-hidden": "true" });
-      tile.append(...Array.from(button.childNodes, child => child.cloneNode(true)));
-      map.append(tile);
-    }
-  }, { signal });
-  window.addEventListener("afterprint", () => {
-    for (const tile of main.querySelectorAll(".places-print-tile")) tile.remove();
   }, { signal });
 
   root.addEventListener("keydown", event => {

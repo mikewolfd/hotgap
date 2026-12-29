@@ -8,9 +8,9 @@ import { renderProfileCard, renderProfileMain } from "./profileViews.js";
 
 const summary = loadSummary();
 const rulesMeta = { date: summary.generated.slice(0, 10), version: summary.model?.version ?? null };
-function profile(code: string, familyId = "single-2") {
+function profile(code: string, familyId = "single-2", empirical = stateEmpiricalFor(code)) {
   return buildStateProfileViewModel({ familyId, curve: evaluatedStateCurve(code, familyId), monthlyRent: stateDefaults(code).monthlyRent,
-    empirical: stateEmpiricalFor(code), rulesMeta, t: bmT });
+    empirical, rulesMeta, t: bmT });
 }
 const dirty = "?state=AK&hours=10&kids=3&rent=999&pin=heavy&wage=12#secret";
 const opts = { tryItHref: "/" + dirty, seeAllHref: "/places" + dirty, t: bmT };
@@ -70,6 +70,28 @@ it.each([["DC", "single-3"], ["DC", "married-2"], ["ME", "single-3"]])("never pr
   expect(html.match(/Not yet/g)).toHaveLength(1);
   expect(html).toContain("Small sample in Census records");
   expect(html).not.toMatch(/bm-profile-card__figure|places-bar-amount|>\s*\$?0\s*</);
+});
+
+it("shows the North Carolina entry limit only for profiles that count child care help", () => {
+  for (const familyId of ["single-0", "married-0", "married-1", "married-2", "married-3", "single-2-nosub"]) {
+    expect(renderProfileMain(profile("NC", familyId), opts)).not.toContain("entry limit");
+  }
+  expect(renderProfileMain(profile("NC", "single-2"), opts)).toContain("entry limit");
+});
+
+it("lists all missing participation measures together when state data is unavailable", () => {
+  const card = profile("NC", "single-2", null).questions[4];
+  const html = renderProfileCard(card);
+  expect(html).toContain("Federal earned income tax credit (EITC), Food assistance (SNAP), and Child care assistance");
+  expect(html.match(/Not yet/g)).toHaveLength(1);
+});
+
+it("uses the translated question to label the policy table region", () => {
+  const card = profile("NC").questions[6];
+  const question = "¿Quién puede cambiar las reglas y cuánto costaría?";
+  const html = renderProfileCard(card, (key, params) => key === card.question.key ? question : bmT(key, params));
+  expect(html).toContain(`<h2 class="bm-card__title">${question}</h2>`);
+  expect(html).toContain(`role="region" aria-label="${question}"`);
 });
 
 it("keeps known participation, unknown child care and missing waitlist costs distinct outside Colorado", () => {

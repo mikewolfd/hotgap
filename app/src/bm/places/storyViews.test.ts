@@ -103,6 +103,18 @@ it("uses the selected pay range, one second line, permanent endpoints, and disti
   }
 });
 
+it("shows entry limits only when the story counts child care help", () => {
+  for (const familyId of ["single-0", "married-0", "married-1", "married-2", "married-3", "single-2-nosub"]) {
+    for (const states of [["NC"], ["NC", "WV"]]) {
+      const html = renderStoryMain(story(states, familyId), opts);
+      expect(html).toContain("No child care help");
+      expect(html).not.toContain("entry limit");
+    }
+  }
+  expect(renderStoryMain(country, opts)).toContain("entry limit");
+  expect(renderStoryMain(story(["NC"], "married-dual-2"), opts)).toContain("entry limit");
+});
+
 it("keeps caller and browser answers out of every link and citation, and uses only shipped classes and plain copy", () => {
   for (const vm of [country, story(["NC"]), story(["CO", "WV"]), story([], "single-0"), story(["AK"], "married-dual-3")]) {
     const html = renderStoryMain(vm, opts);
@@ -114,7 +126,7 @@ it("keeps caller and browser answers out of every link and citation, and uses on
       expect(html).toContain('class="bm-notice"');
       expect(html).toContain("entry limit");
     }
-    if (vm.familyId === "single-0") expect(html).not.toContain("child care help covers");
+    if (vm.familyId === "single-0") expect(html).not.toMatch(/child care help covers|entry limit/);
   }
   const strip = renderPlacesStrip({ states: [{ code: "CO", name: '<img src="x">' }],
     families: [{ id: "single-2", label: familyLabel("single-2") }], selectedCodes: [], selectedFamily: "single-2", tryItHref: opts.tryItHref });
@@ -141,5 +153,5 @@ it("keeps browser code in the entry point, restricts imports and design tokens, 
   expect(styles).not.toMatch(/#[\da-f]{3,8}\b|\brgba?\(/i);
   for (const [, token] of styles.matchAll(/var\((--(?:font-)?bm-[\w-]+)/g)) expect(css).toContain(token + ":");
   const print = styles.split("@media print")[1];
-  for (const hide of ["[data-bm-no-print]", ".places-no-print", "button", ".bm-skip-link", ".places-toast", ".places-strip"]) expect(print).toContain(hide);
+  for (const hide of ["[data-bm-no-print]", ".places-no-print", "button:not(.bm-map__tile)", ".bm-skip-link", ".places-toast", ".places-strip"]) expect(print).toContain(hide);
 });
