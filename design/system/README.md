@@ -13,6 +13,10 @@ npm test
 
 The tests open a real browser. If Playwright says it has none, run `npx playwright install chromium`.
 
+## Using the package
+
+Once the consuming project links `@hotgap/design-system`, import `@hotgap/design-system/styles.css` and put `bm-root` on the page or section that uses it. Vite resolves the four local font files relative to the stylesheet. The same Paper tokens are available as `@hotgap/design-system/tokens.json`.
+
 ## One place for each thing
 
 | To change | Edit | It reaches |
@@ -45,6 +49,8 @@ The tests fail if a class has no documentation, an example uses a class that doe
 | File | What it holds to |
 | --- | --- |
 | `stylesheet.test.mjs` | Naming, nothing leaking out, tokens everywhere, no repeats, every contrast ratio |
+| `exports.test.mjs` | Both package imports, the complete stylesheet and the local font files |
+| `mock/primitives.test.mjs` | Setup, timing, evidence, notices and profile cards at different widths and text sizes, plus longer pay scales |
 | `docs.test.mjs` | The docs match the stylesheet. Every dollar figure in them, and every sentence with one, is something the product shows |
 | `data.test.mjs` | The figures are the model's own, read from `pricing/families.json`. And the model is right where the law can be worked out by hand: taxes, the earned income credit and the coverage limits |
 | `mock/system.test.mjs` | The stylesheet by itself: it leaves a host page alone, states look different, combined classes stay readable |

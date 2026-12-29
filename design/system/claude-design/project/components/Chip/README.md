@@ -1,6 +1,6 @@
 # Chip
 
-A small tag that says where a value came from.
+A small tag that says where a value came from. [Provenance](../Provenance/README.md) also shows the three evidence labels for state profiles.
 
 ```html
 <div class="bm-stack">
@@ -13,7 +13,7 @@ A small tag that says where a value came from.
 
 | Class | What it is |
 | --- | --- |
-| `bm-chip` | The base. Always used with one of the two kinds. |
+| `bm-chip` | The base. Pair it with one source or evidence label. |
 | `bm-chip--entered` | The person told us. |
 | `bm-chip--estimate` | We filled it in. |
 

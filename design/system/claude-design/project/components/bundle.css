@@ -153,6 +153,7 @@
 }
 
 .bm-card__title,
+.bm-drawer__summary,
 .bm-disclosure__title {
   color: var(--bm-ink);
   font-size: var(--bm-size-title);
@@ -426,27 +427,42 @@ select.bm-field__input {
   display: none;
 }
 
-/* ---- Chip ---- */
+/* ---- Chips and timing labels ---- */
 
-.bm-chip {
+.bm-chip,
+.bm-deferral {
   display: inline-block;
+  max-width: 100%;
   padding: var(--bm-space-1) var(--bm-space-2);
   border-radius: var(--bm-radius-chip);
   font-size: var(--bm-size-small);
   font-weight: var(--bm-weight-semibold);
   line-height: 1;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.bm-deferral {
+  line-height: 1.35;
+}
+
+.bm-deferral,
+.bm-chip--unknown {
+  background: var(--bm-fill);
+  color: var(--bm-text-soft);
 }
 
 /* ---- Tones, shared by chips and bands ---- */
 
 .bm-chip--entered,
+.bm-chip--known,
 .bm-band--good {
   background: var(--bm-good-fill);
   color: var(--bm-good);
 }
 
 .bm-chip--estimate,
+.bm-chip--partial,
 .bm-band--warn {
   background: var(--bm-warn-fill);
   color: var(--bm-warn);
@@ -488,9 +504,30 @@ select.bm-field__input {
   font-size: var(--bm-size-title);
 }
 
+/* ---- Notice ---- */
+
+.bm-notice {
+  display: grid;
+  gap: var(--bm-space-1);
+  padding: var(--bm-space-3) var(--bm-space-4);
+  border-inline-start: var(--bm-space-1) solid var(--bm-accent);
+  background: var(--bm-paper);
+  color: var(--bm-text);
+  overflow-wrap: anywhere;
+}
+
+.bm-notice > a {
+  justify-self: start;
+  color: var(--bm-accent);
+  font-weight: var(--bm-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ---- Card ---- */
 
-.bm-card {
+.bm-card,
+.bm-drawer {
   border: var(--bm-border-line) solid var(--bm-line);
   border-radius: var(--bm-radius-card);
   background: var(--bm-card);
@@ -534,7 +571,58 @@ select.bm-field__input {
   border: var(--bm-border-strong) solid var(--bm-ink);
 }
 
-/* ---- Disclosure ---- */
+/* ---- State profile: one question per card ---- */
+
+.bm-profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--bm-space-4);
+}
+
+@media (min-width: 44rem), print {
+  .bm-profile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.bm-profile-card {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+}
+
+.bm-profile-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.bm-profile-card .bm-card__title {
+  flex: 1 1 12em;
+}
+
+.bm-profile-card__figure {
+  color: var(--bm-ink);
+  font: var(--bm-weight-bold) var(--bm-size-verdict) / 1.2 var(--font-bm-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-profile-card > .bm-card__footnote {
+  margin-top: auto;
+  border-top: var(--bm-border-line) solid var(--bm-line);
+}
+
+@media print {
+  .bm-profile-grid {
+    gap: var(--bm-space-2);
+  }
+
+  .bm-profile-card > :is(.bm-card__header, .bm-card__body, .bm-card__footnote) {
+    gap: var(--bm-space-1);
+    padding: var(--bm-space-2) var(--bm-space-3);
+  }
+}
+
+/* ---- Disclosure and setup drawer ---- */
 
 .bm-disclosure {
   border-top: var(--bm-border-line) solid var(--bm-line);
@@ -544,7 +632,8 @@ select.bm-field__input {
   border-bottom: var(--bm-border-line) solid var(--bm-line);
 }
 
-.bm-disclosure__summary {
+.bm-disclosure__summary,
+.bm-drawer__summary {
   display: flex;
   align-items: center;
   gap: var(--bm-space-3);
@@ -553,11 +642,13 @@ select.bm-field__input {
   cursor: pointer;
 }
 
-.bm-disclosure__summary::-webkit-details-marker {
+.bm-disclosure__summary::-webkit-details-marker,
+.bm-drawer__summary::-webkit-details-marker {
   display: none;
 }
 
-.bm-disclosure__summary::before {
+.bm-disclosure__summary::before,
+.bm-drawer__summary::before {
   flex-shrink: 0;
   width: 7px;
   height: 7px;
@@ -567,15 +658,26 @@ select.bm-field__input {
   content: "";
 }
 
-.bm-disclosure[open] > .bm-disclosure__summary::before {
+.bm-disclosure[open] > .bm-disclosure__summary::before,
+.bm-drawer[open] > .bm-drawer__summary::before {
   transform: rotate(45deg);
 }
 
-.bm-disclosure__body {
+.bm-disclosure__body,
+.bm-drawer__body {
   display: flex;
   flex-direction: column;
   gap: var(--bm-space-2);
   padding: var(--bm-space-1) var(--bm-space-1) var(--bm-space-4);
+}
+
+.bm-drawer__summary,
+.bm-drawer__body {
+  padding-inline: var(--bm-space-4);
+}
+
+.bm-drawer__summary {
+  border-radius: var(--bm-radius-card);
 }
 
 /* ---- Table ---- */
@@ -586,7 +688,8 @@ select.bm-field__input {
 }
 
 /* Inside, because a card cuts off anything outside it. */
-.bm-table-scroll:focus-visible {
+.bm-table-scroll:focus-visible,
+.bm-drawer__summary:focus-visible {
   outline-offset: -2px;
 }
 
@@ -936,12 +1039,12 @@ select.bm-field__input {
 .bm-chart__axis {
   container-type: inline-size;
   position: relative;
-  height: 1.5em;
+  min-height: 1.5em;
   margin-top: var(--bm-space-2);
 }
 
 .bm-chart__axis--two-lines {
-  height: 3em;
+  min-height: 3em;
 }
 
 .bm-chart__tick {
@@ -950,8 +1053,15 @@ select.bm-field__input {
   translate: calc(var(--x) * -1%);
 }
 
+/* Keep both ends of the scale visible. A long pay label can take another line below. */
 .bm-chart__tick--second-line {
-  top: 1.5em;
+  position: relative;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  padding-top: 1.5em;
+  white-space: normal;
+  text-align: center;
 }
 
 /* With a money scale, whose labels stand outside the plot so no line crosses them. */
@@ -1336,7 +1446,8 @@ select.bm-field__input {
   font-size: var(--bm-size-small);
 }
 
-.bm-footer > a {
+.bm-footer > a,
+.bm-notice > a {
   display: inline-flex;
   align-items: center;
   min-height: var(--bm-hit);

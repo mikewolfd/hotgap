@@ -22,7 +22,7 @@ The parts of a line chart: lines, drops, pins and an axis. MoneyCurve, BestHours
   </div>
   <div class="bm-chart__axis bm-chart__axis--two-lines" aria-hidden="true">
     <span class="bm-chart__tick" style="--x: 0">$0</span>
-    <span class="bm-chart__tick" style="--x: 50">$75k</span>
+    <span class="bm-chart__tick bm-chart__optional" style="--x: 50">$75k</span>
     <span class="bm-chart__tick" style="--x: 100">$150k</span>
     <span class="bm-chart__tick bm-chart__tick--second-line" style="--x: 20">her pay</span>
   </div>
@@ -69,7 +69,7 @@ Anything placed on a chart takes its position from custom properties, as plain n
 
 | Property | Meaning |
 | --- | --- |
-| `--x` | How far across. Yearly pay ÷ 150,000 × 100. |
+| `--x` | How far across. Yearly pay ÷ the highest pay on this curve × 100. |
 | `--y` | How far down from the top. |
 
 ## Accessibility
@@ -82,6 +82,7 @@ Anything placed on a chart takes its position from custom properties, as plain n
 
 - One color per line, everywhere it is mentioned. A drop takes its line's color when there are two.
 - With two lines, name each one beside it. Never send the reader to a legend and back.
-- Show the whole scale, $0 to $150k. Never crop it.
+- Show the whole scale from $0 to the last pay in the data. Use the same maximum for the plot, pins and labels.
+- Keep both endpoints visible at 0 and 100. Use compact thousands on the axis and mark intermediate ticks with `bm-chart__optional` so they can give way on a narrow screen.
 - A label sits at its own value. Never space labels out evenly.
 - Never place a drop by eye. Work it out from the data.

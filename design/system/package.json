@@ -4,6 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "description": "The Benefits Meter design system: HTML and CSS, no framework.",
+  "exports": {
+    "./styles.css": "./benefits-meter.css",
+    "./tokens.json": "./claude-design/project/tokens.json"
+  },
   "scripts": {
     "build": "node extract-states.mjs && node build.mjs && node ../state-profile/build.mjs",
     "pretest": "npm run build",

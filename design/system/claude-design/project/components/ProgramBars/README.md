@@ -42,7 +42,7 @@ One bar per program, showing how far up the pay scale it lasts.
 | `bm-programs__item` | One program. |
 | `bm-programs__name` | Its plain name. |
 | `bm-programs__note` | The name on the family's letter, under it. |
-| `bm-programs__track` | The whole scale, $0 to $150k. |
+| `bm-programs__track` | The whole scale, from $0 to the same upper limit as the chart. |
 | `bm-programs__bar` | How far it lasts. |
 | `bm-programs__bar--off` | Not at this pay. |
 | `bm-programs__bar--could` | Could get, not signed up. |

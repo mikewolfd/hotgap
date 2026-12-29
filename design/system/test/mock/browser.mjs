@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { after } from "node:test";
 import { chromium } from "@playwright/test";
+import { loadPreview } from "../helpers.mjs";
 
 const address = new URL("../../../ultimate/index.html", import.meta.url).href;
 export const shots = fileURLToPath(new URL("shots/", import.meta.url));
@@ -17,6 +18,12 @@ export const desktop = { width: 1280, height: 900 };
 export const phone = { width: 375, height: 667 };
 
 export const blank = async () => (await browser.newContext({ viewport: desktop })).newPage();
+
+export async function preview(name) {
+  const page = await blank();
+  await loadPreview(page, name);
+  return page;
+}
 
 /** A page at `hash`, which holds the answers. `problems` collects script errors and outside requests. */
 export async function open(hash = "", { viewport = desktop, ...options } = {}) {
