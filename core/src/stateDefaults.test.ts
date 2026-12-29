@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { countyName } from "./county.js";
 import { readData } from "./data.js";
-import { stateDefaults } from "./stateDefaults.js";
+import { stateDefaults, stateDefaultsProvenance } from "./stateDefaults.js";
 import { FIPS_TO_USPS, STATE_CODES } from "./states.js";
 
 const json = readData<{ read: string; sources: Record<string, Record<string, string>>; states: Record<string, unknown> }>("state-defaults.json")!;
@@ -15,6 +16,7 @@ describe("state-defaults.json", () => {
       const { countyFips } = stateDefaults(state);
       expect(countyFips, state).toMatch(/^\d{5}$/);
       expect(FIPS_TO_USPS[countyFips.slice(0, 2)], state).toBe(state);
+      expect(countyName(countyFips), state).toBeTruthy();
     }
   });
 
@@ -56,6 +58,22 @@ describe("state-defaults.json", () => {
 });
 
 describe("stateDefaults", () => {
+  it("keeps Capitol's FY2026 rent and uses Hartford County's 2018 NDCP prices in all four bands", () => {
+    // DOL row 09003: $307 / $307 / $244 / $96 weekly, grown to CY2026 at 1.347420.
+    expect(stateDefaults("CT")).toEqual({
+      countyFips: "09110",
+      monthlyRent: 1865,
+      monthlyChildcareInfant: 1793,
+      monthlyChildcareToddler: 1793,
+      monthlyChildcarePreschool: 1425,
+      monthlyChildcareSchoolAge: 561,
+    });
+    const basis = "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)";
+    expect(stateDefaultsProvenance("CT").childcare).toEqual({
+      infant: basis, toddler: basis, preschool: basis, schoolAge: basis,
+    });
+  });
+
   it("returns the state's largest county with its rent", () => {
     // Los Angeles County: HUD FY2026 revised two-bedroom FMR.
     expect(stateDefaults("CA")).toMatchObject({ countyFips: "06037", monthlyRent: 2903 });

@@ -30,21 +30,21 @@
 //   DOL Women's Bureau NDCP (MCInfant/MCToddler/MCPreschool/MCSA) -> monthlyChildcare{Infant,Toddler,Preschool,SchoolAge}
 //   BLS ECI wages & salaries, private industry       -> NDCP study year -> 2026 dollars
 //
-// Usage: node scripts/build-state-defaults.mjs [--out=path]
-//   STATE_DEFAULTS_CACHE=<dir>  where the three downloads are kept (default: a
-//                     stable directory under the OS temp dir), so a re-run
-//                     skips them — the NDCP workbook alone is 35 MB.
-//   ZYTE_TOKEN=<token>  huduser.gov answers a plain request with an empty
-//                     HTTP 202 bot challenge. The other two publishers serve
-//                     the file directly and never touch Zyte.
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+// Usage: node scripts/build-state-defaults.mjs [--out=path] [--reuse-fmr] [--eci-through=2026Q2]
+//   --reuse-fmr keeps the committed FY2026 rents when HUD challenges a direct
+//   download. --eci-through=2026Q2 reproduces the wage vintage in reach.json.
+//   STATE_DEFAULTS_CACHE=<dir> overrides the download cache under the OS temp dir.
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-// The one state list (plain node strips the types; Node 22.18+).
+import { tsImport } from "tsx/esm/api";
 import { FIPS_TO_USPS, STATE_CODES } from "../core/src/states.ts";
 import { fetchToFile, outputPath, parseArgs, unzipEntry, writeStamped } from "./lib/builder.mjs";
 import { ECI_SERIES, average, calendarYear, projectCy2026, quarterlyValues } from "./lib/eci.mjs";
+
+// Resolve county.ts's .js imports against the TypeScript sources before a build.
+const { countyName, ctRegionToLegacyCounty } = await tsImport("../core/src/county.ts", import.meta.url);
 
 const SOURCE = {
   countyPop: "https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/counties/totals/co-est2024-alldata.csv",
@@ -60,51 +60,37 @@ const SOURCE = {
 
 const CACHE = process.env.STATE_DEFAULTS_CACHE || join(tmpdir(), "hotgap-state-defaults");
 
-/**
- * Downloads `url` to `CACHE/name` once. `zipped` files are checked for the
- * "PK" magic: huduser.gov answers a plain request with an empty HTTP 202 bot
- * challenge rather than an error, so "it returned something" is not a test.
- * Those go through Zyte, which needs ZYTE_TOKEN in the environment.
- */
+/** Cache direct publisher downloads only. An HTTP 202 from HUD may have an empty body. */
 async function download(url, name, { zipped = false } = {}) {
   mkdirSync(CACHE, { recursive: true });
   const dest = join(CACHE, name);
-  if (existsSync(dest) && statSync(dest).size > 0) {
-    process.stderr.write(`  cached  ${name}  (${(statSync(dest).size / 1e6).toFixed(1)} MB)\n`);
+  const part = `${dest}.part`;
+  const ok = (path) => {
+    if (!statSync(path).size) return false;
+    if (!zipped) return true;
+    const fd = openSync(path, "r");
+    const magic = Buffer.alloc(2);
+    try {
+      readSync(fd, magic, 0, 2, 0);
+      return magic.toString("latin1") === "PK";
+    } finally {
+      closeSync(fd);
+    }
+  };
+  if (existsSync(dest) && ok(dest)) {
+    process.stderr.write(`  cached  ${name}\n`);
     return dest;
   }
-  const part = `${dest}.part`;
-  const magic = (p) => { const fd = openSync(p, "r"); const b = Buffer.alloc(2); readSync(fd, b, 0, 2, 0); closeSync(fd); return b.toString("latin1"); };
-  const ok = (p) => statSync(p).size > 0 && (!zipped || magic(p) === "PK");
-
   try {
     const res = await fetchToFile(url, part);
-    if (!ok(part)) throw new Error(`HTTP ${res.status} with no usable body (bot challenge?)`);
+    if (!ok(part)) throw new Error(`HTTP ${res.status} with no usable body`);
     renameSync(part, dest);
     process.stderr.write(`  fetched ${name}  (${(statSync(dest).size / 1e6).toFixed(1)} MB)\n`);
     return dest;
   } catch (err) {
     rmSync(part, { force: true });
-    if (!process.env.ZYTE_TOKEN) {
-      throw new Error(`${url} did not serve the file (${err.message}) and ZYTE_TOKEN is not set, so it cannot be fetched through Zyte either.`);
-    }
-    process.stderr.write(`  direct fetch of ${name} failed (${err.message}); retrying through Zyte\n`);
-    const res = await fetch("https://api.zyte.com/v1/extract", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Basic ${Buffer.from(`${process.env.ZYTE_TOKEN}:`).toString("base64")}`,
-      },
-      body: JSON.stringify({ url, httpResponseBody: true }),
-    });
-    if (!res.ok) throw new Error(`Zyte HTTP ${res.status} for ${url}`);
-    const json = await res.json();
-    if (!json.httpResponseBody) throw new Error(`Zyte returned no body for ${url}`);
-    writeFileSync(part, Buffer.from(json.httpResponseBody, "base64"));
-    if (!ok(part)) { rmSync(part, { force: true }); throw new Error(`Zyte body for ${url} is not the expected file`); }
-    renameSync(part, dest);
-    process.stderr.write(`  fetched ${name} via Zyte  (${(statSync(dest).size / 1e6).toFixed(1)} MB)\n`);
-    return dest;
+    const hint = url === SOURCE.fmr ? " Use --reuse-fmr to keep the committed FY2026 rents." : "";
+    throw new Error(`${url}: ${err.message}.${hint}`, { cause: err });
   }
 }
 
@@ -351,14 +337,19 @@ async function fetchEci() {
  * CY2026 — the arithmetic in scripts/lib/eci.mjs, which build-reach.mjs also
  * uses to carry the reach ladders to 2026 dollars.
  */
-function eciFactors(eci) {
-  const v = eci.values;
+function eciFactors(eci, through) {
+  const v = { ...eci.values };
+  if (through !== undefined) {
+    const quarter = /^2026Q([1-4])$/.exec(through)?.[1];
+    if (!quarter || !v[`2026-${quarter}`]) throw new Error(`Unavailable ECI cutoff: ${through}`);
+    for (let q = Number(quarter) + 1; q <= 4; q++) delete v[`2026-${q}`];
+  }
   const cyAverage = (year) => average(calendarYear(v, year));
   const { latest, prior, yoy, target, to } = projectCy2026(v);
 
   process.stderr.write(
     `ECI ${ECI_SERIES} (${eci.live ? "live, api.bls.gov v2" : "offline fallback, fetched 2026-09-15"})\n` +
-    `  latest published: ${latest.y}Q${latest.q} = ${v[`${latest.y}-${latest.q}`]} vs ${latest.y - 1}Q${latest.q} = ${prior} -> 12-month rate ${((yoy - 1) * 100).toFixed(3)}%\n` +
+    `  latest used: ${latest.y}Q${latest.q} = ${v[`${latest.y}-${latest.q}`]} vs ${latest.y - 1}Q${latest.q} = ${prior} -> 12-month rate ${((yoy - 1) * 100).toFixed(3)}%\n` +
     `  CY2026: ${target.map((t) => `${t.value.toFixed(3)}${t.projected ? "*" : ""}`).join(" / ")} -> avg ${to.toFixed(3)}   (* projected at the 12-month rate)\n`,
   );
 
@@ -372,8 +363,9 @@ function eciFactors(eci) {
       twelveMonthRate: Number(((yoy - 1) * 100).toFixed(3)),
       method:
         "BLS Employment Cost Index, wages and salaries, private industry workers (index, not seasonally adjusted). " +
-        "Calendar-year average of the four quarterly index values, NDCP study year -> CY2026; quarters not yet published are " +
-        `extrapolated from the same quarter of the prior year at the latest published 12-month rate (${((yoy - 1) * 100).toFixed(3)}%). ` +
+        "Calendar-year average of the four quarterly index values, NDCP study year -> CY2026. " +
+        (through ? `Quarters after ${through} are ` : "Quarters not yet published are ") +
+        `extrapolated from the same quarter of the prior year at the 12-month rate through ${latest.y}Q${latest.q} (${((yoy - 1) * 100).toFixed(3)}%). ` +
         (eci.live
           ? `Fetched live from ${SOURCE.eci}.`
           : `${SOURCE.eci} did not serve the series on this run (it caps unregistered callers at 25 requests a day), so the quarterly values fetched from it on 2026-09-15 and compiled into scripts/build-state-defaults.mjs were used instead. crossCheck is what tests them: it is computed here and compared against a factor another builder derived from a live fetch.`),
@@ -411,10 +403,16 @@ const usd = (v) => `$${Math.round(v).toLocaleString("en-US")}`;
 // ---------------------------------------------------------------------- main
 
 const argv = parseArgs();
-const outPath = outputPath(argv, new URL("../core/data/state-defaults.json", import.meta.url));
+if ("eci-through" in argv && !argv["eci-through"]) throw new Error("Supply a quarter, e.g. --eci-through=2026Q2");
+const defaultsPath = new URL("../core/data/state-defaults.json", import.meta.url);
+const outPath = outputPath(argv, defaultsPath);
+const priorFmr = "reuse-fmr" in argv ? JSON.parse(readFileSync(defaultsPath, "utf8")) : null;
+if (priorFmr && priorFmr.sources.monthlyRent.url !== SOURCE.fmr) {
+  throw new Error("The committed rent schedule does not match the FY2026 revised FMR source");
+}
 const started = Date.now();
 
-const { factor, meta: eciMeta } = eciFactors(await fetchEci());
+const { factor, meta: eciMeta } = eciFactors(await fetchEci(), argv["eci-through"]);
 
 // A cross-check, not an input. scripts/build-reach.mjs runs this same
 // arithmetic to CY2024 to carry the reach ladders into 2026 dollars, off a
@@ -432,16 +430,11 @@ eciMeta.crossCheck =
 process.stderr.write(`  cross-check: ${eciMeta.crossCheck}\n`);
 
 process.stderr.write(`downloads (cache: ${CACHE})\n`);
-const [popCsv, fmrXlsx, ndcpXlsx] = [
-  await download(SOURCE.countyPop, "co-est2024-alldata.csv"),
-  await download(SOURCE.fmr, "FY26_FMRs_revised.xlsx", { zipped: true }),
-  await download(SOURCE.ndcp, "ndcp.xlsx", { zipped: true }),
-];
-
+const popCsv = await download(SOURCE.countyPop, "co-est2024-alldata.csv");
 const counties = mostPopulousCounties(popCsv);
-const rentRows = fairMarketRents(fmrXlsx);
+const rentRows = priorFmr ? null : fairMarketRents(await download(SOURCE.fmr, "FY26_FMRs_revised.xlsx", { zipped: true }));
+const ndcpXlsx = await download(SOURCE.ndcp, "ndcp.xlsx", { zipped: true });
 const { latest: bands, firstYear, lastYear } = await childcarePrices(ndcpXlsx);
-const preschool = bands.preschool;
 
 // Every county's own most recent price for each band, in 2026 dollars,
 // grouped by state — the pool both fallbacks draw on.
@@ -465,21 +458,34 @@ const basis = {};
 const yearsUsed = new Set();
 for (const state of [...STATE_CODES].sort()) {
   const { fips } = counties[state];
-  states[state] = { countyFips: fips, monthlyRent: countyRent(rentRows.get(fips), fips) };
+  const prior = priorFmr?.states[state];
+  if (priorFmr && (prior?.countyFips !== fips || !Number.isInteger(prior.monthlyRent) || prior.monthlyRent <= 0)) {
+    throw new Error(`${state}: no matching committed FY2026 rent for ${fips}`);
+  }
+  states[state] = { countyFips: fips, monthlyRent: priorFmr ? prior.monthlyRent : countyRent(rentRows.get(fips), fips) };
+
+  // DOL's study years predate the planning regions used for population and rent.
+  const ndcpFips = ctRegionToLegacyCounty(fips);
+  let crosswalk = "";
+  if (ndcpFips !== fips) {
+    const name = countyName(ndcpFips);
+    if (!name) throw new Error(`Missing legacy county name for ${ndcpFips}`);
+    crosswalk = ` (${fips} ${counties[state].name} → ${ndcpFips} ${name})`;
+  }
   basis[state] = {};
   for (const band of Object.keys(AGE_BANDS)) {
     // The county's own price first: it is the household the row describes.
     // Then the state's median county, then the national median — each a wider
     // circle around the same household, never a different one if we can help it.
-    const own = bands[band].get(fips);
-    const middle = medianCounty(byState[band][state] ?? []);
+    const own = bands[band].get(ndcpFips);
+    const middle = own ? null : medianCounty(byState[band][state] ?? []);
     let rule, years, price;
     if (own) [rule, years, price] = ["county", [own.year], monthly2026(own.weekly, own.year, factor)];
     else if (middle) [rule, years, price] = ["stateMedianCounty", middle.years, middle.price];
     else [rule, years, price] = ["nationalMedian", [lastYear], nationalMedian[band]];
     for (const y of years) yearsUsed.add(y);
     states[state][BAND_KEY[band]] = Math.round(price);
-    basis[state][band] = `${rule} ${years.join("/")}`;
+    basis[state][band] = `${rule} ${years.join("/")}${own ? crosswalk : ""}`;
   }
 }
 
@@ -493,11 +499,21 @@ const factors = Object.fromEntries([...yearsUsed].sort().map((y) => [String(y), 
 
 // New England is the only place a county is not one FMR row. Describe what the
 // weighting actually did rather than asserting it from memory.
-const spanning = Object.entries(states)
-  .map(([state, { countyFips }]) => ({ state, countyFips, rows: rentRows.get(countyFips), rent: states[state].monthlyRent }))
-  .filter((c) => c.rows.length > 1);
-const varied = spanning.filter((c) => new Set(c.rows.map((r) => r.fmr2)).size > 1);
-const flat = spanning.filter((c) => new Set(c.rows.map((r) => r.fmr2)).size === 1);
+function rentNote() {
+  if (priorFmr) return priorFmr.sources.monthlyRent.note;
+  const spanning = Object.entries(states)
+    .map(([state, { countyFips }]) => ({ state, countyFips, rows: rentRows.get(countyFips), rent: states[state].monthlyRent }))
+    .filter((c) => c.rows.length > 1);
+  const varied = spanning.filter((c) => new Set(c.rows.map((r) => r.fmr2)).size > 1);
+  const flat = spanning.filter((c) => new Set(c.rows.map((r) => r.fmr2)).size === 1);
+  return (
+    "The revised schedule supersedes HUD's first FY2026 file (FY26_FMRs.xlsx); the column read is the two-bedroom rent, fmr_2. " +
+    "In the six New England states HUD publishes FMRs by town, not by county, and a county can span two or three FMR areas. " +
+    "Those counties take the population-weighted mean of their town rows using HUD's own pop2023 column, rounded to the dollar: " +
+    varied.map((c) => `${c.state} ${c.countyFips} (${[...new Set(c.rows.map((r) => r.fmr2))].sort((a, b) => a - b).map(usd).join("/")} across ${c.rows.length} town rows -> ${c.rent})`).join(", ") +
+    `. ${flat.map((c) => `${c.state} ${c.countyFips}`).join(", ")} are single-valued across their town rows. Every other state's county is one row.`
+  );
+}
 
 const body = {
   sources: {
@@ -518,16 +534,11 @@ const body = {
       url: SOURCE.fmr,
       index: SOURCE.fmrIndex,
       vintage: "FY2026 revised schedule (effective 2025-10-01)",
-      note:
-        "The revised schedule supersedes HUD's first FY2026 file (FY26_FMRs.xlsx); the column read is the two-bedroom rent, fmr_2. " +
-        "In the six New England states HUD publishes FMRs by town, not by county, and a county can span two or three FMR areas. " +
-        "Those counties take the population-weighted mean of their town rows using HUD's own pop2023 column, rounded to the dollar: " +
-        varied.map((c) => `${c.state} ${c.countyFips} (${[...new Set(c.rows.map((r) => r.fmr2))].sort((a, b) => a - b).map(usd).join("/")} across ${c.rows.length} town rows -> ${c.rent})`).join(", ") +
-        `. ${flat.map((c) => `${c.state} ${c.countyFips}`).join(", ")} are single-valued across their town rows. Every other state's county is one row.`,
-      access: "huduser.gov answers a plain request with an empty HTTP 202 bot challenge; scripts/build-state-defaults.mjs fetches this file through a proxy.",
+      note: rentNote(),
+      access: priorFmr ? "Reused the committed FY2026 rents for the same county codes with --reuse-fmr." : "HUD revised workbook.",
     },
     monthlyChildcare: {
-      what: "Price of center-based care in that same county, in whole 2026 dollars per month, for each of the NDCP's age bands: monthlyChildcareInfant (0-23 months), monthlyChildcareToddler (24-35), monthlyChildcarePreschool (36-60, not yet in school) and monthlyChildcareSchoolAge (in school; the full-time weekly rate for a school-age child, i.e. wraparound care). NDCP Technical Report, September 2024, p. 6.",
+      what: "Price of center-based care in the selected county (in Connecticut, the legacy county with the largest land overlap), in whole 2026 dollars per month, for each of the NDCP's age bands: monthlyChildcareInfant (0-23 months), monthlyChildcareToddler (24-35), monthlyChildcarePreschool (36-60, not yet in school) and monthlyChildcareSchoolAge (in school; the full-time weekly rate for a school-age child, i.e. wraparound care). NDCP Technical Report, September 2024, p. 6.",
       publisher: "U.S. Department of Labor, Women's Bureau, National Database of Childcare Prices (NDCP), variables MCInfant, MCToddler, MCPreschool, MCSA (median weekly full-time price).",
       url: SOURCE.ndcp,
       index: SOURCE.ndcpIndex,
@@ -536,13 +547,7 @@ const body = {
       fallback:
         "The county's own price where it has one. Where it does not, the median across the state's counties (each at its own most recent year); where the state has no center-based price in any year, the median of the " +
         `${lastYear} cross-section (preschool: ${national.preschool.length.toLocaleString("en-US")} counties, ${usd(nationalMedian.preschool)}/month). ` +
-        (statesOn("stateMedianCounty").length
-          ? `On the state-median rule: ${statesOn("stateMedianCounty").join(", ")}. ` +
-            (basis.CT?.preschool.startsWith("stateMedianCounty") && preschool.has("09003")
-              ? `The NDCP is built on the eight pre-2022 Connecticut counties, so the ${counties.CT.name} has no row of its own; Hartford County (09003), which that region largely replaces, ` +
-                `is ${usd(monthly2026(preschool.get("09003").weekly, preschool.get("09003").year, factor))} on the same arithmetic against the ${usd(states.CT.monthlyChildcarePreschool)} the state median gives. `
-              : "")
-          : "") +
+        (statesOn("stateMedianCounty").length ? `On the state-median rule: ${statesOn("stateMedianCounty").join(", ")}. ` : "") +
         (statesOn("nationalMedian").length
           ? `On the national-median rule, because the NDCP publishes no center-based price for them in any year: ${statesOn("nationalMedian").join(", ")}.`
           : ""),
@@ -555,7 +560,7 @@ const body = {
   childcareBasis: {
     note:
       "Which rule produced each state's childcare price, band by band, and the NDCP study year behind it. " +
-      "'county' is the most populous county's own MCPreschool — the household the row describes. " +
+      "'county' uses the selected county's price for that age band. Connecticut lists the planning region and its largest overlapping 2020 county. " +
       "'stateMedianCounty' and 'nationalMedian' are the fallbacks, in that order; see sources.monthlyChildcare.fallback.",
     counts: ruleCounts,
     countsByBand: bandCounts,

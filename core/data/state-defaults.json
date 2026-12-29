@@ -1,5 +1,5 @@
 {
- "read": "2026-09-16",
+ "read": "2026-12-29",
  "sources": {
   "countyFips": {
    "what": "Most populous county (or county equivalent) in each state; DC is the District itself.",
@@ -16,16 +16,16 @@
    "index": "https://www.huduser.gov/portal/datasets/fmr.html",
    "vintage": "FY2026 revised schedule (effective 2025-10-01)",
    "note": "The revised schedule supersedes HUD's first FY2026 file (FY26_FMRs.xlsx); the column read is the two-bedroom rent, fmr_2. In the six New England states HUD publishes FMRs by town, not by county, and a county can span two or three FMR areas. Those counties take the population-weighted mean of their town rows using HUD's own pop2023 column, rounded to the dollar: MA 25017 ($2,351/$2,941 across 54 town rows -> 2825), ME 23005 ($1,833/$2,130 across 28 town rows -> 2082), NH 33011 ($1,698/$2,037/$2,127 across 31 town rows -> 2058). CT 09110, RI 44007, VT 50007 are single-valued across their town rows. Every other state's county is one row.",
-   "access": "huduser.gov answers a plain request with an empty HTTP 202 bot challenge; scripts/build-state-defaults.mjs fetches this file through a proxy."
+   "access": "Reused the committed FY2026 rents for the same county codes with --reuse-fmr."
   },
   "monthlyChildcare": {
-   "what": "Price of center-based care in that same county, in whole 2026 dollars per month, for each of the NDCP's age bands: monthlyChildcareInfant (0-23 months), monthlyChildcareToddler (24-35), monthlyChildcarePreschool (36-60, not yet in school) and monthlyChildcareSchoolAge (in school; the full-time weekly rate for a school-age child, i.e. wraparound care). NDCP Technical Report, September 2024, p. 6.",
+   "what": "Price of center-based care in the selected county (in Connecticut, the legacy county with the largest land overlap), in whole 2026 dollars per month, for each of the NDCP's age bands: monthlyChildcareInfant (0-23 months), monthlyChildcareToddler (24-35), monthlyChildcarePreschool (36-60, not yet in school) and monthlyChildcareSchoolAge (in school; the full-time weekly rate for a school-age child, i.e. wraparound care). NDCP Technical Report, September 2024, p. 6.",
    "publisher": "U.S. Department of Labor, Women's Bureau, National Database of Childcare Prices (NDCP), variables MCInfant, MCToddler, MCPreschool, MCSA (median weekly full-time price).",
    "url": "https://www.dol.gov/sites/dolgov/files/WB/media/nationaldatabaseofchildcareprices.xlsx",
    "index": "https://www.dol.gov/agencies/wb/topics/childcare/price-by-age-care-setting",
    "vintage": "NDCP study years 2008-2018; each state's county contributes its own most recent year with a price. See childcareBasis for which year that is, state by state.",
    "arithmetic": "weekly price x 52 / 12 = monthly, then x the BLS Employment Cost Index factor from that study year to CY2026 (see eci), rounded to the dollar.",
-   "fallback": "The county's own price where it has one. Where it does not, the median across the state's counties (each at its own most recent year); where the state has no center-based price in any year, the median of the 2018 cross-section (preschool: 2,360 counties, $730/month). On the state-median rule: CT. The NDCP is built on the eight pre-2022 Connecticut counties, so the Capitol Planning Region has no row of its own; Hartford County (09003), which that region largely replaces, is $1,425 on the same arithmetic against the $1,416 the state median gives. On the national-median rule, because the NDCP publishes no center-based price for them in any year: IN, NM.",
+   "fallback": "The county's own price where it has one. Where it does not, the median across the state's counties (each at its own most recent year); where the state has no center-based price in any year, the median of the 2018 cross-section (preschool: 2,360 counties, $730/month). On the national-median rule, because the NDCP publishes no center-based price for them in any year: IN, NM.",
    "note": "DOL's derived 'Childcare Prices by Age of Children and Care Setting' table (Data-Table-2023.xlsx) was NOT used: for the states the NDCP leaves blank in 2018 it carries the weekly price in an annual column, giving Denver County a $36,101/year preschool price and a $693,417/year home-based price."
   }
  },
@@ -42,7 +42,7 @@
    ]
   },
   "twelveMonthRate": 3.138,
-  "method": "BLS Employment Cost Index, wages and salaries, private industry workers (index, not seasonally adjusted). Calendar-year average of the four quarterly index values, NDCP study year -> CY2026; quarters not yet published are extrapolated from the same quarter of the prior year at the latest published 12-month rate (3.138%). Fetched live from https://api.bls.gov/publicAPI/v2/timeseries/data/.",
+  "method": "BLS Employment Cost Index, wages and salaries, private industry workers (index, not seasonally adjusted). Calendar-year average of the four quarterly index values, NDCP study year -> CY2026. Quarters after 2026Q2 are extrapolated from the same quarter of the prior year at the 12-month rate through 2026Q2 (3.138%). Fetched live from https://api.bls.gov/publicAPI/v2/timeseries/data/.",
   "crossCheck": "CY2024 -> CY2026 on this same arithmetic is 1.067533, the factor core/data/reach.json applies to the reach ladders.",
   "factors": {
    "2012": 1.548866,
@@ -53,31 +53,26 @@
   }
  },
  "childcareBasis": {
-  "note": "Which rule produced each state's childcare price, band by band, and the NDCP study year behind it. 'county' is the most populous county's own MCPreschool — the household the row describes. 'stateMedianCounty' and 'nationalMedian' are the fallbacks, in that order; see sources.monthlyChildcare.fallback.",
+  "note": "Which rule produced each state's childcare price, band by band, and the NDCP study year behind it. 'county' uses the selected county's price for that age band. Connecticut lists the planning region and its largest overlapping 2020 county. 'stateMedianCounty' and 'nationalMedian' are the fallbacks, in that order; see sources.monthlyChildcare.fallback.",
   "counts": {
-   "county": 48,
-   "stateMedianCounty": 1,
+   "county": 49,
    "nationalMedian": 2
   },
   "countsByBand": {
    "infant": {
-    "county": 48,
-    "stateMedianCounty": 1,
+    "county": 49,
     "nationalMedian": 2
    },
    "toddler": {
-    "county": 48,
-    "stateMedianCounty": 1,
+    "county": 49,
     "nationalMedian": 2
    },
    "preschool": {
-    "county": 48,
-    "stateMedianCounty": 1,
+    "county": 49,
     "nationalMedian": 2
    },
    "schoolAge": {
-    "county": 48,
-    "stateMedianCounty": 1,
+    "county": 49,
     "nationalMedian": 2
    }
   },
@@ -119,10 +114,10 @@
     "schoolAge": "county 2015"
    },
    "CT": {
-    "infant": "stateMedianCounty 2018",
-    "toddler": "stateMedianCounty 2018",
-    "preschool": "stateMedianCounty 2018",
-    "schoolAge": "stateMedianCounty 2018"
+    "infant": "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)",
+    "toddler": "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)",
+    "preschool": "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)",
+    "schoolAge": "county 2018 (09110 Capitol Planning Region → 09003 Hartford County)"
    },
    "DC": {
     "infant": "county 2012",
@@ -442,9 +437,9 @@
   "CT": {
    "countyFips": "09110",
    "monthlyRent": 1865,
-   "monthlyChildcareInfant": 1781,
-   "monthlyChildcareToddler": 1781,
-   "monthlyChildcarePreschool": 1416,
+   "monthlyChildcareInfant": 1793,
+   "monthlyChildcareToddler": 1793,
+   "monthlyChildcarePreschool": 1425,
    "monthlyChildcareSchoolAge": 561
   },
   "DC": {
