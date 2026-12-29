@@ -1,0 +1,321 @@
+import {
+  axisSpec, childcareMonthlyFor, countyName, DEFAULT_HOURS, fromAnnual, PAY_UNITS, rawAnswersFromFlags,
+  stateDefaults, stateDefaultsProvenance, validateAnswers, zipToCounty, zipToState,
+} from "@hotgap/core";
+import type { HouseholdAnswers, HouseholdFlags, ImmigrationStatus, PayUnit, StateDefaults } from "@hotgap/core";
+import type { BmMessage } from "./index.js";
+import { withContext } from "./index.js";
+
+export type ProvenanceTag = "entered" | "estimate";
+
+export interface ProvenanceEntry {
+  tag: ProvenanceTag;
+  basis: BmMessage | null;
+}
+
+export interface SetupProvenance {
+  place: ProvenanceEntry;
+  household: ProvenanceEntry;
+  medicareStop: ProvenanceEntry;
+  pay: ProvenanceEntry;
+  hours: ProvenanceEntry;
+  currentHelp: ProvenanceEntry;
+  rent: ProvenanceEntry;
+  childcare: ProvenanceEntry;
+}
+
+export interface SetupState {
+  zip: string;
+  state: string;
+  countyFips: string | null;
+  countyName: string | null;
+
+  married: boolean;
+  childCount: number;
+  childAges: (number | null)[];
+
+  medicareStop: boolean | null;
+  continueAnyway: boolean;
+
+  payAmount: string;
+  payUnit: PayUnit;
+  hoursPerWeek: number | null;
+  heavyHours: number | null;
+
+  getsSnap: boolean;
+  getsChildcareSubsidy: boolean;
+  ccdfEnrolled: boolean;
+  getsMedicaid: boolean;
+  getsWic: boolean;
+  getsHousing: boolean;
+  getsTanf: boolean;
+
+  monthlyRent: number | null;
+  monthlyChildcare: number | null;
+
+  age: number;
+  spouseAge: number | null;
+  youDisabled: boolean;
+  spouseDisabled: boolean;
+  childDisabled: boolean[];
+  spouseAnnualEarnings: number;
+  ssdiMonthly: number;
+  childSupportMonthly: number;
+  unemploymentMonthly: number;
+  selfEmployed: boolean;
+  savings: number;
+  youStatus: ImmigrationStatus;
+  spouseStatus: ImmigrationStatus;
+  youYearsInUs: number | null;
+  spouseYearsInUs: number | null;
+  getsHeadStart: boolean;
+  getsEnergyAssistance: boolean;
+  heatInRent: boolean;
+  hasEmployerCoverage: boolean;
+
+  userEnteredRent: boolean;
+  userEnteredChildcare: boolean;
+  userEnteredHours: boolean;
+  confirmedCurrentHelp: boolean;
+}
+
+export interface SetupValidationError {
+  field:
+    | "zip" | "state" | "childAges" | "medicareStop" | "payAmount"
+    | "hoursPerWeek" | "heavyHours" | "monthlyRent" | "monthlyChildcare"
+    | "age" | "spouseAge" | "spouseAnnualEarnings" | "savings"
+    | "ssdiMonthly" | "childSupportMonthly" | "unemploymentMonthly"
+    | "youYearsInUs" | "spouseYearsInUs" | "confirmedCurrentHelp" | "youStatus" | "spouseStatus";
+  index?: number;
+  message: BmMessage;
+}
+
+export type SetupValidationResult =
+  | { ok: true; flags: HouseholdFlags; answers: HouseholdAnswers; provenance: SetupProvenance }
+  | { ok: false; errors: readonly SetupValidationError[]; provenance: SetupProvenance };
+
+export function emptySetup(): SetupState {
+  return {
+    zip: "", state: "", countyFips: null, countyName: null,
+    married: false, childCount: 0, childAges: [], childDisabled: [],
+    medicareStop: null, continueAnyway: false,
+    payAmount: "", payUnit: "hour", hoursPerWeek: null, heavyHours: null,
+    getsSnap: false, getsChildcareSubsidy: false, ccdfEnrolled: false, getsMedicaid: false,
+    getsWic: false, getsHousing: false, getsTanf: false, confirmedCurrentHelp: false,
+    monthlyRent: null, monthlyChildcare: null, age: 30, spouseAge: null,
+    youDisabled: false, spouseDisabled: false, spouseAnnualEarnings: 0,
+    ssdiMonthly: 0, childSupportMonthly: 0, unemploymentMonthly: 0, selfEmployed: false, savings: 0,
+    youStatus: "citizen", spouseStatus: "citizen", youYearsInUs: null, spouseYearsInUs: null,
+    getsHeadStart: false, getsEnergyAssistance: false, heatInRent: false, hasEmployerCoverage: false,
+    userEnteredRent: false, userEnteredChildcare: false, userEnteredHours: false,
+  };
+}
+
+export function withChildCount(s: SetupState, childCount: number): SetupState {
+  if (!Number.isInteger(childCount) || childCount < 0 || childCount > 6) throw new RangeError("childCount");
+  return { ...s, childCount,
+    childAges: Array.from({ length: childCount }, (_, i) => s.childAges[i] ?? null),
+    childDisabled: Array.from({ length: childCount }, (_, i) => s.childDisabled[i] ?? false),
+  };
+}
+
+export function withChildcareSubsidy(s: SetupState, checked: boolean): SetupState {
+  return { ...s, getsChildcareSubsidy: checked, ccdfEnrolled: checked };
+}
+
+function defaultsFor(state: string): StateDefaults | null {
+  if (!state) return null;
+  try { return stateDefaults(state); } catch { return null; }
+}
+
+const numberOrNull = (v?: string) => v?.trim() ? Number(v) : null;
+const validHours = (n: number) => Number.isInteger(n) && n >= 1 && n <= 80;
+
+export function isCompleteUrlFlags(f: HouseholdFlags): boolean {
+  if (!(f.pay ?? f.earnings)?.trim() || f.kids?.split(",").some(v => !v.trim())) return false;
+  const h = numberOrNull(f["heavy-hours"]);
+  if (h !== null && (!validHours(h) || (f.unit ?? "hour") === "hour" && h <= Number(f.hours ?? DEFAULT_HOURS))) return false;
+  return validateAnswers(rawAnswersFromFlags(f)).ok;
+}
+
+export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor): SetupState {
+  const complete = isCompleteUrlFlags(f);
+  const zip = f.zip ?? "";
+  const state = f.state?.toUpperCase() || zipToState(zip) || "";
+  const defaults = state ? resolveDefaults(state) : null;
+  const countyFips = f.county ?? zipToCounty(zip, state) ?? defaults?.countyFips ?? null;
+  const childAges = f.kids ? f.kids.split(",").map(numberOrNull) : [];
+  const disabled = f["kids-disabled"]?.split(",");
+  const annual = f.pay === undefined && f.earnings !== undefined;
+  const hasHelp = complete || ["no-snap", "no-wic", "no-medicaid", "no-tanf"].some(k => Object.hasOwn(f, k));
+  return {
+    ...emptySetup(), zip, state, countyFips, countyName: countyFips ? countyName(countyFips) : null,
+    married: !!f.married, childCount: childAges.length, childAges,
+    childDisabled: childAges.map((_, i) => disabled?.[i]?.trim() === "1"),
+    medicareStop: f["medicare-stop"] || (complete ? false : null),
+    continueAnyway: !!(f["medicare-stop"] && f["continue-anyway"]),
+    payAmount: f.pay ?? f.earnings ?? "", payUnit: annual ? "year" : (f.unit ?? "hour") as PayUnit,
+    hoursPerWeek: numberOrNull(f.hours), heavyHours: numberOrNull(f["heavy-hours"]),
+    getsSnap: hasHelp && !f["no-snap"], getsMedicaid: hasHelp && !f["no-medicaid"],
+    getsWic: hasHelp && !f["no-wic"], getsTanf: hasHelp && !f["no-tanf"],
+    getsHousing: !!f.housing, getsChildcareSubsidy: !!f["childcare-subsidy"], ccdfEnrolled: !!f["ccdf-enrolled"],
+    monthlyRent: numberOrNull(f.rent), monthlyChildcare: numberOrNull(f.childcare),
+    age: Number(f.age ?? 30), spouseAge: f.married ? Number(f["spouse-age"] ?? 30) : null,
+    youDisabled: !!f.disabled, spouseDisabled: !!f["spouse-disabled"],
+    spouseAnnualEarnings: Number(f["spouse-earnings"] ?? 0), ssdiMonthly: Number(f.ssdi ?? 0),
+    childSupportMonthly: Number(f["child-support"] ?? 0), unemploymentMonthly: Number(f.unemployment ?? 0),
+    selfEmployed: !!f["self-employed"], savings: Number(f.savings ?? 0),
+    youStatus: (f.status ?? "citizen") as ImmigrationStatus, spouseStatus: (f["spouse-status"] ?? "citizen") as ImmigrationStatus,
+    youYearsInUs: numberOrNull(f["years-in-us"]), spouseYearsInUs: numberOrNull(f["spouse-years-in-us"]),
+    getsHeadStart: !!f["head-start"], getsEnergyAssistance: !!f["energy-assistance"],
+    heatInRent: !!f["heat-in-rent"], hasEmployerCoverage: !!f["employer-coverage"],
+    userEnteredRent: !!f.rent, userEnteredChildcare: !!f.childcare, userEnteredHours: !!f.hours,
+    confirmedCurrentHelp: complete,
+  };
+}
+
+export function flagsFromSetup(s: SetupState): HouseholdFlags {
+  const flags: HouseholdFlags = {};
+  if (s.state) flags.state = s.state.toUpperCase();
+  if (s.zip) flags.zip = s.zip;
+  if (s.countyFips) flags.county = s.countyFips;
+  if (s.age !== 30) flags.age = String(s.age);
+  if (s.married) {
+    flags.married = true;
+    if (s.spouseAge !== null && s.spouseAge !== 30) flags["spouse-age"] = String(s.spouseAge);
+    if (s.spouseDisabled) flags["spouse-disabled"] = true;
+    if (s.spouseAnnualEarnings !== 0) flags["spouse-earnings"] = String(s.spouseAnnualEarnings);
+    if (s.spouseStatus !== "citizen") flags["spouse-status"] = s.spouseStatus;
+    if (s.spouseYearsInUs !== null) flags["spouse-years-in-us"] = String(s.spouseYearsInUs);
+  }
+  if (s.childCount) {
+    flags.kids = s.childAges.join(",");
+    if (s.childDisabled.some(Boolean)) flags["kids-disabled"] = s.childAges.map((_, i) => s.childDisabled[i] ? 1 : 0).join(",");
+  }
+  if (s.medicareStop) {
+    flags["medicare-stop"] = true;
+    if (s.continueAnyway) flags["continue-anyway"] = true;
+  }
+  if (s.payAmount.trim()) flags.pay = s.payAmount.trim();
+  if (s.payUnit !== "hour") flags.unit = s.payUnit;
+  if (s.hoursPerWeek !== null) flags.hours = String(s.hoursPerWeek);
+  if (s.heavyHours !== null) flags["heavy-hours"] = String(s.heavyHours);
+  if (s.monthlyRent !== null) flags.rent = String(s.monthlyRent);
+  if (s.monthlyChildcare !== null) flags.childcare = String(s.monthlyChildcare);
+  if (s.youDisabled) flags.disabled = true;
+  if (s.youStatus !== "citizen") flags.status = s.youStatus;
+  if (s.youYearsInUs !== null) flags["years-in-us"] = String(s.youYearsInUs);
+  if (s.savings !== 0) flags.savings = String(s.savings);
+  if (s.ssdiMonthly !== 0) flags.ssdi = String(s.ssdiMonthly);
+  if (s.childSupportMonthly !== 0) flags["child-support"] = String(s.childSupportMonthly);
+  if (s.unemploymentMonthly !== 0) flags.unemployment = String(s.unemploymentMonthly);
+  if (s.selfEmployed) flags["self-employed"] = true;
+  if (s.hasEmployerCoverage) flags["employer-coverage"] = true;
+  if (s.heatInRent) flags["heat-in-rent"] = true;
+  if (s.getsEnergyAssistance) flags["energy-assistance"] = true;
+  if (s.getsHousing) flags.housing = true;
+  if (s.getsHeadStart) flags["head-start"] = true;
+  if (s.getsChildcareSubsidy) {
+    flags["childcare-subsidy"] = true;
+    if (s.ccdfEnrolled) flags["ccdf-enrolled"] = true;
+  }
+  if (!s.getsSnap) flags["no-snap"] = true;
+  if (!s.getsMedicaid) flags["no-medicaid"] = true;
+  if (!s.getsTanf) flags["no-tanf"] = true;
+  if (!s.getsWic) flags["no-wic"] = true;
+  return flags;
+}
+
+export function setupProvenance(s: SetupState, defaults = defaultsFor(s.state)): SetupProvenance {
+  const entry = (entered: boolean, basis: BmMessage | null = null): ProvenanceEntry =>
+    entered ? { tag: "entered", basis: null } : { tag: "estimate", basis };
+  const place = (defaults && countyName(defaults.countyFips)) || s.state;
+  const vintage = defaults && defaultsFor(s.state) ? stateDefaultsProvenance(s.state).rent.vintage : "FY2026";
+  return {
+    place: entry(!!(s.state || s.zip)), household: entry(s.childAges.every(age => age !== null)),
+    medicareStop: entry(s.medicareStop !== null), pay: entry(!!s.payAmount), currentHelp: entry(s.confirmedCurrentHelp),
+    hours: entry(s.userEnteredHours && s.hoursPerWeek !== null, {
+      key: "provenance.hoursBasis", fallback: "Assumed 40 hours a week. Change it if you work different hours.",
+    }),
+    rent: entry(s.userEnteredRent && s.monthlyRent !== null, defaults && {
+      key: "provenance.rentBasis", params: { place, vintage },
+      fallback: `Typical two-bedroom rent for ${place} (${vintage}). Use your real rent if you know it.`,
+    }),
+    childcare: entry(s.userEnteredChildcare && s.monthlyChildcare !== null, defaults && {
+      key: "provenance.childcareBasis", params: { place },
+      fallback: `Typical child care cost for ${place}. Use your real bill if you know it.`,
+    }),
+  };
+}
+
+export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): SetupValidationResult {
+  const state = s.state.toUpperCase() || zipToState(s.zip) || "";
+  const defaults = defaultsFor(state);
+  const provenance = setupProvenance({ ...s, state }, defaults);
+  const errors: SetupValidationError[] = [];
+  const badAge = (index: number) => errors.push({ field: "childAges", index, message: {
+    key: "setup.errors.kidAge", params: { num: index + 1 }, fallback: `Enter an age from 0 to 17 for child ${index + 1}.`,
+  } });
+  if (!Number.isInteger(s.childCount) || s.childCount < 0 || s.childCount > 6 || s.childAges.length > s.childCount) badAge(0);
+  for (let i = 0; i < Math.min(s.childCount, 6); i++) {
+    const age = s.childAges[i];
+    if (age == null || !Number.isInteger(age) || age < 0 || age > 17) badAge(i);
+  }
+  if (s.medicareStop === null) errors.push({ field: "medicareStop", message: {
+    key: "setup.errors.medicare", fallback: "Choose Yes or No for Medicare, SSI or Social Security retirement.",
+  } });
+  if (!s.confirmedCurrentHelp) errors.push({ field: "confirmedCurrentHelp", message: {
+    key: "setup.q5Hint", fallback: "Check what the household already receives today.",
+  } });
+  if (!PAY_UNITS.includes(s.payUnit)) {
+    errors.push({ field: "payAmount", message: { key: "setup.payUnitLabel", fallback: "Choose a pay period." } });
+    return { ok: false, errors, provenance };
+  }
+  const flags = flagsFromSetup(s);
+  if (defaults) {
+    flags.county ??= zipToCounty(s.zip, state) ?? defaults.countyFips;
+    flags.rent ??= String(defaults.monthlyRent);
+    if (s.childCount && !errors.some(e => e.field === "childAges")) {
+      flags.childcare ??= String(s.childAges.reduce<number>((sum, age) => sum + childcareMonthlyFor(defaults, age!), 0));
+    }
+  }
+  const raw = rawAnswersFromFlags(flags);
+  const validated = validateAnswers(raw);
+  const hours = s.hoursPerWeek ?? DEFAULT_HOURS;
+  const top = opts.axisTop ?? (validated.ok ? axisSpec(validated.value).max : 500_000);
+  const axisTop = "$" + top.toLocaleString("en-US");
+  if (!validHours(hours)) errors.push({ field: "hoursPerWeek", message: {
+    key: "setup.errors.hoursRange", params: { axisTop }, fallback: `Enter 1 to 80 hours a week, up to ${axisTop} a year.`,
+  } });
+  if (s.heavyHours !== null && (!validHours(s.heavyHours) || s.payUnit === "hour" && s.heavyHours <= hours)) {
+    errors.push({ field: "heavyHours", message: { key: "setup.errors.heavyHoursRange",
+      fallback: "Enter a heavy week longer than your usual week, up to 80 hours, or leave it blank." } });
+  }
+  if (!validated.ok && !["annualEarnings", "childAges", "hoursPerWeek"].includes(validated.detail)) {
+    if (validated.detail === "state" || validated.detail === "countyFips" || validated.message.code !== "validate.field") {
+      errors.push({ field: s.zip ? "zip" : "state", message: { key: "setup.errors.place", fallback: "Enter a 5-digit ZIP code or pick a state." } });
+    } else if (validated.detail === "age" || validated.detail === "spouseAge") {
+      const field = validated.detail;
+      errors.push({ field, message: withContext({ key: "setup.more." + field,
+        fallback: field === "age" ? "Your age" : "Spouse's age" }, "", " (16 to 110)") });
+    } else if (validated.detail === "youYearsInUs" || validated.detail === "spouseYearsInUs") {
+      errors.push({ field: validated.detail, message: withContext({ key: "setup.more.yearsInUs",
+        fallback: "Years in the US" }, "", " (0 to 100)") });
+    } else if (validated.detail === "youStatus" || validated.detail === "spouseStatus") {
+      errors.push({ field: validated.detail, message: { key: "setup.more." + validated.detail,
+        fallback: validated.detail === "youStatus" ? "Your immigration status" : "Spouse's immigration status" } });
+    } else {
+      errors.push({ field: validated.detail as SetupValidationError["field"],
+        message: { key: "setup.errors.nonNegative", fallback: "Enter 0 or more." } });
+    }
+  }
+  const annual = Number(raw.annualEarnings);
+  if (!Number.isFinite(annual) || annual < 0 || annual > Math.min(top, 500_000)) {
+    const max = "$" + Math.floor(fromAnnual(Math.min(top, 500_000), s.payUnit, validHours(hours) ? hours : DEFAULT_HOURS)).toLocaleString("en-US");
+    errors.push({ field: "payAmount", message: { key: "setup.errors.payRange", params: { min: "$0", max, axisTop },
+      fallback: `Enter pay between $0 and ${max}. This page covers yearly pay up to ${axisTop}.` } });
+  }
+  return validated.ok && errors.length === 0
+    ? { ok: true, flags, answers: validated.value, provenance }
+    : { ok: false, errors, provenance };
+}

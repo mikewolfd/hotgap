@@ -9,6 +9,16 @@ const good = {
 };
 
 describe("validateAnswers", () => {
+  it("preserves explicit continuing-care decisions and leaves old payloads untouched", () => {
+    for (const ccdfEnrolled of [true, false]) {
+      expect(validateAnswers({ ...good, ccdfEnrolled })).toMatchObject({ ok: true, value: { ccdfEnrolled } });
+    }
+    for (const ccdfEnrolled of [null, 1, "false"]) {
+      expect(validateAnswers({ ...good, ccdfEnrolled })).toMatchObject({ ok: false, detail: "ccdfEnrolled" });
+    }
+    const result = validateAnswers({ ...good, ccdfEnrolled: undefined });
+    expect(result.ok && result.value).not.toHaveProperty("ccdfEnrolled");
+  });
   it("accepts a valid payload and returns a normalized copy", () => {
     const r = validateAnswers(good);
     expect(r.ok).toBe(true);

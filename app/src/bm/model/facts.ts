@@ -1,0 +1,710 @@
+import {
+  ccdfContinuingSupport, childCoverageAt, countyName, DEFAULT_HOURS, ENTITLEMENT_TAKE_UP, evaluateUnclaimedSuppression,
+  fpl2026, fromAnnual, heldByAdults, householdSize, localOfficeFor, modeledAnswers, PROGRAM_END_MIN, PROGRAM_IDS,
+  programDisplayName, programRegisterPair, reportingRuleFor, SGA_ANNUAL, STATE_NAMES, toAnnual,
+  type CurvePoint, type HouseholdAnswers, type PayUnit,
+} from "@hotgap/core";
+import { civicProgramKey, lastIndexMatching, money, renderMessage, withContext } from "./index.js";
+import { buildReceipt, interpolateReceipt, monthlyDelta, perMonth, type ReceiptLine } from "./receipt.js";
+import { setupProvenance } from "./setup.js";
+import type {
+  Deferral,
+  HouseholdEvaluation,
+  LocalOfficeResult,
+  ProgramId,
+  ReportingRule,
+} from "@hotgap/core";
+import type { BmMessage, BmTranslator } from "./index.js";
+import type { ReceiptModel } from "./receipt.js";
+import type { SetupProvenance, SetupState } from "./setup.js";
+import type { ComparePick } from "./url.js";
+
+export type CalcSurface = "citizen" | "helper";
+export type VerdictTone = "good" | "warn" | "bad";
+
+export interface BesideDropBracket {
+  stepFromAnnual: number;
+  stepToAnnual: number;
+  nearMonthly: number;
+  farMonthly: number;
+  dropId: string;
+}
+
+export interface PointSnapshot {
+  annualPay: number;
+  displayPay: number;
+  hoursPerWeek: number;
+  receipt: ReceiptModel;
+  besideDrop: BesideDropBracket | null;
+  nearSideReceipt: ReceiptModel | null;
+  adultCovered: boolean;
+  kidsCovered: boolean;
+  inCoverageGap: boolean;
+}
+
+export interface DropItem {
+  id: string;
+  fromAnnual: number;
+  toAnnual: number;
+  fromHourly: number | null;
+  toHourly: number | null;
+  lossPerMonth: number;
+  lossAnnual: number;
+  primaryPrograms: readonly ProgramId[];
+  primaryLabel: string;
+  causeText: BmMessage;
+  isChildcare: boolean;
+  deferral: Deferral | null;
+  isAhead: boolean;
+  newFamilyLimitAnnual: number | null;
+}
+
+export interface ProgramLadderItem {
+  programId: ProgramId;
+  displayName: string;
+  plainName: string;
+  statutoryRegister: string;
+  status: "on" | "off" | "could";
+  isCoverage: boolean;
+  monthlyNow: number | null;
+  untilAnnual: number;
+  lastsPastAxis: boolean;
+  endsInDrop: boolean;
+  note: BmMessage;
+}
+
+export interface UnclaimedOffer {
+  program: "snap" | "tanf" | "medicaid" | "wic";
+  displayName: string;
+  plainName: string;
+  monthlyAmount: number;
+  annualAmount: number;
+  untilAnnual: number;
+  /** Core only observes take-up at today's pay. Never label that pay as the cutoff. */
+  untilKnown: boolean;
+  onHandout: boolean;
+  title: BmMessage;
+  detail: BmMessage;
+}
+
+export interface WaitlistNotice {
+  program: "housing" | "childcare" | "headstart";
+  displayName: string;
+  reason: BmMessage;
+}
+
+export interface ReportingRuleItem {
+  program: string;
+  displayName: string;
+  scope: ReportingRule["scope"];
+  windowDays: number | null;
+  windowStarts: ReportingRule["windowStarts"];
+  stateNote: string;
+  timingNote?: string;
+  triggerSummary: string;
+  citation: string;
+  sourceUrl: string;
+  verifiedOn: string;
+  verbatimQuestion: string;
+}
+
+export interface CompareOption {
+  label: BmMessage;
+  detail: string;
+  pick: ComparePick | null;
+  active: boolean;
+}
+
+export interface ComparedColumn {
+  pick: ComparePick;
+  label: string;
+  detail: string;
+  isHeavy: boolean;
+  isPinned: boolean;
+  snapshot: PointSnapshot;
+  paycheckDeltaMonthly: number;
+  refundDeltaAnnual: number;
+  combinedDeltaMonthly: number;
+  payDeltaMonthly: number;
+  biggestNonPayChange: BmMessage | null;
+}
+
+export interface WeeksPoint {
+  hours: number;
+  annualPay: number;
+  keepsMonthly: number;
+  nearSideMonthly: number | null;
+}
+
+export interface WeeksModel {
+  wage: number;
+  firstHours: number;
+  lastHours: number;
+  now: WeeksPoint;
+  best: WeeksPoint;
+  nearlyRange: { fromHours: number; toHours: number; withinMonthly: number };
+  points: readonly WeeksPoint[];
+  landmarkRows: readonly WeeksPoint[];
+  headline: BmMessage;
+}
+
+export interface CcdfModelGapNotice {
+  state: string;
+  status: "entry_only_model_gap";
+  programName: string;
+  message: BmMessage;
+}
+
+export interface StopScreenModel {
+  headline: BmMessage;
+  body: BmMessage;
+  kidsNote: BmMessage;
+  office: LocalOfficeResult;
+  eldercarePhone: "1-800-677-1116";
+  shipUrl: "https://www.shiphelp.org";
+}
+
+export interface VerdictHeadline {
+  tone: VerdictTone;
+  title: BmMessage;
+  detail: BmMessage;
+  numbers: {
+    nowPaycheckMonthly: number;
+    nowRefundAnnual: number;
+    nowAverageMonthly: number;
+    comparedPaycheckDeltaMonthly: number | null;
+    comparedRefundDeltaAnnual: number | null;
+    comparedCombinedDeltaMonthly: number | null;
+    bracket: BesideDropBracket | null;
+  };
+}
+
+export interface VerdictFacts {
+  surface: CalcSurface;
+  locale: "en" | "es-US";
+  stopped: boolean;
+  notCountedBanner: boolean;
+  stopScreen: StopScreenModel;
+
+  axisTop: number;
+  step: number;
+  highestValidHourlyWage: number;
+
+  state: string;
+  countyName: string | null;
+  provenance: SetupProvenance;
+  meta: {
+    source: HouseholdEvaluation["source"];
+    rulesDate: string;
+    modelVersion: string | null;
+    ccdfMode: "continuing" | "new_applicant" | "off";
+    receiptMode: ReceiptModel["mode"];
+  };
+
+  now: PointSnapshot;
+  compared: ComparedColumn | null;
+  pinned: readonly ComparedColumn[];
+  heavyWeek: ComparedColumn | null;
+  headline: VerdictHeadline;
+  compareOptions: readonly CompareOption[];
+
+  curveSeries: readonly { annualPay: number; keptMonthly: number }[];
+  drops: readonly DropItem[];
+  nextDrop: DropItem | null;
+  recoveryPayAnnual: number | null;
+
+  programs: readonly ProgramLadderItem[];
+  unclaimed: readonly UnclaimedOffer[];
+  waitlistedNotices: readonly WaitlistNotice[];
+  reportingRules: readonly ReportingRuleItem[];
+  office: LocalOfficeResult;
+  ccdfModelGap: CcdfModelGapNotice | null;
+  weeks: WeeksModel | null;
+
+  handout: {
+    anonymous: boolean;
+    dropsAhead: readonly DropItem[];
+    unclaimedIncluded: readonly UnclaimedOffer[];
+  };
+}
+
+export interface BuildVerdictFactsInput {
+  evaluation: HouseholdEvaluation;
+  setup: SetupState;
+  surface: CalcSurface;
+  locale?: "en" | "es-US";
+  pick?: ComparePick | null;
+  pins?: readonly ComparePick[];
+  anonymousHandout?: boolean;
+  excludedHandoutUnclaimed?: readonly ("snap" | "tanf" | "medicaid" | "wic")[];
+  heavyEvaluation?: HouseholdEvaluation | null;
+  rulesMeta?: { date: string; version: string | null };
+  newFamilyLimitAnnual?: number | null;
+  t?: BmTranslator;
+}
+
+const dropId = (a: number, b: number) => `drop-${a}-${b}`;
+const rate = (n: number) => "$" + n.toFixed(2).replace(/\.00$/, "");
+const display = (n: number, unit: PayUnit) => unit === "hour" ? rate(n) + "/hr" : money(n) + "/" + unit;
+const same = (a: ComparePick, b?: ComparePick | null) =>
+  a.kind === b?.kind && (a.kind === "heavy" || b.kind === "pay" && a.amount === b.amount);
+
+function rowName(row: ReceiptLine, state: string, locale: VerdictFacts["locale"], t?: BmTranslator): string {
+  if (row.programId) return programDisplayName(state, civicProgramKey(row.programId), locale);
+  const labels: Partial<Record<ReceiptLine["id"], string>> = {
+    taxes: "Taxes", credits: "Tax credits", otherBenefits: "Other help", medicalOOP: "Health premiums",
+    childcareBill: "Child care bill", akPfd: "Alaska Permanent Fund Dividend", spousePay: "Spouse's pay",
+  };
+  return renderMessage({ key: "receipt.rows." + row.id, fallback: labels[row.id] ?? "Pay from work" }, t);
+}
+
+function changeText(row: ReceiptLine, after: ReceiptLine, name: string): BmMessage {
+  const [was, now] = [Math.abs(row.monthly), Math.abs(after.monthly)];
+  const plural = row.plural ? "yes" : "no";
+  if (!now) {
+    const verb = row.isCost ? (row.plural ? "go away" : "goes away") : (row.plural ? "end" : "ends");
+    return { key: row.isCost ? "receipt.changeDesc.goesAway" : "receipt.changeDesc.ends",
+      params: { name, plural }, fallback: `${name} ${verb}` };
+  }
+  const amount = money(Math.abs(now - was));
+  if (!was) return { key: "receipt.changeDesc.starts", params: { name, amount, plural },
+    fallback: `${name} of ${amount} a month ${row.plural ? "start" : "starts"}` };
+  const dir = now > was ? "up" : "down";
+  return { key: "receipt.changeDesc.moves", params: { name, plural, dir, amount },
+    fallback: `${name} ${row.plural ? "go" : "goes"} ${dir} ${amount} a month` };
+}
+
+/** The largest reduction for a drop, or the largest monthly change for a comparison. */
+export function leadingChange(a: ReceiptModel, b: ReceiptModel, state: string, drop: boolean,
+  locale: VerdictFacts["locale"] = "en", t?: BmTranslator) {
+  let best = 0, index = -1;
+  a.lines.forEach((row, i) => {
+    if (row.id === "pay" || (!drop && row.isAnnualRefund)) return;
+    const amount = drop ? row.annual - b.lines[i].annual : Math.abs(row.monthly - b.lines[i].monthly);
+    if (amount > best) { best = amount; index = i; }
+  });
+  if (index < 0) return null;
+  const row = a.lines[index];
+  const label = rowName(row, state, locale, t);
+  return { id: row.programId, label, message: changeText(row, b.lines[index], label) };
+}
+
+// Offline archetypes assume take-up regardless of the household's answers.
+// As in the pipeline's no-subsidy twin, remove the unreceived amount from
+// both the program and total. This cannot reprice other linked benefits.
+function reportedPoints(ev: HouseholdEvaluation): CurvePoint[] {
+  const { answers: a, curve: { points } } = ev;
+  if (ev.source !== "archetype") return points;
+  const excluded = ([
+    ["childcare", a.getsChildcareSubsidy], ["headstart", a.getsHeadStart], ["housing", a.getsHousing],
+    ["snap", a.getsSnap], ["tanf", a.getsTanf], ["wic", a.getsWic],
+  ] as const).filter(([id, receives]) => !receives && points.some(p => p.programs[id] > 0));
+  if (!excluded.length) return points;
+  return points.map(p => {
+    const programs = { ...p.programs };
+    let netIncome = p.netIncome;
+    for (const [id] of excluded) {
+      netIncome -= programs[id] ?? 0;
+      programs[id] = 0;
+    }
+    return { ...p, netIncome, programs };
+  });
+}
+
+/** Memoize just the grid receipts needed by the selected pays, hours, and drops. */
+function samples(ev: HouseholdEvaluation, unit: PayUnit) {
+  const points = reportedPoints(ev), income = modeledAnswers(ev);
+  const axisTop = points[points.length - 1].earnings;
+  const step = points[1].earnings - points[0].earnings;
+  const receipts: ReceiptModel[] = [];
+  const at = (i: number) => receipts[i] ??= buildReceipt(points[i], income, { point0: points[0] });
+  function sample(pay: number, hours: number): PointSnapshot {
+    const annualPay = Math.max(points[0].earnings, Math.min(axisTop, pay));
+    const i = Math.min(points.length - 2, Math.floor((annualPay - points[0].earnings) / step));
+    const a = points[i], b = points[i + 1];
+    const share = (annualPay - a.earnings) / step;
+    const bracket = share > 1e-6 && share < 1 - 1e-6 && a.netIncome - b.netIncome >= step;
+    const receipt = share === 0 ? at(i) : share === 1 ? at(i + 1)
+      : interpolateReceipt(at(i), at(i + 1), share, bracket ? "far" : undefined);
+    const nearSideReceipt = bracket ? interpolateReceipt(at(i), at(i + 1), share, "near") : null;
+    const point = bracket || share === 1 ? b : a;
+    return {
+      annualPay, hoursPerWeek: hours, displayPay: fromAnnual(annualPay, unit, hours), receipt, nearSideReceipt,
+      besideDrop: nearSideReceipt ? {
+        stepFromAnnual: a.earnings, stepToAnnual: b.earnings, dropId: dropId(a.earnings, b.earnings),
+        nearMonthly: nearSideReceipt.keptMonthly, farMonthly: receipt.keptMonthly,
+      } : null,
+      adultCovered: heldByAdults(point, "medicaid") > PROGRAM_END_MIN,
+      kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap,
+    };
+  }
+  return { axisTop, step, points, sample, at };
+}
+
+function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot): DropItem[] {
+  const { evaluation: ev, setup, newFamilyLimitAnnual: limit } = input;
+  const cliffs = new Map([...ev.analysis.cliffs, ...ev.deferred].map(c => [c.endEarnings, c]));
+  const hourly = (n: number) => setup.payUnit === "hour" ? fromAnnual(n, "hour", now.hoursPerWeek) : null;
+  const drops: DropItem[] = [];
+  for (let i = 1; i < grid.points.length; i++) {
+    const a = grid.points[i - 1], b = grid.points[i], cliff = cliffs.get(b.earnings);
+    const lossAnnual = a.netIncome - b.netIncome;
+    if (lossAnnual < grid.step && !cliff?.deferral) continue;
+    const cause = leadingChange(grid.at(i - 1), grid.at(i), ev.answers.state, true, input.locale, input.t);
+    const lost = cliff?.programsLost.filter(id => id === "medicaid" || id === "chip" || (a.programs[id] ?? 0) > (b.programs[id] ?? 0)) ?? [];
+    const primaryPrograms = lost.length ? lost : cause?.id ? [cause.id] : [];
+    const isChildcare = cause?.id === "childcare";
+    drops.push({
+      id: dropId(a.earnings, b.earnings), fromAnnual: a.earnings, toAnnual: b.earnings,
+      fromHourly: hourly(a.earnings), toHourly: hourly(b.earnings),
+      lossAnnual, lossPerMonth: monthlyDelta(b.netIncome, a.netIncome), primaryPrograms,
+      primaryLabel: cause?.label ?? "Other help", causeText: cause?.message ?? { key: "receipt.rows.otherBenefits", fallback: "Other help" },
+      isChildcare, deferral: cliff?.deferral ?? null, isAhead: b.earnings > now.annualPay,
+      newFamilyLimitAnnual: isChildcare && limit != null && limit < b.earnings ? limit : null,
+    });
+  }
+  return drops;
+}
+
+function recovery(points: readonly CurvePoint[], next: DropItem | null): number | null {
+  if (!next) return null;
+  let peak = -Infinity;
+  for (const p of points) {
+    if (p.earnings < next.toAnnual) peak = Math.max(peak, p.netIncome);
+    else if (p.earnings > next.toAnnual && p.netIncome >= peak) return p.earnings;
+  }
+  return null;
+}
+
+function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, recover: number | null) {
+  const { setup, surface, pick, evaluation, heavyEvaluation, locale, t } = input;
+  const unit = setup.payUnit, hours = now.hoursPerWeek, wage = now.displayPay;
+  const heavyGrid = heavyEvaluation ? samples(heavyEvaluation, unit) : grid;
+  function column(choice?: ComparePick | null, isPinned = false): ComparedColumn | null {
+    if (!choice) return null;
+    const isHeavy = choice.kind === "heavy";
+    const worked = isHeavy ? setup.heavyHours : hours;
+    if (!worked || (isHeavy && (unit !== "hour" || worked <= hours || worked > 80 || !Number.isInteger(worked)))) return null;
+    const amount = choice.kind === "pay" ? choice.amount : wage;
+    const annual = toAnnual({ amount, unit, hoursPerWeek: worked });
+    const source = isHeavy ? heavyGrid : grid;
+    if (!Number.isFinite(annual) || annual < 0 || annual > source.axisTop || Math.abs(annual - now.annualPay) < 1e-6) return null;
+    const snapshot = source.sample(annual, worked);
+    const a = now.receipt, b = snapshot.receipt;
+    return {
+      pick: choice, isHeavy, isPinned, snapshot,
+      label: isHeavy ? renderMessage({ key: "compare.heavyWeeks", fallback: "Heavy weeks" }, t) : display(amount, unit),
+      detail: isHeavy ? `${rate(wage)} × ${worked}` : "",
+      paycheckDeltaMonthly: b.keptEachMonthMonthly - a.keptEachMonthMonthly,
+      refundDeltaAnnual: b.atTaxTimeAnnual - a.atTaxTimeAnnual,
+      combinedDeltaMonthly: b.keptMonthly - a.keptMonthly, payDeltaMonthly: monthlyDelta(now.annualPay, annual),
+      biggestNonPayChange: leadingChange(a, b, evaluation.answers.state, false, locale, t)?.message ?? null,
+    };
+  }
+  const heavyWeek = column({ kind: "heavy" });
+  const compared = pick?.kind === "heavy" ? heavyWeek : column(pick);
+  const pinned: ComparedColumn[] = [];
+  if (surface === "helper") for (const pin of input.pins ?? []) {
+    if (same(pin, pick) || pinned.some(p => same(p.pick, pin))) continue;
+    const col = column(pin, true);
+    if (col) pinned.push(col);
+    if (pinned.length === 2) break;
+  }
+  const compareOptions: CompareOption[] = [
+    { pick: null, label: { key: "compare.now", fallback: "Now" }, detail: display(wage, unit), active: !compared },
+  ];
+  const option = (amount: number, label: BmMessage) => {
+    const choice = { kind: "pay", amount } as const;
+    if (toAnnual({ amount, unit, hoursPerWeek: hours }) <= grid.axisTop) {
+      compareOptions.push({ label, detail: display(amount, unit), pick: choice, active: same(choice, pick) });
+    }
+  };
+  if (unit === "hour") for (const raise of [1, 2, 5]) {
+    option(+(wage + raise).toFixed(2), { key: "compare.raiseHourly", params: { amount: money(raise) }, fallback: `+${money(raise)}/hr` });
+  }
+  if (heavyWeek) compareOptions.push({ pick: heavyWeek.pick, label: { key: "compare.heavyWeeks", fallback: "Heavy weeks" },
+    detail: heavyWeek.detail, active: pick?.kind === "heavy" });
+  if (recover !== null && recover <= now.annualPay * 2) {
+    option(Math.ceil(fromAnnual(recover, unit, hours) * 100) / 100, { key: "compare.keepsMoreAgain", fallback: "Keeps more again" });
+  }
+  return { compared, heavyWeek, pinned, compareOptions };
+}
+function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number): WeeksModel {
+  const firstHours = Math.min(10, hours);
+  const lastHours = Math.min(Math.max(60, hours), wage ? Math.floor(grid.axisTop / (52 * wage) + 1e-8) : 80);
+  const points = Array.from({ length: lastHours - firstHours + 1 }, (_, i) => {
+    const worked = firstHours + i;
+    const p = grid.sample(wage * worked * 52, worked);
+    return { hours: worked, annualPay: p.annualPay, keepsMonthly: p.receipt.keptMonthly, nearSideMonthly: p.besideDrop?.nearMonthly ?? null };
+  });
+  const best = points.reduce((x, y) => y.keepsMonthly > x.keepsMonthly ? y : x);
+  const withinMonthly = 200;
+  const near = (p: WeeksPoint) => p.keepsMonthly >= best.keepsMonthly - withinMonthly;
+  let lo = points.indexOf(best), hi = lo;
+  while (lo > 0 && near(points[lo - 1])) lo--;
+  while (hi + 1 < points.length && near(points[hi + 1])) hi++;
+  const fromHours = points[lo].hours, toHours = points[hi].hours;
+  const params = { wage: rate(wage), best: money(best.keepsMonthly), bestHours: best.hours };
+  const headline = lo === hi ? {
+    key: "hours.singleBestLead", params: { ...params, first: firstHours, last: lastHours },
+    fallback: `At ${params.wage} an hour, ${best.hours} hours a week keeps the most of any week from ${firstHours} to ${lastHours} hours, about ${params.best} a month.`,
+  } : {
+    key: "hours.flatRangeLead", params: { ...params, from: fromHours, to: toHours, within: money(withinMonthly) },
+    fallback: `At ${params.wage} an hour, any week from ${fromHours} to ${toHours} hours keeps about the same, within ${money(withinMonthly)} a month. The most is ${params.best}, at ${best.hours} hours.`,
+  };
+  const landmarks = new Set([firstHours, lastHours, fromHours, toHours, hours, best.hours]);
+  return { wage, firstHours, lastHours, points, now: points[hours - firstHours], best, headline,
+    nearlyRange: { fromHours, toHours, withinMonthly }, landmarkRows: points.filter(p => landmarks.has(p.hours) || p.hours % 10 === 0) };
+}
+
+function screenContext(a: HouseholdAnswers, pay: number) {
+  const ssdi = pay > SGA_ANNUAL ? 0 : a.ssdiMonthly;
+  const barred = (status: HouseholdAnswers["youStatus"], years: number | null) =>
+    status === "undocumented" || status === "daca" || status === "lpr" && years !== null && years < 5;
+  return {
+    annualIncome: pay + a.spouseAnnualEarnings + 12 * (ssdi + a.unemploymentMonthly + a.childSupportMonthly),
+    fpl2026: fpl2026(a.state, householdSize(a)), hasChildren: a.childAges.length > 0,
+    hasYoungChild: a.childAges.some(age => age < 5),
+    isNonCitizenBar: barred(a.youStatus, a.youYearsInUs) || a.married && barred(a.spouseStatus, a.spouseYearsInUs),
+  };
+}
+
+function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
+  const { evaluation: ev, locale, surface, excludedHandoutUnclaimed: excluded } = input;
+  const a = ev.answers, state = a.state;
+  const context = screenContext(a, now.annualPay);
+  const who = surface === "citizen" ? "self" : "other";
+  const unclaimed: UnclaimedOffer[] = [];
+  for (const { program, annual } of ev.unclaimed ?? []) {
+    const rule = evaluateUnclaimedSuppression(state, program, context);
+    const entitlement = ENTITLEMENT_TAKE_UP.find(item => item.program === program);
+    if (!entitlement || a[entitlement.flag] || rule.suppress || rule.rationedWaitlist ||
+        !Number.isFinite(annual) || annual <= PROGRAM_END_MIN || unclaimed.some(item => item.program === program)) continue;
+    if (program === "wic" && !context.hasYoungChild || program === "tanf" && !context.hasChildren) continue;
+    const pair = programRegisterPair(state, program, locale);
+    const name = pair.official;
+    // Core returns a single all-take-up observation, not the end of that curve.
+    // This is the last confirmed pay. Do not describe it as a cutoff.
+    const coverage = program === "medicaid";
+    const monthlyAmount = coverage ? 0 : perMonth(annual);
+    unclaimed.push({
+      program, displayName: name, plainName: pair.plain, monthlyAmount, annualAmount: coverage ? 0 : annual,
+      untilAnnual: now.annualPay, untilKnown: false, onHandout: !excluded?.includes(program),
+      title: coverage ? { key: "unclaimed.titleAnon", params: { program: name }, fallback: `Help to ask about: ${name}` }
+        : { key: "unclaimed.title", params: { who, program: name, amount: money(monthlyAmount) },
+          fallback: `Help ${who === "self" ? "you" : "she"} may not be getting: ${name}, about ${money(monthlyAmount)} a month` },
+      detail: { key: "programs.couldNote", fallback: "could get, not signed up" },
+    });
+  }
+  const waitlistedNotices: WaitlistNotice[] = [];
+  function notice(program: WaitlistNotice["program"], reason: BmMessage) {
+    if (!evaluateUnclaimedSuppression(state, program, context).suppress) {
+      waitlistedNotices.push({ program, displayName: programDisplayName(state, program, locale), reason });
+    }
+  }
+  if (!a.getsHousing) notice("housing", { key: "unclaimed.waitlistHousing",
+    fallback: "Housing vouchers and public housing have long waiting lists in most areas. Count them only if you already have one." });
+  if (!a.getsChildcareSubsidy && a.childAges.some(age => age < 13)) {
+    const name = programDisplayName(state, "childcare", locale);
+    notice("childcare", { key: "unclaimed.waitlistChildcare", params: { name },
+      fallback: `Child care help (${name}) has waiting lists in many counties. Count it only if you already get it.` });
+  }
+  if (!a.getsHeadStart && context.hasYoungChild) notice("headstart", { key: "unclaimed.waitlistHeadStart",
+    fallback: "Head Start slots are limited locally. Count one only if your child is enrolled." });
+  return { unclaimed, waitlistedNotices };
+}
+
+function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now: PointSnapshot, drops: DropItem[], offers: UnclaimedOffer[],
+  waitlisted: WaitlistNotice[]): ProgramLadderItem[] {
+  const { evaluation: ev, locale } = input;
+  const state = ev.answers.state, axisTop = points[points.length - 1].earnings;
+  const current = points[lastIndexMatching(points, p => p.earnings <= (now.besideDrop?.stepToAnnual ?? now.annualPay))];
+  const gap = points.find(p => p.coverageGap);
+  const programs: ProgramLadderItem[] = [];
+  for (const programId of PROGRAM_IDS) {
+    if (waitlisted.some(item => item.program === programId)) continue;
+    const offer = offers.find(item => item.program === programId);
+    const last = lastIndexMatching(points, p => (p.programs[programId] ?? 0) > PROGRAM_END_MIN);
+    const coverageGap = programId === "medicaid" && gap;
+    if (last < 0 && !offer && !coverageGap) continue;
+    const pair = programRegisterPair(state, civicProgramKey(programId), locale);
+    const untilAnnual = points[last]?.earnings ?? offer?.untilAnnual ?? 0;
+    const isCoverage = programId === "medicaid" || programId === "chip";
+    const row = now.receipt.lines.find(l => l.programId === programId);
+    const annual = row?.annual ?? current.programs[programId] ?? 0;
+    const status = offer ? "could" : annual > PROGRAM_END_MIN ? "on" : "off";
+    const lastsPastAxis = last === points.length - 1;
+    let note: BmMessage;
+    if (coverageGap) {
+      const suffix = now.inCoverageGap ? "" : ` (${money(gap.earnings)} a year)`;
+      note = now.inCoverageGap ? { key: "programs.notCovered", fallback: "Not covered now." }
+        : withContext({ key: "setup.helpMedicaid", params: { name: pair.official }, fallback: `Health coverage (${pair.official})` },
+          "", ` gap${suffix}`);
+    } else if (offer) note = offer.detail;
+    else if (lastsPastAxis) note = { key: "programs.lastsPastAxis", params: { axisTop: money(axisTop) },
+      fallback: `Lasts past ${money(axisTop)} a year.` };
+    else note = { key: "programs.toPay", params: { pay: money(untilAnnual) }, fallback: `to ${money(untilAnnual)}` };
+    programs.push({ programId, displayName: pair.official, plainName: pair.plain, statutoryRegister: pair.statutory,
+      status, isCoverage, monthlyNow: isCoverage ? null : offer?.monthlyAmount ?? perMonth(annual), untilAnnual,
+      lastsPastAxis, endsInDrop: drops.some(d => d.fromAnnual === untilAnnual && d.primaryPrograms.includes(programId)), note });
+  }
+  return programs;
+}
+
+function reports(programs: ProgramLadderItem[], compared: ComparedColumn | null, now: PointSnapshot, state: string, unit: PayUnit): ReportingRuleItem[] {
+  const raise = compared && compared.snapshot.annualPay > now.annualPay ? compared.snapshot : null;
+  const prefix = raise ? `My pay will be ${display(raise.displayPay, unit)}${compared?.isHeavy ? ` for ${raise.hoursPerWeek} hours a week` : ""}. ` : "";
+  return programs.filter(p => p.status === "on" && p.programId !== "eitc" && p.programId !== "ctc").map(p => {
+    const rule = reportingRuleFor(state, p.programId);
+    return { program: p.programId, displayName: p.displayName, scope: rule.scope, windowDays: rule.windowDays,
+      windowStarts: rule.windowStarts, stateNote: rule.stateNote, timingNote: rule.timingNote,
+      triggerSummary: rule.triggerSummary, citation: rule.citation, sourceUrl: rule.sourceUrl, verifiedOn: rule.verifiedOn,
+      verbatimQuestion: prefix + rule.verbatimQuestion };
+  });
+}
+function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: ComparedColumn | null,
+  drops: DropItem[], axisTop: number): VerdictHeadline {
+  const { surface, setup, t } = input, unit = setup.payUnit;
+  const a = now.receipt;
+  const who = surface === "citizen" ? "self" : "other";
+  const subject = who === "self" ? "you" : "she";
+  const target = compared?.snapshot ?? now, b = target.receipt;
+  const pay = display(target.displayPay, unit);
+  const bracket = target.besideDrop;
+  const numbers = {
+    nowPaycheckMonthly: a.keptEachMonthMonthly, nowRefundAnnual: a.atTaxTimeAnnual, nowAverageMonthly: a.keptMonthly,
+    comparedPaycheckDeltaMonthly: compared?.paycheckDeltaMonthly ?? null, comparedRefundDeltaAnnual: compared?.refundDeltaAnnual ?? null,
+    comparedCombinedDeltaMonthly: compared?.combinedDeltaMonthly ?? null, bracket,
+  };
+  const say = (m: BmMessage) => renderMessage(m, t);
+  const asPay = (n: number) => display(fromAnnual(n, unit, target.hoursPerWeek), unit);
+  const next = drops.find(d => d.isAhead);
+  const gain = compared?.combinedDeltaMonthly ?? 0;
+  const tone = bracket ? "warn" : !compared || gain > 50 ? "good" : gain < -50 ? "bad" : "warn";
+  const average = money(b.keptMonthly);
+  let detail: BmMessage;
+  if (bracket) {
+    const d = drops.find(item => item.id === bracket.dropId);
+    const cause = d ? say(d.causeText) : "Help changes";
+    const from = asPay(bracket.stepFromAnnual), to = asPay(bracket.stepToAnnual);
+    detail = { key: "verdict.besideDropDetail", params: { cause, from, to, pay },
+      fallback: `${cause} somewhere between ${from} and ${to}. This page can't tell which side of that ${pay} is on.` };
+  } else if (compared) {
+    const dir = gain === 0 ? "even" : gain > 0 ? "up" : "down", amount = money(Math.abs(gain));
+    const change = compared.biggestNonPayChange && say(compared.biggestNonPayChange);
+    const extra = change ? say({ key: "verdict.compareBiggestChange", params: { change },
+      fallback: `The biggest change besides pay: ${change}.` }) : "";
+    const earned = compared.payDeltaMonthly;
+    const gross = earned ? say({ key: "verdict.compareEarned",
+      params: { who, amount: money(Math.abs(earned)), dir: earned > 0 ? "up" : "down" },
+      fallback: `${who === "self" ? "You'd" : "She'd"} earn ${money(Math.abs(earned))} a month ${earned > 0 ? "more" : "less"}.` }) : "";
+    detail = withContext({ key: "verdict.compareWithRefund", params: { dir, amount, who },
+      fallback: `With the refund counted in, ${subject} ${who === "self" ? "come" : "comes"} out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` },
+      gross ? gross + " " : "", extra ? " " + extra : "");
+  } else {
+    const from = next && asPay(next.fromAnnual), to = next && asPay(next.toAnnual);
+    const cause = next && say(next.causeText);
+    const ahead = from && to && cause ? say({ key: "verdict.nextDropAhead", params: { cause, from, to },
+      fallback: `Next drop: ${from} to ${to}, when ${cause}.` })
+      : say({ key: "verdict.noDropsAhead", params: { axisTop: money(axisTop) },
+        fallback: `No drops ahead on this page, which goes up to ${money(axisTop)} a year.` });
+    detail = withContext({ key: "verdict.nowAverage", params: { average }, fallback: `That averages ${average} a month.` }, "", " " + ahead);
+  }
+
+  if (!compared) {
+    const monthly = money(a.keptEachMonthMonthly), refund = money(a.atTaxTimeAnnual);
+    const keeps = who === "self" ? "you keep" : "she keeps";
+    if (now.nearSideReceipt) {
+      const near = money(now.nearSideReceipt.keptEachMonthMonthly), far = monthly;
+      const refunds = [...new Set([now.nearSideReceipt.atTaxTimeAnnual, a.atTaxTimeAnnual])].map(money).join(" or ");
+      const title = withContext({ key: "verdict.nowBracketHeadline", params: { pay, who, near, far },
+        fallback: `At ${pay} ${keeps} about ${near} or about ${far} a month` }, "", `, plus ${refunds} at tax time`);
+      return { title, detail, tone, numbers };
+    }
+    const hasRefund = a.atTaxTimeAnnual ? "yes" : "no";
+    return { tone, detail, numbers, title: { key: "verdict.nowHeadline", params: { pay, who, monthly, hasRefund, refund },
+      fallback: `At ${pay} ${keeps} about ${monthly} a month${a.atTaxTimeAnnual ? `, plus ${refund} at tax time` : ""}` } };
+  }
+
+  const hours = target.hoursPerWeek;
+  const lead = say(compared.isHeavy
+    ? { key: "verdict.compareLeadHeavy", params: { who, hours, pay }, fallback: `If every week were ${hours} hours at ${pay}, ${subject}'d` }
+    : { key: "verdict.compareLeadPay", params: { who, pay }, fallback: `At ${pay} ${subject}'d` });
+  const than = compared.isHeavy ? `at ${now.hoursPerWeek} hours` : `at ${display(now.displayPay, unit)}`;
+  const paycheckChange = compared.paycheckDeltaMonthly;
+  const dir = paycheckChange > 0 ? "up" : "down", amount = money(Math.abs(paycheckChange));
+  const paycheck = say(paycheckChange
+    ? { key: "verdict.comparePaycheckDelta", params: { amount, dir, than },
+      fallback: `keep about ${amount} a month ${dir === "up" ? "more" : "less"} than ${than}` }
+    : { key: "verdict.comparePaycheckSame", params: { than }, fallback: `keep about the same each month as ${than}` });
+  const taxChange = (delta: number) => {
+    if (!delta) return b.atTaxTimeAnnual ? `, with the same ${money(b.atTaxTimeAnnual)} at tax time` : "";
+    const sameDir = Math.sign(delta) === Math.sign(paycheckChange) ? "yes" : "no";
+    const amount = money(Math.abs(delta)), dir = delta > 0 ? "up" : "down";
+    return say({ key: "verdict.compareTaxTime", params: { sameDir, amount, dir },
+      fallback: `, ${sameDir === "yes" ? "and" : "but"} get a tax refund about ${amount} ${delta > 0 ? "bigger" : "smaller"}` });
+  };
+  const taxTime = taxChange(compared.refundDeltaAnnual);
+  if (now.besideDrop) {
+    const caveat = say({ key: "verdict.nowBesideDropCaveat", fallback: "This counts today's pay as already past the drop it sits beside." });
+    detail = withContext(detail, "", " " + caveat);
+  }
+  if (target.nearSideReceipt) {
+    const delta = (r: ReceiptModel) => {
+      const diff = r.keptEachMonthMonthly - a.keptEachMonthMonthly;
+      return `${money(Math.abs(diff))} a month ${diff < 0 ? "less" : "more"}`;
+    };
+    const near = delta(target.nearSideReceipt), far = delta(b);
+    const refunds = [...new Set([target.nearSideReceipt.atTaxTimeAnnual, b.atTaxTimeAnnual])].map(money).join(" or ");
+    const title = withContext({ key: "verdict.compareBracketHeadline", params: { lead, near, far, than },
+      fallback: `${lead} keep about ${near} or about ${far} than ${than}` }, "", `, with ${refunds} at tax time`);
+    return { tone, title, detail, numbers };
+  }
+  return { tone, numbers, detail, title: { key: "verdict.compareHeadline", params: { lead, paycheck, taxTime },
+    fallback: `${lead} ${paycheck}${taxTime}` } };
+}
+
+export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
+  const { evaluation: ev, setup, surface, locale = "en", rulesMeta } = input;
+  const a = ev.answers, state = a.state, hours = setup.hoursPerWeek ?? DEFAULT_HOURS;
+  const grid = samples(ev, setup.payUnit), { axisTop, step, points } = grid;
+  const now = grid.sample(ev.curve.currentEarnings, hours);
+  const drops = dropItems(input, grid, now), dropsAhead = drops.filter(d => d.isAhead);
+  const nextDrop = dropsAhead[0] ?? null, recoveryPayAnnual = recovery(points, nextDrop);
+  const columns = comparisons(input, grid, now, recoveryPayAnnual);
+  const { unclaimed, waitlistedNotices } = offersFor(input, now);
+  const programs = programLadder(input, points, now, drops, unclaimed, waitlistedNotices);
+  const county = setup.countyFips ?? a.countyFips;
+  const office = localOfficeFor(state, county);
+  const gap = a.getsChildcareSubsidy && ccdfContinuingSupport(state).status === "entry_only_model_gap";
+  const ccdfModelGap: CcdfModelGapNotice | null = gap ? {
+    state, status: "entry_only_model_gap", programName: programDisplayName(state, "childcare", locale),
+    message: { key: "programs.ccdfModelGap", params: { state: STATE_NAMES[state] },
+      fallback: `Child care help in ${STATE_NAMES[state]} uses the limit for new families here. The model doesn't yet cover continuing rules.` },
+  } : null;
+  const modeled = modeledAnswers(ev);
+  const wage = columns.compared?.snapshot.displayPay ?? now.displayPay;
+  return {
+    surface, locale, state, stopped: setup.medicareStop === true && !setup.continueAnyway,
+    notCountedBanner: setup.medicareStop === true && setup.continueAnyway,
+    stopScreen: {
+      headline: { key: "stop.headline", fallback: "This page can't count help for them yet" },
+      body: { key: "stop.body", fallback: "Someone in the home is on Medicare, SSI or Social Security retirement. Their help follows different rules, so their part of the picture would be wrong." },
+      kidsNote: { key: "stop.kidsNote", fallback: "Kids in the home may still get help with food, health coverage and school meals." },
+      office, eldercarePhone: "1-800-677-1116", shipUrl: "https://www.shiphelp.org",
+    },
+    office, axisTop, step, highestValidHourlyWage: Math.floor(fromAnnual(axisTop, "hour", hours)),
+    countyName: setup.countyName ?? (county ? countyName(county) : null), provenance: setupProvenance(setup),
+    meta: {
+      source: ev.source, rulesDate: rulesMeta?.date ?? ev.curve.year, modelVersion: rulesMeta?.version ?? null,
+      ccdfMode: !a.getsChildcareSubsidy || !modeled.getsChildcareSubsidy ? "off" : modeled.ccdfEnrolled ? "continuing" : "new_applicant",
+      receiptMode: now.receipt.mode,
+    },
+    now, ...columns, headline: verdict(input, now, columns.compared, drops, axisTop),
+    curveSeries: points.map(p => ({ annualPay: p.earnings, keptMonthly: perMonth(p.netIncome) })),
+    drops, nextDrop, recoveryPayAnnual, programs, unclaimed, waitlistedNotices, ccdfModelGap,
+    reportingRules: reports(programs, columns.compared, now, state, setup.payUnit),
+    weeks: setup.payUnit === "hour" ? weeks(grid, wage, hours) : null,
+    handout: { anonymous: !!input.anonymousHandout, dropsAhead, unclaimedIncluded: unclaimed.filter(u => u.onHandout) },
+  };
+}
