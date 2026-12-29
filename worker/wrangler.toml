@@ -11,7 +11,7 @@
 # the Worker evaluates against the public PolicyEngine API's older model.
 name = "hotgap"
 main = "src/index.ts"
-compatibility_date = "2026-09-15"
+compatibility_date = "2026-12-29"
 # Node.js compatibility: `process` (populated from bindings on this date) and
 # Web Crypto are what core needs; no Node builtin is imported statically.
 compatibility_flags = ["nodejs_compat"]
@@ -38,4 +38,7 @@ simple = { limit = 20, period = 60 }
 # here and never a deployed var: with it, production would have no brake.
 
 [observability]
+enabled = true
+
+[observability.traces]
 enabled = true

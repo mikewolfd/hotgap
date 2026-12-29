@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildMultiPointPayload, buildPEPayload, axisSpec, partTimePointsFor } from "./translate.js";
+import { STATE_CODES } from "./states.js";
+import { stateDefaults } from "./stateDefaults.js";
+import { ccdfContinuingSupport, buildMultiPointPayload, buildPEPayload, axisSpec, partTimePointsFor } from "./translate.js";
 import { ESI_EMPLOYEE_CONTRIBUTION } from "./policyYear.js";
 import type { HouseholdAnswers } from "./index.js";
 
@@ -253,15 +255,15 @@ describe("buildPEPayload", () => {
     expect(p.household.people.child1.head_start["2026"]).toBeNull();
   });
 
-  it("forces housing subsidy to 0 when the family does not get housing help", () => {
+  it("requests the HUD payment even with take-up disabled", () => {
     const p = buildPEPayload(base) as any;
-    expect(p.household.spm_units.spm_unit.spm_unit_capped_housing_subsidy["2026"]).toBe(0);
+    expect(p.household.spm_units.spm_unit.housing_assistance["2026"]).toBeNull();
   });
 
   it("omits the housing override when the family gets housing help, and sends HUD's rent input", () => {
     const p = buildPEPayload({ ...base, getsHousing: true }) as any;
     // still requested as an output (null), but not forced to 0
-    expect(p.household.spm_units.spm_unit.spm_unit_capped_housing_subsidy["2026"]).toBeNull();
+    expect(p.household.spm_units.spm_unit.housing_assistance["2026"]).toBeNull();
     expect(p.household.spm_units.spm_unit.takes_up_housing_assistance_if_eligible).toBeUndefined();
     expect(p.household.people.you.pre_subsidy_rent).toEqual({ "2026": 1500 * 12 });
   });
@@ -439,5 +441,81 @@ describe("derived hours and multi-point part-time payloads", () => {
     expect(h.people.p1_child2.childcare_hours_per_day).toEqual({ "2026": 8 });
     expect(h.people.p1_child2.childcare_days_per_week).toEqual({ "2026": 2.5 });
     expect(h.people.p1_child2.childcare_attending_days_per_month).toEqual({ "2026": 10 });
+  });
+});
+
+describe("2.294.0 household inputs", () => {
+  const entities = (changes: Partial<HouseholdAnswers>) => buildPEPayload({ ...base, ...changes }).household as any;
+
+  it("translates Connecticut planning regions only at the engine boundary", () => {
+    const legacy = ["09003", "09001", "09007", "09009", "09015", "09005", "09009", "09011", "09001"];
+    for (const [i, county] of legacy.entries()) {
+      const a = { ...base, state: "CT", countyFips: `091${i + 1}0` };
+      expect(entities(a).households.household.county_fips["2026"]).toBe(county);
+      expect(buildMultiPointPayload(a, [{ earnings: 1000 }]).household.households.p0_household.county_fips).toEqual({ "2026": county });
+      expect(a.countyFips).toBe(`091${i + 1}0`);
+    }
+    expect(entities({ state: "CT", countyFips: "09013" }).households.household.county_fips["2026"]).toBe("09013");
+    expect(entities({ state: "NY", countyFips: "36061" }).households.household.county_fips["2026"]).toBe("36061");
+  });
+
+  it("fills an unknown voucher rent and preserves both zero and user-entered rent", () => {
+    for (const monthlyRent of [null, 0, 1800]) {
+      const h = entities({ state: "CO", getsHousing: true, monthlyRent });
+      expect(h.people.you.pre_subsidy_rent["2026"]).toBe((monthlyRent ?? stateDefaults("CO").monthlyRent) * 12);
+      expect(h.spm_units.spm_unit.housing_assistance).toEqual({ "2026": null });
+      expect(h.spm_units.spm_unit).not.toHaveProperty("spm_unit_capped_housing_subsidy");
+    }
+    expect(entities({ monthlyRent: null }).people.you).not.toHaveProperty("pre_subsidy_rent");
+  });
+
+  it("requests gross tax rows and includes every adult and child in the Alaska dividend", () => {
+    const h = entities({ state: "AK", married: true, spouseAge: 30 });
+    expect(Object.keys(h.people)).toHaveLength(3);
+    for (const p of Object.values<any>(h.people)) {
+      for (const name of ["dependent_income_tax", "self_employment_tax", "ak_permanent_fund_dividend"]) {
+        expect(p[name]).toEqual({ "2026": null });
+      }
+    }
+    for (const entity of [h.tax_units.tax_unit, h.households.household]) {
+      for (const name of ["income_tax", "state_income_tax", "household_tax"]) expect(entity).not.toHaveProperty(name);
+    }
+    expect(entities({}).people.you).not.toHaveProperty("ak_permanent_fund_dividend");
+  });
+});
+
+describe("continuing Child Care and Development Fund eligibility", () => {
+  const claimant = { ...base, monthlyChildcare: 1000, getsChildcareSubsidy: true };
+  const forState = (state: string, ccdfEnrolled?: boolean, getsChildcareSubsidy = true) =>
+    buildPEPayload({ ...claimant, state, ccdfEnrolled, getsChildcareSubsidy }).household as any;
+  const months = (value: boolean) => Object.fromEntries(Array.from({ length: 12 }, (_, i) =>
+    [`2026-${String(i + 1).padStart(2, "0")}`, value]));
+
+  it("uses all 36 state switches and exactly six annual review limits", () => {
+    const dual = STATE_CODES.filter((s) => ccdfContinuingSupport(s).status === "dual_threshold");
+    expect(dual).toHaveLength(36);
+    expect(dual).toEqual(expect.arrayContaining(["OK", "SC", "UT"]));
+    expect(dual.filter((s) => ccdfContinuingSupport(s).threeTier).sort()).toEqual(["CO", "DE", "MN", "NE", "SD", "UT"]);
+    expect(STATE_CODES.filter((s) => ccdfContinuingSupport(s).status === "entry_only_model_gap")).toEqual(["NC", "WV"]);
+    for (const state of dual) {
+      const { variables: [enrolled, review] } = ccdfContinuingSupport(state);
+      const h = forState(state, true);
+      const child = ["CT", "OR", "WA"].includes(state);
+      const target = child ? h.people.child1 : h.spm_units.spm_unit;
+      expect(target[enrolled], state).toEqual(["CT", "OR"].includes(state)
+        ? { "2026": true } : months(!["CO", "SC"].includes(state)));
+      expect(h.people.you).not.toHaveProperty(enrolled);
+      if (review) expect(target[review], state).toEqual(months(true));
+      const off = forState(state, true, false);
+      expect(child ? off.people.child1 : off.spm_units.spm_unit).not.toHaveProperty(enrolled);
+    }
+  });
+
+  it("defaults to entry and reverses South Carolina's continuing default for applicants", () => {
+    for (const enrolled of [false, undefined]) {
+      expect(forState("SC", enrolled).spm_units.spm_unit.sc_ccap_is_new_applicant).toEqual(months(true));
+      expect(forState("UT", enrolled).spm_units.spm_unit).not.toHaveProperty("ut_ccap_enrolled");
+    }
+    expect(forState("SC", true).spm_units.spm_unit.sc_ccap_is_new_applicant).toEqual(months(false));
   });
 });

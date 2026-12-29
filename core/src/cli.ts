@@ -36,6 +36,7 @@ const USAGE = `hotgap <command> [options]
     --head-start  --housing  --employer-coverage  take-up (default: not received)
     --childcare-subsidy           take-up of the state's CCDF child-care subsidy
                                   (default: not received; needs --childcare)
+    --ccdf-enrolled               use the continuing subsidy limit at annual review
     --energy-assistance           take-up of LIHEAP energy assistance (default: not
                                   received; the report shows where it stops either way)
     --heat-in-rent                heat is included in the rent (halves Michigan's credit)
@@ -48,11 +49,12 @@ const USAGE = `hotgap <command> [options]
 
 const OPTIONS = {
   ...HOUSEHOLD_FLAGS,
+  "ccdf-enrolled": { type: "boolean" },
   offline: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" },
 } as const;
 
 // The household flags (flags.ts, shared with the site's URL) plus the CLI's own.
-type Flags = HouseholdFlags & { offline?: boolean; json?: boolean; help?: boolean };
+type Flags = HouseholdFlags & { "ccdf-enrolled"?: boolean; offline?: boolean; json?: boolean; help?: boolean };
 
 function fail(code: number, message: string): never {
   console.error(message);
@@ -96,7 +98,7 @@ function householdFrom(f: Flags): HouseholdAnswers {
   if (f.unit !== undefined && !(PAY_UNITS as readonly string[]).includes(f.unit)) fail(2, "--unit must be hour, week, month, or year");
   if (f.earnings === undefined && f.pay === undefined) fail(2, "--earnings or --pay is required");
   const v = validateAnswers(rawAnswersFromFlags(f));
-  return v.ok ? v.value : fail(2, `bad input: ${v.detail}`);
+  return v.ok ? { ...v.value, ...(f["ccdf-enrolled"] ? { ccdfEnrolled: true } : {}) } : fail(2, `bad input: ${v.detail}`);
 }
 
 async function evaluateFor(answers: HouseholdAnswers, offline: boolean): Promise<HouseholdEvaluation> {
@@ -203,7 +205,7 @@ function report(ev: HouseholdEvaluation): string {
   if (ev.coverageGap) {
     out.push(
       "",
-      `no coverage help exists between ${money(ev.coverageGap.fromEarnings)} and ${money(ev.coverageGap.toEarnings)} in ${a.state}${analysis.currentEarnings >= ev.coverageGap.fromEarnings && analysis.currentEarnings <= ev.coverageGap.toEarnings ? " — your pay is in that band" : ""} — ${a.youStatus === "citizen" && a.spouseStatus === "citizen" ? `too much for ${a.state} Medicaid, too little for a marketplace subsidy (which starts at the poverty line)` : `Medicaid is barred by immigration status (the five-year bar for permanent residents, 8 U.S.C. 1613), and since 2026 a lawfully present adult under the poverty line no longer qualifies for a marketplace subsidy either (P.L. 119-21 repealed 26 U.S.C. 36B(c)(1)(B))`}. Shown with no premium, because nobody in that band is buying that plan.`,
+      `no coverage help exists between ${money(ev.coverageGap.fromEarnings)} and ${money(ev.coverageGap.toEarnings)} in ${a.state}${analysis.currentEarnings >= ev.coverageGap.fromEarnings && analysis.currentEarnings <= ev.coverageGap.toEarnings ? " — your pay is in that band" : ""} — ${a.youStatus === "citizen" && a.spouseStatus === "citizen" ? `too much for ${a.state} Medicaid, too little for a marketplace subsidy (which starts at the poverty line)` : `Medicaid is barred by immigration status (the five-year bar for permanent residents, 8 U.S.C. 1613), and since 2026 a lawfully present adult under the poverty line no longer qualifies for a marketplace subsidy either (P.L. 119-21 repealed 26 U.S.C. 36B(c)(1)(B))`}.`,
     );
   }
   if (ev.headStart) {
@@ -216,14 +218,6 @@ function report(ev: HouseholdEvaluation): string {
   if (ev.statePremiumAssistance) {
     const sp = ev.statePremiumAssistance;
     out.push("", `${a.state}'s ${sp.program} is modeled by PolicyEngine and netted out of the premium here — up to ${money(sp.maxAnnual)}/yr on this curve.`);
-  }
-  if (ev.premiumWrap) {
-    const w = ev.premiumWrap;
-    out.push("", `${a.state}'s ${w.program} makes the marketplace plan free up to ${Math.round(w.zeroPremiumUpToFpl * 100)}% of the poverty line — shown with no premium in that band (${w.source}).`);
-  }
-  if (ev.perMemberPremiumHelp) {
-    const h = ev.perMemberPremiumHelp;
-    out.push("", `${a.state}'s ${h.program} pays a flat amount each month for every person on the plan, which this endpoint's PolicyEngine does not compute — HotGap applies the published schedule itself, up to ${money(h.maxAnnual)}/yr on this curve (${h.source}).`);
   }
   if (ev.esi) {
     const TIER_NAME = { single: "single", plusOne: "employee-plus-one", family: "family" } as const;

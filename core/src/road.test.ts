@@ -17,7 +17,7 @@ const roadFor = (state: string): { road: RoadSummary | null; answers: ReturnType
   const answers = answersFor(state, SINGLE_2);
   const ev = evaluateOffline(answers);
   if (!ev) throw new Error(`no committed curve for ${state}`);
-  return { road: roadSummary(ev.analysis, answers), answers };
+  return { road: roadSummary(ev.analysis, answers, ev.curve.points), answers };
 };
 
 describe("povertyRoad", () => {
@@ -63,7 +63,7 @@ describe("povertyRoad", () => {
   it("reads the two-earner rows' committed road off the family's line, and keeps its reach on family earnings", () => {
     const dual = answersFor("CA", archetypeById("married-dual-2"));
     const ev = evaluateOffline(dual)!;
-    const road = roadSummary(ev.analysis, dual)!;
+    const road = roadSummary(ev.analysis, dual, ev.curve.points)!;
     expect([road.lo, road.hi]).toEqual([17_000, 51_000]);
     // Where the reach ladder is read at the top, the spouse's pay is added back (reachLookup.ts).
     expect(road.familiesBelowHi).toBe(reachForArchetype("CA", "married-dual-2", 51_000 + 15_080));
@@ -122,7 +122,7 @@ describe("cliffsBetween", () => {
     const points = sloped(0.5, 60_000);
     for (let i = 55; i < points.length; i++) points[i].netIncome -= 9000;
     const answers = answersWith({ childAges: [3, 7], childDisabled: [false, false] });
-    const road = roadSummary(analyzeCurve(points, 0), answers)!;
+    const road = roadSummary(analyzeCurve(points, 0), answers, points)!;
     expect(road.keepRate).toBeCloseTo((14_000 - 9000) / 28_000, 10);
     // $13,500 earned over the 27 steps to the line, and nothing lost before it.
     expect(road.keepRateToLine).toBeCloseTo(0.5, 10);
@@ -131,7 +131,7 @@ describe("cliffsBetween", () => {
   it("reads the level at both ends of the road off the points, as keepRate reads its slope", () => {
     const points = sloped(0.5, 60_000);
     for (let i = 55; i < points.length; i++) points[i].netIncome -= 9000;
-    const road = roadSummary(analyzeCurve(points, 0), answersWith({ childAges: [3, 7], childDisabled: [false, false] }))!;
+    const road = roadSummary(analyzeCurve(points, 0), answersWith({ childAges: [3, 7], childDisabled: [false, false] }), points)!;
     expect(road.netAtLo).toBe(10_000 + 0.5 * 27_000);
     expect(road.netAtHi).toBe(10_000 + 0.5 * 55_000 - 9000);
     expect(road.keepRate).toBeCloseTo((road.netAtHi! - road.netAtLo!) / (road.hi - road.lo), 10);

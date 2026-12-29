@@ -20,7 +20,8 @@ import {
 } from "@hotgap/core";
 import {
   buildStateFile,
-  buildSummary,
+  buildArtifacts,
+  type EvaluatedCurves,
   roundPoint,
   sweptArchetypes,
   validateResults,
@@ -52,12 +53,14 @@ export interface RunResult {
   dryRun: boolean;
   gaps: ValidationGap[];
   summary?: SummaryJson;
+  curves?: Record<string, EvaluatedCurves>;
   stateFiles?: Record<string, StateFileJson>;
 }
 
 export interface OutputPaths {
   summaryPath: string;
   statesDir: string;
+  curvesDir?: string;
 }
 
 export type SleepFn = (ms: number) => Promise<void>;
@@ -80,6 +83,11 @@ export function parseArgs(argv: string[]): RunOptions {
   };
 }
 
+function sweepAnswers(state: string, archetype: typeof ARCHETYPES[number]) {
+  const answers = answersFor(state, archetype);
+  return answers.getsChildcareSubsidy ? { ...answers, ccdfEnrolled: true } : answers;
+}
+
 export async function runPipeline(
   opts: RunOptions,
   fetchImpl: typeof fetch = fetch,
@@ -89,7 +97,7 @@ export async function runPipeline(
 
   if (opts.dryRun) {
     for (const { state, archetype } of tasks) {
-      const answers = answersFor(state, archetype);
+      const answers = sweepAnswers(state, archetype);
       buildCurvePayload(answers);
       buildMultiPointCurvePayload(answers, partTimePointsFor(answers, axisSpec(answers)));
     }
@@ -99,7 +107,7 @@ export async function runPipeline(
   const results: ResultsByStateArchetype = {};
   await runQueue(tasks, opts.concurrency, async ({ state, archetype }) => {
     try {
-      const answers = answersFor(state, archetype);
+      const answers = sweepAnswers(state, archetype);
       // Every batch request gets the longer budget, including requests that
       // do not send parameter overrides.
       // opts.concurrency households run at once; keep the Massachusetts point
@@ -127,11 +135,11 @@ export async function runPipeline(
 
   const generated = new Date().toISOString();
   const model = await modelRecord({ fetchImpl });
-  const summary = buildSummary(generated, opts.states, results, Object.fromEntries(opts.states.map((s) => [s, model])));
+  const { summary, curves } = buildArtifacts(generated, opts.states, results, Object.fromEntries(opts.states.map((s) => [s, model])));
   const stateFiles: Record<string, StateFileJson> = {};
   for (const state of opts.states) stateFiles[state] = buildStateFile(generated, state, results, model);
 
-  return { ok: true, dryRun: false, gaps: [], summary, stateFiles };
+  return { ok: true, dryRun: false, gaps: [], summary, curves, stateFiles };
 }
 
 // --from-data support: recompute summary.json offline from the committed
@@ -187,8 +195,8 @@ export async function runFromData(states: string[], readStateFile: ReadStateFile
   // last changed these numbers", and a rebuild that adds a derived field is
   // not a sweep. (The Plan 8 rebuild stamped 01:16 UTC on a page read at
   // 9 pm Eastern the day before — the "run of tomorrow" a reporter bounced.)
-  const summary = buildSummary(generated, states, withTwins, models, archetypes, derived);
-  return { ok: true, dryRun: false, gaps: [], summary };
+  const { summary, curves } = buildArtifacts(generated, states, withTwins, models, archetypes, derived);
+  return { ok: true, dryRun: false, gaps: [], summary, curves };
 }
 
 // Weekly-sweep noise fix: every summary.json/state file embeds a `generated`
@@ -245,9 +253,16 @@ export async function writeOutputs(
   paths: OutputPaths,
   summary: SummaryJson,
   stateFiles: Record<string, StateFileJson>,
+  curves: Record<string, EvaluatedCurves> = {},
 ): Promise<void> {
   await writeSummary(paths.summaryPath, summary);
-  await mkdir(paths.statesDir, { recursive: true });
+  const curvesDir = paths.curvesDir ?? path.join(path.dirname(paths.statesDir), "curves");
+  if (Object.keys(curves).length) await mkdir(curvesDir, { recursive: true });
+  for (const [state, file] of Object.entries(curves)) {
+    const curvePath = path.join(curvesDir, `${state}.json`);
+    if (!isDeepStrictEqual(await readExistingJson(curvePath), file)) await writeFile(curvePath, JSON.stringify(file));
+  }
+  if (Object.keys(stateFiles).length) await mkdir(paths.statesDir, { recursive: true });
   for (const [state, file] of Object.entries(stateFiles)) {
     const statePath = path.join(paths.statesDir, `${state}.json`);
     const existing = await readExistingJson(statePath);
@@ -273,8 +288,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   if (opts.fromData) {
     const result = await runFromData(opts.states, defaultReadStateFile(DEFAULT_PATHS.statesDir));
     if (!result.ok) return reportGaps(result.gaps);
-    await writeSummary(DEFAULT_PATHS.summaryPath, result.summary!);
-    console.log(`Recomputed summary.json from ${opts.states.length} on-disk state file(s) — no network calls, state files untouched.`);
+    await writeOutputs(DEFAULT_PATHS, result.summary!, {}, result.curves!);
+    console.log(`Recomputed summary.json and evaluated curves from ${opts.states.length} on-disk state file(s) — no network calls, state files untouched.`);
     return 0;
   }
 
@@ -286,8 +301,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
   if (!result.ok) return reportGaps(result.gaps);
 
-  await writeOutputs(DEFAULT_PATHS, result.summary!, result.stateFiles!);
-  console.log(`Wrote summary.json and ${opts.states.length} state file(s).`);
+  await writeOutputs(DEFAULT_PATHS, result.summary!, result.stateFiles!, result.curves!);
+  console.log(`Wrote summary.json, evaluated curves and ${opts.states.length} state file(s).`);
   return 0;
 }
 

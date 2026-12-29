@@ -18,7 +18,6 @@ import { fullTimeEarningsAt, minWageContext, minWageFor } from "./minWage.js";
 import { ESI_EMPLOYEE_CONTRIBUTION, ESI_FULL_TIME_HOURS, fpl2025, MEDICARE_PART_B_ANNUAL, NON_EXPANSION_STATES, fpl2026 } from "./policyYear.js";
 import { stateDefaults } from "./stateDefaults.js";
 import { statePremiumAssistanceFor, type StatePremiumAssistance } from "./statePremiumAssistance.js";
-import { PER_MEMBER_PREMIUM_HELP, perMemberPremiumHelpFor, premiumTierAbove, premiumWrapFor, type PerMemberPremiumHelp, type PremiumWrap } from "./statePremiumWraps.js";
 import { reachAtEarnings } from "./reachLookup.js";
 import { answersFor, archetypeById } from "./archetypes.js";
 import { correctMaTafdc, type MaTafdcCorrection } from "./maTafdc.js";
@@ -139,10 +138,9 @@ export interface HouseholdEvaluation {
   /** The employer-plan tier and charge at this household's own earnings. */
   esi: EsiSummary | null;
   maTafdc: MaTafdcCorrection | null;
-  /** The state $0-premium tier this household's curve fell inside, if any (local ladder). */
-  premiumWrap: PremiumWrap | null;
-  /** The state's flat per-member help, applied locally because the endpoint served no figure (NJ, WA). */
-  perMemberPremiumHelp: PerMemberPremiumHelpSummary | null;
+  /** Legacy app readers still inspect the program label on older evaluations. */
+  premiumWrap?: { program: string } | null;
+  perMemberPremiumHelp?: null;
   /** The state's modeled premium assistance netted out of the premium, when the endpoint served it. */
   statePremiumAssistance: StatePremiumAssistanceSummary | null;
   /**
@@ -465,64 +463,31 @@ function adultGroupLossTest(a: HouseholdAnswers): (earnings: number) => boolean 
   };
 }
 
-/**
- * Finding 2 — the coverage gap.
- *
- * In the nine non-expansion states with a gap, an adult above the state's
- * parent limit and below 100% FPL qualifies for nothing: no Medicaid, and no
- * premium tax credit, because 26 CFR 1.36B-2(b)(1) puts the subsidy floor at
- * 100% FPL. PolicyEngine still charges them the full unsubsidized benchmark
- * premium — live 2026-09-14, a Texas parent with one child at $10,000 of
- * earnings has no Medicaid, no credit, and $6,962 of medical out-of-pocket,
- * against a 100%-FPL line of $21,150 for two. Nobody in that band buys that
- * plan. Wyoming's own 2026 eligibility chart labels the band "No Coverage".
- *
- * So we call it what it is: uninsured. The premium comes back out of the money
- * line and the point is flagged, which is worse news honestly told — the
- * household keeps the cash and has no coverage at all.
- *
- * The FPL vintage is 2025, not 2026: marketplace eligibility for coverage year
- * 2026 runs on the guidelines in effect when open enrollment began
- * (26 CFR 1.36B-1(h)). See policyYear.ts.
- *
- * The subsidy floor is tested on MAGI (IRC §36B(d)(2)(B)) — the earnings on
- * the axis plus magiBesidesEarnings.
- */
-// WORKAROUND — remove when upstream gates marketplace take-up on subsidy
-// eligibility (policyengine-us #9472).
+/** #9472 already excludes the marketplace premium. Label the gap without changing any dollars. */
 function applyCoverageGap(points: CurvePoint[], a: HouseholdAnswers): CurvePoint[] {
+  const barred = (status: HouseholdAnswers["youStatus"], years: number | null) =>
+    status === "lpr" ? years !== null && years < 5 : status !== "citizen";
+  const nonCitizenBar = barred(a.youStatus, a.youYearsInUs) || (a.married && barred(a.spouseStatus, a.spouseYearsInUs));
+  if (!a.getsMedicaid || a.hasEmployerCoverage || !(NON_EXPANSION_STATES.has(a.state) || nonCitizenBar)) return points;
   const povertyLine = fpl2025(a.state, householdSize(a));
   const otherMagi = magiBesidesEarnings(a);
   return points.map((p) => {
-    // Medicare is coverage, so a household HotGap models as enrolled through
-    // SSDI (applyMedicare) is never in the marketplace gap. Only a one-adult
-    // household is exempt outright: a married couple can still have an
-    // uncovered spouse, and applyMedicare leaves their marketplace premium in
-    // place for exactly that reason.
-    if (medicareCoversWholeHousehold(p, a)) return p;
-    const inGap =
-      !adultOnMedicaidAt(p) &&
-      (p.programs.aca ?? 0) <= PROGRAM_END_MIN &&
-      !a.hasEmployerCoverage &&
-      p.medicalOOP > 0 &&
-      p.earnings + otherMagi < povertyLine;
-    return inGap ? { ...p, coverageGap: true, netIncome: p.netIncome + p.medicalOOP, medicalOOP: 0 } : p;
+    const inGap = !medicareCoversWholeHousehold(p, a) && !adultOnMedicaidAt(p)
+      && (p.programs.aca ?? 0) === 0 && p.earnings + otherMagi < povertyLine;
+    return inGap ? { ...p, coverageGap: true } : p;
   });
 }
 
 /** The state assistance PolicyEngine modeled, netted out of the premium on this curve. */
-export interface StatePremiumAssistanceSummary extends StatePremiumAssistance {
+export interface StatePremiumAssistanceSummary extends Omit<StatePremiumAssistance, "variables"> {
+  variables?: readonly string[];
+  /** Legacy evaluations named one variable. */
+  variable?: string;
   /** The largest annual amount on the curve. */
   maxAnnual: number;
 }
 
-/**
- * Where the endpoint served the state's own premium assistance, net it out
- * of the premium here — PolicyEngine keeps it in household_health_benefits,
- * never in the out-of-pocket figure — and leave the local ladder alone for
- * that state. A curve without the amounts (the hosted API) falls through to
- * the ladder as before.
- */
+/** The state payment can cover at most the remaining premium. */
 function applyStatePremiumAssistance(points: CurvePoint[], a: HouseholdAnswers): { points: CurvePoint[]; assistance: StatePremiumAssistanceSummary | null } {
   const program = statePremiumAssistanceFor(a.state);
   if (!program || a.hasEmployerCoverage || !points.every((p) => p.statePremiumAssistance !== undefined)) return { points, assistance: null };
@@ -534,110 +499,6 @@ function applyStatePremiumAssistance(points: CurvePoint[], a: HouseholdAnswers):
     return { ...p, netIncome: p.netIncome + netted, medicalOOP: p.medicalOOP - netted };
   });
   return { points: out, assistance: maxAnnual > 0 ? { ...program, maxAnnual: Math.round(maxAnnual) } : null };
-}
-
-/**
- * How many people this household actually buys a marketplace plan for at this
- * point: the adults, plus every child without Medicaid or CHIP. Both
- * per-member programs pay by the member, so the count is the whole benefit —
- * New Jersey's $100 band is $1,200 a year for a lone parent whose children
- * are on FamilyCare and $3,600 once they age out of it.
- *
- * Called only where the adult is off Medicaid and a credit and a premium both
- * exist, so the adults are enrollees by construction; "one child covered is
- * all children covered" is the same reading esiTierAt takes, for the same
- * reason (children share a MAGI and, nearly everywhere, one limit).
- */
-const marketplaceEnrolleesAt = (p: CurvePoint, a: HouseholdAnswers): number =>
-  (a.married ? 2 : 1) + (childrenCoveredAt(p) ? 0 : a.childAges.length);
-
-// WORKAROUND — remove when upstream models state premium wraps (policyengine-us
-// #9481). A marketplace enrollee inside the state's $0-premium tier pays
-// nothing: the state tops up the federal credit. Modeled as the benchmark or
-// lowest-cost plan being free — exact for CT, NM and CA, slightly generous for
-// MA, whose $0 is the lowest-cost plan rather than the benchmark. Same MAGI as
-// the coverage-gap test; same adult-Medicaid guard; only where a credit and a
-// premium both exist, which is what "marketplace enrollee" means here.
-function applyPremiumWrap(points: CurvePoint[], a: HouseholdAnswers): { points: CurvePoint[]; wrap: PremiumWrap | null } {
-  if (a.hasEmployerCoverage) return { points, wrap: null };
-  // The model's own amounts, when served, replace the local ladder.
-  if (points.every((p) => p.statePremiumAssistance !== undefined)) return { points, wrap: null };
-  const povertyLine = fpl2025(a.state, householdSize(a));
-  const otherMagi = magiBesidesEarnings(a);
-  let wrap: PremiumWrap | null = null;
-  const out = points.map((p) => {
-    if (adultOnMedicaidAt(p) || p.medicalOOP <= 0) return p;
-    const magi = p.earnings + otherMagi;
-    const share = magi / povertyLine;
-    // The $0 band needs a credit to top up: every one of these programs
-    // conditions on federal credit eligibility, and inside its band the
-    // credit is never $0 (the required contribution is a few percent of a
-    // low income, always under the benchmark).
-    const w = (p.programs.aca ?? 0) > PROGRAM_END_MIN ? premiumWrapFor(a.state, share) : null;
-    if (w) {
-      wrap = w;
-      return { ...p, netIncome: p.netIncome + p.medicalOOP, medicalOOP: 0 };
-    }
-    // Just above the $0 band the state still caps the premium; without this
-    // the band edge would step to the full federal net premium, a cliff the
-    // state's own sliding scale does not have. No credit test here: a
-    // ConnectorCare enrollee who "elects the full amount of APTC available"
-    // (956 CMR 12.04(3)(c)) has done so when that amount is $0, and the
-    // engine's own model pays there — measured 2026-09-16, a lone parent at
-    // 274% FPL with a cheap benchmark, $0 credit, still capped at $152. The
-    // cap is per person on the plan (the Connector's table is "per person"),
-    // so it counts every enrollee, not the adults.
-    const t = premiumTierAbove(a.state, share);
-    if (!t) return p;
-    const cap = Math.round(t.tier.annualPremium(magi, share, marketplaceEnrolleesAt(p, a)));
-    if (cap >= p.medicalOOP) return p;
-    wrap = t.wrap;
-    return { ...p, netIncome: p.netIncome + p.medicalOOP - cap, medicalOOP: cap };
-  });
-  return { points: out, wrap };
-}
-
-/** The state's own flat per-member help, worked out locally and netted out of the premium on this curve. */
-export interface PerMemberPremiumHelpSummary extends PerMemberPremiumHelp {
-  /** The largest annual amount on the curve. */
-  maxAnnual: number;
-}
-
-
-// WORKAROUND — remove when every endpoint serves the state's own variable
-// (policyengine-us #9224 for New Jersey, #9222 for Washington; shipped in
-// 1.801.0 and 1.797.0 and served by the engine at 2.6.2, absent from the
-// public API at 1.764.6). Where the amount is served, applyStatePremiumAssistance
-// above has already netted it out and this is a no-op; where it is not, this
-// pays the published per-member schedule instead, so the two endpoints do not
-// disagree about what a New Jersey or Washington household pays for a plan.
-function applyPerMemberPremiumHelp(points: CurvePoint[], a: HouseholdAnswers): { points: CurvePoint[]; help: PerMemberPremiumHelpSummary | null } {
-  if (a.hasEmployerCoverage) return { points, help: null };
-  // The model's own amounts, when served, replace the local schedule.
-  if (points.every((p) => p.statePremiumAssistance !== undefined)) return { points, help: null };
-  const help = PER_MEMBER_PREMIUM_HELP.find((h) => h.state === a.state);
-  if (!help) return { points, help: null };
-  const povertyLine = fpl2025(a.state, householdSize(a));
-  const otherMagi = magiBesidesEarnings(a);
-  let maxAnnual = 0;
-  const out = points.map((p) => {
-    // Unlike the $0 ladder, no federal-credit guard: New Jersey pays where
-    // there is no credit at all — above 400% FPL, and wherever the required
-    // contribution already exceeds a cheap benchmark (a lone parent at 263%
-    // FPL with the children on FamilyCare, on the engine, gets $1,200 against
-    // a $0 credit). A premium and an adult off Medicaid are the enrollee test.
-    if (adultOnMedicaidAt(p) || p.medicalOOP <= 0) return p;
-    const band = perMemberPremiumHelpFor(a.state, (p.earnings + otherMagi) / povertyLine);
-    if (!band) return p;
-    // The state pays the carrier on top of the federal credit, so it can never
-    // take the bill below zero: capped at what is left of the premium, exactly
-    // as upstream's own formula caps it at the post-credit residual.
-    const paid = Math.min(12 * band.monthlyPerMember * marketplaceEnrolleesAt(p, a), p.medicalOOP);
-    if (paid <= 0) return p;
-    maxAnnual = Math.max(maxAnnual, paid);
-    return { ...p, netIncome: p.netIncome + paid, medicalOOP: p.medicalOOP - paid };
-  });
-  return { points: out, help: maxAnnual > 0 ? { ...help, maxAnnual: Math.round(maxAnnual) } : null };
 }
 
 /**
@@ -703,12 +564,12 @@ function esiSummary(a: HouseholdAnswers, points: CurvePoint[], currentEarnings: 
   return { tier, annualContribution: tier === null ? 0 : ESI_EMPLOYEE_CONTRIBUTION[tier] };
 }
 
-function personalEscape(analysis: CurveAnalysis): PersonalEscape {
+function personalEscape(analysis: CurveAnalysis, points: CurvePoint[]): PersonalEscape {
   const zone = zoneAt(analysis.dangerZones, analysis.currentEarnings);
-  const axisTop = analysis.points[analysis.points.length - 1].earnings;
+  const axisTop = points[points.length - 1].earnings;
   return {
     zone,
-    keepNext: keepNext(analysis.points, analysis.currentEarnings),
+    keepNext: keepNext(points, analysis.currentEarnings),
     escapeEarnings: zone?.endEarnings ?? null,
     // The whole-curve safe exit answers "where does this state's worst zone
     // end"; this answers "how much more does THIS household need". An
@@ -750,31 +611,19 @@ export function evaluateCurve(
   // across the axis, and not means-tested help, so take them out of the
   // "other benefits" remainder — otherwise "benefits end" could never fire for
   // such a household. SSDI stays: its end above SGA is a real cliff.
-  const steady = 12 * (answers.childSupportMonthly + answers.unemploymentMonthly);
-  for (const p of raw) p.otherBenefits = Math.max(0, p.otherBenefits - steady);
+  const steady = 12 * (modeled.childSupportMonthly + modeled.unemploymentMonthly);
+  if (steady) for (const p of raw) p.otherBenefits -= steady;
   // The employer-coverage and Head Start corrections describe inputs the
   // archetype sweep never sent (it runs Head Start off and nobody with ESI),
   // so they apply to a live curve only. The coverage gap is a
   // property of the state and the income, so it applies to both.
   const tafdc = correctMaTafdc(modeled, raw);
-  // The child-care subsidy needs no step here: parse.ts already put it in net
-  // income wherever the model dropped it (policyengine-us #9405), so a stored
-  // curve and a live one both arrive with it counted once — and with the bill
-  // it pays charged once, by parse.ts or by normalizePoint above.
   const corrected = source === "live" ? applyLiheap(applyHeadStart(applyEmployerCoverage(tafdc.points, answers), answers), answers) : tafdc.points;
   // The archetype path measures the swept household, not the caller's: its
   // spouse pay, SSDI, unemployment and size decide the poverty-line tests.
   const gapped = knowsWhoHolds ? applyCoverageGap(corrected, modeled) : corrected;
   const { points: assisted, assistance: statePremiumAssistance } = knowsWhoHolds ? applyStatePremiumAssistance(gapped, modeled) : { points: gapped, assistance: null };
-  const { points: wrapped, wrap: premiumWrap } = knowsWhoHolds ? applyPremiumWrap(assisted, modeled) : { points: assisted, wrap: null };
-  // The two local tables are disjoint by state (statePremiumWraps.test.ts), so
-  // the order between them never decides an amount; both stand down wherever
-  // the endpoint served the state's own figure.
-  const { points: helped, help: perMemberPremiumHelp } = knowsWhoHolds ? applyPerMemberPremiumHelp(wrapped, modeled) : { points: wrapped, help: null };
-  // Medicare last: it is the only correction that reads the coverage-gap
-  // verdict's own output (a married couple whose phantom premium has just been
-  // removed must not then be charged Part B against a premium that is gone).
-  const points = source === "live" ? applyMedicare(helped, answers) : helped;
+  const points = source === "live" ? applyMedicare(assisted, answers) : assisted;
 
   // One reading of the curve, with every cliff in it — including the ones a
   // federal rule defers to a renewal up to a year out. From 2026-09-15 to
@@ -824,17 +673,17 @@ export function evaluateCurve(
     deferred,
     // The modeled household's road, for the same reason its positions are:
     // the guideline that sets it is the size of the family this curve is of.
-    road: roadSummary(analysis, modeled),
+    road: roadSummary(analysis, modeled, points),
     escape,
-    personal: personalEscape(analysis),
+    personal: personalEscape(analysis, points),
     reach: { safeExit: reachAt(escape.safeExitEarnings), current: reachAt(curve.currentEarnings) },
     minWage: minWageSummary(answers.state, analysis.cliffs),
     coverageGap: coverageGapSummary(points),
     headStart: source === "live" ? headStartSummary(raw, answers) : null,
     esi: source === "live" ? esiSummary(answers, points, curve.currentEarnings) : null,
     maTafdc: tafdc.correction,
-    premiumWrap,
-    perMemberPremiumHelp,
+    premiumWrap: null,
+    perMemberPremiumHelp: null,
     statePremiumAssistance,
     // The swept household on the archetype path, this one on the live path —
     // the same choice every poverty-line test above makes.

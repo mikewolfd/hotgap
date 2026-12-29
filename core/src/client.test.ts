@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, it, expect } from "vitest";
-import { canonical, childcareSubsidyProbePayload, configurePolicyEngine, curveCacheKey, endpointHasTaxUnitVariable, fetchCurve, PROBE_SENTINEL, liheapProbePayload, maTafdcProbePayload, modelRecord, PE_URL, peHeaders, peUrl, PolicyEngineError, probeChildcareSubsidyCounted, probeLiheapCounted, probeMaTafdcDoubleCount, requestPE, resampleMaTafdc, type CurveCache } from "./client.js";
+import { canonical, configurePolicyEngine, curveCacheKey, endpointHasTaxUnitVariable, fetchCurve, PROBE_SENTINEL, liheapProbePayload, modelRecord, PE_URL, peHeaders, peUrl, PolicyEngineError, probeLiheapCounted, requestPE, resampleMaTafdc, type CurveCache } from "./client.js";
 import { correctMaTafdc, maTafdcGrant, maTafdcResampleIndices } from "./maTafdc.js";
 import { parsePEResponse } from "./parse.js";
 import { SGA_ANNUAL } from "./policyYear.js";
@@ -39,7 +39,7 @@ describe("fetchCurve", () => {
     let calls = 0;
     const store = new Map<string, CurveResponse>();
     const cache: CurveCache = { get: (k) => store.get(k), set: (k, c) => void store.set(k, c) };
-    const fetchImpl = respond(() => { calls++; return new Response(body, { status: 200 }); });
+    const fetchImpl: typeof fetch = async (_, init) => { if (init?.body) calls++; return new Response(body); };
     await fetchCurve(answers, { fetchImpl, cache });
     const again = await fetchCurve(answers, { fetchImpl, cache });
     expect(calls).toBe(1);
@@ -110,9 +110,31 @@ describe("curveCacheKey", () => {
     expect(await curveCacheKey(reordered)).toBe(await curveCacheKey(answers));
     expect(await curveCacheKey({ ...answers, annualEarnings: 30001 })).not.toBe(await curveCacheKey(answers));
   });
+  it("separates hosts, releases, and steady-state months and sends the option on cache misses", async () => {
+    const july = { childcare_steady_state_month: "2026-07" };
+    const december = { childcare_steady_state_month: "2026-12" };
+    const key = await curveCacheKey(answers, {}, false, july, "2.294.0");
+    expect(await curveCacheKey(answers, {}, false, july, "2.145.7")).not.toBe(key);
+    configurePolicyEngine({ url: "https://cache-test.example/us/calculate" });
+    try {
+      expect(await curveCacheKey(answers, {}, false, july, "2.294.0")).not.toBe(key);
+      const seen: unknown[] = [];
+      const fetchImpl: typeof fetch = async (_, init) => {
+        if (!init?.body) return Response.json({ model: "policyengine-us", version: "2.294.0" });
+        seen.push(JSON.parse(String(init.body)).options);
+        return new Response(body);
+      };
+      const store = new Map<string, CurveResponse>();
+      const cache: CurveCache = { get: (k) => store.get(k), set: (k, v) => { store.set(k, v); } };
+      for (const options of [undefined, july, december, july]) await fetchCurve(answers, { options, fetchImpl, cache });
+      expect(seen).toEqual([undefined, july, december]);
+    } finally {
+      configurePolicyEngine({});
+    }
+  });
   it("is a SHA-256 hex digest, the same one node:crypto would give", async () => {
     const { createHash } = await import("node:crypto");
-    const text = canonical({ answers, payload: buildPEPayload(answers), policy: {} });
+    const text = canonical({ host: new URL(peUrl()).host, modelVersion: null, answers, payload: buildPEPayload(answers), policy: {}, deriveHours: false, options: {} });
     expect(await curveCacheKey(answers, {})).toBe(createHash("sha256").update(text).digest("hex"));
   });
 });
@@ -252,14 +274,10 @@ describe("Massachusetts TAFDC feedback loop", () => {
     const axis = axisSpec(maAnswers);
     const stretch = (v: unknown) => stretchTo(v, axis.count);
     let pointRequests = 0;
-    let probes = 0;
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       const payload = JSON.parse(init!.body as string);
-      // The ConnectorCare variable probe (statePremiumAssistance.ts): a bare
-      // household asking for `ma_connector_care`; "unrecognized" stands the
-      // request down, and this test is about the TAFDC loop.
-      if (payload.household.tax_units.tax_unit?.ma_connector_care) return new Response(JSON.stringify({ status: "error", message: "Unrecognized household variable `ma_connector_care`" }), { status: 400 });
-      if (!payload.household.axes) { probes++; return new Response(probeBody(PROBE_SENTINEL), { status: 200 }); }
+      if (!payload.household.axes) throw new Error("unexpected probe");
+      expect(payload.household.tax_units.tax_unit.assigned_ma_connector_care).toEqual({ "2026": null });
       if (payload.household.axes[0][0].count === 2) { pointRequests++; return new Response(pointBody({ household: { ...payload.household, axes: [[{ ...payload.household.axes[0][0], min: 24000 + (payload.household.axes[0][0].min % 11000) }]] } }).replace(/"min":24000/, `"min":${payload.household.axes[0][0].min}`), { status: 200 }); }
       const body = stretch(maFixture) as any;
       body.result.axes = [[{ name: "employment_income", min: 0, max: axis.max, count: axis.count, period: YEAR }]];
@@ -270,41 +288,9 @@ describe("Massachusetts TAFDC feedback loop", () => {
     const swept = parsePEResponse(JSON.parse(JSON.stringify(stretch(maFixture))).result ? (() => { const b = stretch(maFixture) as any; b.result.axes = [[{ name: "employment_income", min: 0, max: axis.max, count: axis.count, period: YEAR }]]; return b; })() : null, axis.count);
     const expected = maTafdcResampleIndices(maAnswers, swept);
     expect(pointRequests).toBe(expected.length);
-    expect(probes).toBe(1);
     expect(curve.points).toHaveLength(axis.count);
     for (const i of expected) expect(curve.points[i].maTafdc?.engineUsedCorrectedGrant).toBe(true);
     expect(curve.points.filter((p) => p.maTafdc?.engineUsedCorrectedGrant).length).toBe(expected.length);
-  });
-
-  /** What an endpoint returns for the probe when household_state_benefits holds `stateBenefits`. */
-  function probeBody(stateBenefits: number, benefits = PROBE_SENTINEL + stateBenefits): string {
-    return JSON.stringify({ status: "ok", message: null, result: { households: { household: { household_state_benefits: { [YEAR]: stateBenefits }, household_benefits: { [YEAR]: benefits } } } } });
-  }
-  /** A fetch that answers the probe with `stateBenefits` under a distinct endpoint, so the per-endpoint cache starts empty. */
-  function probeFetch(stateBenefits: number, endpoint: string) {
-    process.env.HOTGAP_PE_URL = endpoint;
-    let calls = 0;
-    const fetchImpl = (async () => { calls++; return new Response(probeBody(stateBenefits), { status: 200 }); }) as unknown as typeof fetch;
-    return { fetchImpl, calls: () => calls };
-  }
-
-  it("probe: the sentinel is forced on a bare Massachusetts household and read back from household_state_benefits", async () => {
-    const payload = maTafdcProbePayload() as any;
-    expect(payload.household.households.household.state_code[YEAR]).toBe("MA");
-    expect(payload.household.spm_units.spm_unit.ma_tafdc[YEAR]).toBe(PROBE_SENTINEL);
-    expect(payload.household.axes).toBeUndefined();
-    const doubled = probeFetch(PROBE_SENTINEL - 0.06, "https://double.example/us/calculate");
-    const fixed = probeFetch(3_120, "https://fixed.example/us/calculate");
-    try {
-      process.env.HOTGAP_PE_URL = "https://double.example/us/calculate";
-      expect(await probeMaTafdcDoubleCount({ fetchImpl: doubled.fetchImpl })).toBe(true);
-      expect(await probeMaTafdcDoubleCount({ fetchImpl: doubled.fetchImpl })).toBe(true);
-      expect(doubled.calls()).toBe(1); // cached per endpoint
-      process.env.HOTGAP_PE_URL = "https://fixed.example/us/calculate";
-      expect(await probeMaTafdcDoubleCount({ fetchImpl: fixed.fetchImpl })).toBe(false);
-    } finally {
-      delete process.env.HOTGAP_PE_URL;
-    }
   });
 
   it("sends a bearer token from HOTGAP_PE_TOKEN, and explains a 401 without one", async () => {
@@ -350,27 +336,8 @@ describe("Massachusetts TAFDC feedback loop", () => {
     }
   });
 
-  it("probe: a failed or ignored probe is an error, not an answer, and is not cached", async () => {
-    process.env.HOTGAP_PE_URL = "https://flaky.example/us/calculate";
-    let calls = 0;
-    const fetchImpl = (async () => {
-      calls++;
-      if (calls === 1) return new Response("{}", { status: 502 });
-      if (calls === 2) return new Response("{}", { status: 200 });
-      return new Response(probeBody(0, 0), { status: 200 }); // sentinel never reached household_benefits
-    }) as unknown as typeof fetch;
-    try {
-      await expect(probeMaTafdcDoubleCount({ fetchImpl })).rejects.toBeInstanceOf(PolicyEngineError);
-      await expect(probeMaTafdcDoubleCount({ fetchImpl })).rejects.toThrow(/no household benefit aggregates/);
-      await expect(probeMaTafdcDoubleCount({ fetchImpl })).rejects.toThrow(/did not reach household_benefits/);
-      expect(calls).toBe(3);
-    } finally {
-      delete process.env.HOTGAP_PE_URL;
-    }
-  });
-
-  it("a fixed model leaves no duplicate to remove, and an explicit option skips the probe", async () => {
-    // The double-counting body parsed both ways: the probe's answer decides
+  it("removes overlap only for explicit replay of the legacy Massachusetts recording", async () => {
+    // The double-counting body parsed both ways: the replay option decides
     // whether the overlap is taken out.
     const withDuplicate = parsePEResponse(maDoubled, 11, { maTafdcDoubleCounted: true });
     const without = parsePEResponse(maDoubled, 11, { maTafdcDoubleCounted: false });
@@ -386,123 +353,20 @@ describe("Massachusetts TAFDC feedback loop", () => {
     // On the fixed model nothing fills household_state_benefits for this
     // household, so even a wrong "true" would find no overlap to take.
     expect(parsePEResponse(maFixture, 11, { maTafdcDoubleCounted: true }).every((p) => p.maTafdc!.duplicatedTanf === 0)).toBe(true);
-    // With the option set, fetchCurve asks no probe; the sweep and its feedback points parse with duplicatedTanf 0.
-    let probes = 0;
-    const axis = axisSpec(maAnswers);
-    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
-      const payload = JSON.parse(init!.body as string);
-      if (!payload.household.axes) probes++;
-      if (payload.household.axes?.[0][0].count === 2) return new Response(pointBody({ household: { ...payload.household, axes: [[{ ...payload.household.axes[0][0], min: 24000 + (payload.household.axes[0][0].min % 11000) }]] } }), { status: 200 });
-      const body = stretchTo(maFixture, axis.count) as any;
-      body.result.axes = [[{ name: "employment_income", min: 0, max: axis.max, count: axis.count, period: YEAR }]];
-      return new Response(JSON.stringify(body), { status: 200 });
-    }) as unknown as typeof fetch;
-    const curve = await fetchCurve(maAnswers, { fetchImpl, maTafdcDoubleCounted: false });
-    expect(probes).toBe(0);
-    expect(curve.points.every((p) => p.maTafdc!.duplicatedTanf === 0)).toBe(true);
   });
 });
 
-describe("the child-care subsidy probe (policyengine-us #9503)", () => {
-  const YEAR = "2026";
-  /** What an endpoint returns for the probe when household_state_benefits holds `stateBenefits` and the forced aggregate reads back as `aggregate`. */
-  const probeBody = (stateBenefits: number, aggregate = PROBE_SENTINEL) => JSON.stringify({
-    status: "ok", message: null,
-    result: {
-      households: { household: { household_state_benefits: { [YEAR]: stateBenefits } } },
-      spm_units: { spm_unit: { child_care_subsidies: { [YEAR]: aggregate } } },
-    },
-  });
-  function probeFetch(stateBenefits: number, endpoint: string, aggregate?: number) {
-    process.env.HOTGAP_PE_URL = endpoint;
-    let calls = 0;
-    const fetchImpl = (async () => { calls++; return new Response(probeBody(stateBenefits, aggregate), { status: 200 }); }) as unknown as typeof fetch;
-    return { fetchImpl, calls: () => calls };
-  }
-
-  it("forces the aggregate on a bare Connecticut household — a state no pre-#9503 list names — and reads household_state_benefits back", async () => {
-    const payload = childcareSubsidyProbePayload() as any;
-    expect(payload.household.households.household.state_code[YEAR]).toBe("CT");
-    expect(payload.household.spm_units.spm_unit.child_care_subsidies[YEAR]).toBe(PROBE_SENTINEL);
-    expect(payload.household.axes).toBeUndefined();
-    const fixed = probeFetch(PROBE_SENTINEL, "https://fixed-cc.example/us/calculate");
-    const old = probeFetch(0, "https://old-cc.example/us/calculate");
+describe("modelRecord", () => {
+  it("gets the version without a calculation probe", async () => {
+    configurePolicyEngine({ url: "https://fixed.example/us/calculate" });
     try {
-      process.env.HOTGAP_PE_URL = "https://fixed-cc.example/us/calculate";
-      expect(await probeChildcareSubsidyCounted({ fetchImpl: fixed.fetchImpl })).toBe(true);
-      expect(await probeChildcareSubsidyCounted({ fetchImpl: fixed.fetchImpl })).toBe(true);
-      expect(fixed.calls()).toBe(1); // cached per endpoint
-      process.env.HOTGAP_PE_URL = "https://old-cc.example/us/calculate";
-      expect(await probeChildcareSubsidyCounted({ fetchImpl: old.fetchImpl })).toBe(false);
+      const fetchImpl: typeof fetch = async (url) => {
+        expect(String(url)).toBe("https://fixed.example/healthz");
+        return Response.json({ model: "policyengine-us", version: "2.294.0" });
+      };
+      expect(await modelRecord({ fetchImpl })).toEqual({ endpoint: "fixed.example", version: "2.294.0", countsChildcareSubsidy: true });
     } finally {
-      delete process.env.HOTGAP_PE_URL;
-    }
-  });
-
-  it("an ignored input is an error, not an old model, and a failed probe is not cached", async () => {
-    process.env.HOTGAP_PE_URL = "https://flaky-cc.example/us/calculate";
-    let calls = 0;
-    const fetchImpl = (async () => {
-      calls++;
-      if (calls === 1) return new Response("{}", { status: 200 });
-      return new Response(probeBody(0, 0), { status: 200 }); // the sentinel never came back
-    }) as unknown as typeof fetch;
-    try {
-      await expect(probeChildcareSubsidyCounted({ fetchImpl })).rejects.toThrow(/no child-care subsidy aggregates/);
-      await expect(probeChildcareSubsidyCounted({ fetchImpl })).rejects.toThrow(/was not read back/);
-      expect(calls).toBe(2);
-    } finally {
-      delete process.env.HOTGAP_PE_URL;
-    }
-  });
-
-  it("fetchCurve probes once for a household with a child-care bill, never for one without, and parses with the answer", async () => {
-    process.env.HOTGAP_PE_URL = "https://old-cc2.example/us/calculate";
-    const withCare = answersWith({ state: "CT", childAges: [3], monthlyChildcare: 800 });
-    const spec = axisSpec(withCare);
-    const all = (v: number) => ({ [YEAR]: new Array(spec.count).fill(v) });
-    // A CT body carrying an $8,850 subsidy the old model dropped from net income.
-    const curveBody = JSON.parse(peBody(spec));
-    curveBody.result.households.h.state_name = { [YEAR]: "CT" };
-    curveBody.result.spm_units.s.child_care_subsidies = all(8850);
-    let probes = 0, curves = 0;
-    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
-      if (!init?.body) return new Response("{}", { status: 200 }); // a /healthz read, if the state's overrides ask for one
-      const payload = JSON.parse(init.body as string);
-      if (payload.household.spm_units.spm_unit?.child_care_subsidies?.[YEAR] === PROBE_SENTINEL) { probes++; return new Response(probeBody(0), { status: 200 }); }
-      // The Covered Connecticut variable probe: this old model lacks it.
-      if (payload.household.tax_units.tax_unit?.ct_covered_connecticut) return new Response(JSON.stringify({ status: "error", message: "Unrecognized household variable `ct_covered_connecticut`" }), { status: 400 });
-      curves++;
-      return new Response(JSON.stringify(curveBody), { status: 200 });
-    }) as unknown as typeof fetch;
-    try {
-      const curve = await fetchCurve(withCare, { fetchImpl });
-      await fetchCurve(withCare, { fetchImpl });
-      expect(probes).toBe(1);
-      expect(curves).toBe(2);
-      expect(curve.points[0].netIncome).toBe(20000 + 8850);
-      // Told the answer, it asks nothing.
-      const told = await fetchCurve(withCare, { fetchImpl, childcareSubsidyCounted: true });
-      expect(probes).toBe(1);
-      expect(told.points[0].netIncome).toBe(20000);
-      // No bill, no subsidy to place, no probe.
-      await fetchCurve(answers, { fetchImpl: respond(() => new Response(body, { status: 200 })) });
-      expect(probes).toBe(1);
-    } finally {
-      delete process.env.HOTGAP_PE_URL;
-    }
-  });
-
-  it("modelRecord names the release and what the probe found", async () => {
-    process.env.HOTGAP_PE_URL = "https://fixed-cc3.example/us/calculate";
-    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
-      if (!init?.body) return new Response(JSON.stringify({ status: "ok", model: "policyengine-us", version: "2.7.0" }), { status: 200 });
-      return new Response(probeBody(PROBE_SENTINEL), { status: 200 });
-    }) as unknown as typeof fetch;
-    try {
-      expect(await modelRecord({ fetchImpl })).toEqual({ endpoint: "fixed-cc3.example", version: "2.7.0", countsChildcareSubsidy: true });
-    } finally {
-      delete process.env.HOTGAP_PE_URL;
+      configurePolicyEngine({});
     }
   });
 });
@@ -565,7 +429,7 @@ describe("deriveHours splicing", () => {
       return new Response(peBody(txAxis), { status: 200 });
     }) as unknown as typeof fetch;
 
-    const curve = await fetchCurve(tx, { fetchImpl, deriveHours: true, childcareSubsidyCounted: true });
+    const curve = await fetchCurve(tx, { fetchImpl, deriveHours: true });
     expect(multiReq).not.toBeNull();
     expect(Object.keys(multiReq.households)).toHaveLength(16); // TX: $0..$15,000 (< $15,080)
     expect(curve.points).toHaveLength(txAxis.count);
@@ -596,7 +460,7 @@ describe("deriveHours splicing", () => {
       return new Response(JSON.stringify(two), { status: 200 });
     }) as unknown as typeof fetch;
 
-    await resampleMaTafdc(ma, pts, { fetchImpl, deriveHours: true, maTafdcDoubleCounted: false, childcareSubsidyCounted: true });
+    await resampleMaTafdc(ma, pts, { fetchImpl, deriveHours: true });
     expect(seen.length).toBeGreaterThan(0);
     // MA full-time min wage is $15 × 2,080 = $31,200; the fixture starts at $24,000.
     const at24k = seen.find((b) => b.household.axes[0][0].min === 24000);

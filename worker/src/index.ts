@@ -13,8 +13,6 @@ import {
   coded,
   configurePolicyEngine,
   evaluateHousehold,
-  modelVersion,
-  peUrl,
   PolicyEngineError,
   provideData,
   validateAnswers,
@@ -90,6 +88,12 @@ async function evaluate(req: Request, deps: Deps): Promise<Response> {
   const v = validateAnswers(input);
   if (!v.ok) return error(400, "bad_input", v.detail, undefined, v.message);
 
+  const enrolled = (input as { ccdfEnrolled?: unknown }).ccdfEnrolled;
+  if (enrolled !== undefined) {
+    if (typeof enrolled !== "boolean") return error(400, "bad_input", "ccdfEnrolled");
+    v.value.ccdfEnrolled = enrolled;
+  }
+
   const client = req.headers.get("cf-connecting-ip") ?? "anonymous";
   if (!(await deps.allow(client))) return error(429, "rate_limited", undefined, { "Retry-After": "60" });
   if (inFlight >= MAX_IN_FLIGHT) return error(503, "busy", undefined, { "Retry-After": "5" });
@@ -130,31 +134,21 @@ export async function handleRequest(req: Request, deps: Deps): Promise<Response>
   return error(404, "not_found");
 }
 
-/**
- * A synthetic URL the Cache API can key on; the host is never fetched. Core's
- * key covers the household, the request and the policy but not the engine,
- * so the engine's host and its policyengine-us release go in the path: a
- * curve from one model is never served for another, whether the endpoint
- * secret changed or the droplet was upgraded in place. The release is one
- * memoized /healthz read per isolate (core's modelVersion); the public API
- * has none and keys under "null".
- */
-async function cacheUrl(key: string, fetchImpl: typeof fetch): Promise<string> {
-  return `https://cache.hotgap.invalid/curve/${new URL(peUrl()).host}/${await modelVersion({ fetchImpl })}/${key}`;
-}
+// Core includes the endpoint host, release and engine options in the digest.
+const cacheUrl = (key: string) => `https://cache.hotgap.invalid/curve/${key}`;
 
 /** Core's CurveCache over the Cache API: a stored curve is a JSON response with the TTL as its max-age. */
-export function curveCache(cache: Cache, waitUntil: (p: Promise<unknown>) => void, fetchImpl: typeof fetch): CurveCache {
+export function curveCache(cache: Cache, waitUntil: (p: Promise<unknown>) => void): CurveCache {
   return {
     async get(key) {
-      const hit = await cache.match(await cacheUrl(key, fetchImpl));
+      const hit = await cache.match(cacheUrl(key));
       return hit ? ((await hit.json()) as CurveResponse) : undefined;
     },
     async set(key, curve) {
       const stored = new Response(JSON.stringify(curve), {
         headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${CACHE_TTL_S}` },
       });
-      waitUntil(cache.put(await cacheUrl(key, fetchImpl), stored));
+      waitUntil(cache.put(cacheUrl(key), stored));
     },
   };
 }
@@ -208,7 +202,7 @@ export default {
     const fetchImpl = fetch.bind(globalThis);
     return handleRequest(req, {
       fetchImpl,
-      cache: curveCache(caches.default, (p) => ctx.waitUntil(p), fetchImpl),
+      cache: curveCache(caches.default, (p) => ctx.waitUntil(p)),
       loadStateFile: async (state) => {
         const res = await env.ASSETS.fetch(new URL(`/data/states/${state}.json`, req.url));
         return res.ok ? ((await res.json()) as StateFileJson) : null;

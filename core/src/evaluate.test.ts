@@ -22,20 +22,14 @@ describe("evaluateCurve", () => {
   const ev = evaluateCurve(answers, curve, "live");
 
   it("keeps every cliff, labels the Head Start one deferred, and reads the verdict from the real curve", () => {
-    // Just past the Head Start step, against the corrected curve (California's
-    // premium wrap zeroes the net premium through 150% FPL, which adds a small
-    // real cliff where it ends).
     const at31k = evaluateCurve(answers, { year: "2026", currentEarnings: 31000, points: fixturePoints }, "live");
     const direct = analyzeCurve(at31k.curve.points, 31000, { hasChildren: true });
-    // Every cliff on the real curve is reported, and the zones are the real
-    // curve's: the $30k Head Start loss lands at the next program year, so it
-    // is labelled deferred — and still counted (2026-09-17). Until then it was
-    // lifted out of the zones, and the trough that runs to $74k here ended at
-    // $34k, where only the $31k premium step had to be recovered.
+    // The Head Start loss is deferred, but it still deepens the zone
+    // that began one step earlier on this unadjusted premium series.
     expect(at31k.analysis.cliffs.map((c) => [c.startEarnings, Math.round(c.drop)])).toEqual(direct.cliffs.map((c) => [c.startEarnings, Math.round(c.drop)]));
     expect(at31k.deferred.map((c) => [c.startEarnings, c.deferral?.reason])).toEqual([[30000, "head_start_program_year"]]);
     expect(at31k.analysis.dangerZones).toEqual(direct.dangerZones);
-    expect(at31k.analysis.dangerZones.find((z) => z.startEarnings === 30000)!.endEarnings).toBe(74000);
+    expect(at31k.analysis.dangerZones.find((z) => z.startEarnings === 29000)!.endEarnings).toBe(74000);
     expect(at31k.analysis.worstCliff).toBe(at31k.deferred[0]);
     expect(at31k.analysis.verdict).toBe("in_danger_zone");
   });
@@ -98,18 +92,18 @@ describe("evaluateOffline", () => {
 });
 
 describe("state premium assistance from the model", () => {
-  it("nets the served amount out of the premium, floors at the premium, and stands down the local ladder", () => {
+  it("nets the served amount out of the premium, floors at the premium, and leaves an unserved premium alone", () => {
     const ca = answersWith({ childAges: [], childDisabled: [], annualEarnings: 23000 });
-    // The fixture is a CA curve without the amount: the local ladder applies.
-    const ladder = evaluateCurve(ca, { year: "2026", currentEarnings: 23000, points: fixturePoints }, "live");
-    expect(ladder.statePremiumAssistance).toBeNull();
+    // The fixture predates the assigned premium amounts.
+    const unserved = evaluateCurve(ca, { year: "2026", currentEarnings: 23000, points: fixturePoints }, "live");
+    expect(unserved.statePremiumAssistance).toBeNull();
     // The same curve with the amount served: $500 everywhere, more than the premium at some points.
     const served = fixturePoints.map((p) => ({ ...p, statePremiumAssistance: 500 }));
     const modeled = evaluateCurve(ca, { year: "2026", currentEarnings: 23000, points: served }, "live");
     expect(modeled.premiumWrap).toBeNull();
-    expect(modeled.statePremiumAssistance).toMatchObject({ state: "CA", variable: "assigned_ca_premium_subsidy", maxAnnual: 500 });
+    expect(modeled.statePremiumAssistance).toMatchObject({ state: "CA", variables: ["assigned_ca_premium_subsidy"], maxAnnual: 500 });
     for (let i = 0; i < served.length; i++) {
-      const before = ladder.curve.points[i]; const after = modeled.curve.points[i];
+      const before = unserved.curve.points[i]; const after = modeled.curve.points[i];
       // Where the coverage gap zeroed the premium nothing is netted; elsewhere min($500, premium) moves from premium to net income.
       const rawMoop = served[i].coverageGap ? 0 : served[i].medicalOOP;
       const expected = Math.min(500, Math.max(0, rawMoop));
@@ -211,26 +205,36 @@ describe("coverage gap (finding 2)", () => {
   const gapPoint = (earnings: number, over: PointOver = {}) =>
     pt(earnings, 20000, { medicalOOP: 7000, programs: { medicaid: 5000 }, childPrograms: { medicaid: 5000 }, ...over });
 
-  it("drops the phantom premium and flags the band when nothing covers the adult", () => {
+  it("flags the band without changing the premium or net income", () => {
     const points = [gapPoint(10000), gapPoint(25000)];
     const ev = evaluateOn(txAnswers, points);
     expect(fpl2025("TX", 2)).toBe(21_150);
-    expect(ev.curve.points[0]).toMatchObject({ coverageGap: true, medicalOOP: 0, netIncome: 27000 });
+    expect(ev.curve.points[0]).toMatchObject({ coverageGap: true, medicalOOP: 7000, netIncome: 20000 });
     // $25,000 is over the poverty line, so a subsidy exists there: not a gap.
     expect(ev.curve.points[1]).toMatchObject({ coverageGap: false, medicalOOP: 7000, netIncome: 20000 });
     expect(ev.coverageGap).toEqual({ fromEarnings: 10000, toEarnings: 10000 });
   });
 
-  it("does not trigger when the adult has Medicaid, has a subsidy, has employer coverage, or pays nothing", () => {
+  it("does not trigger when the adult has Medicaid, has a subsidy, has employer coverage, or opted out of Medicaid", () => {
     const cases: [string, HouseholdAnswers, CurvePoint][] = [
       ["adult on Medicaid", txAnswers, gapPoint(10000, { programs: { medicaid: 16000 }, childPrograms: { medicaid: 5000 } })],
       ["has a premium subsidy", txAnswers, gapPoint(10000, { programs: { medicaid: 5000, aca: 4000 } })],
       ["employer coverage", answersWith({ state: "TX", hasEmployerCoverage: true }), gapPoint(10000)],
-      ["pays no premium", txAnswers, gapPoint(10000, { medicalOOP: 0 })],
+      ["Medicaid off", answersWith({ state: "CA", getsMedicaid: false }), gapPoint(10000, { medicalOOP: 0 })],
+      ["Medicaid off in TX", { ...txAnswers, getsMedicaid: false }, gapPoint(10000)],
+      ["expansion", answersWith({ state: "CA" }), gapPoint(10000)],
+      ["small premium credit", txAnswers, gapPoint(10000, { programs: { aca: 1 } })],
     ];
     for (const [why, a, point] of cases) {
       const ev = evaluateOn(a, [point, gapPoint(25000)]);
       expect(ev.coverageGap, why).toBeNull();
+    }
+  });
+
+  it("flags a zero-premium gap in Texas and a recent permanent resident in an expansion state", () => {
+    const points = [gapPoint(10000, { medicalOOP: 0 }), gapPoint(25000)];
+    for (const a of [txAnswers, answersWith({ state: "CA", youStatus: "lpr", youYearsInUs: 2 })]) {
+      expect(evaluateOn(a, points).curve.points[0]).toMatchObject({ coverageGap: true, medicalOOP: 0, netIncome: 20000 });
     }
   });
 
@@ -661,7 +665,7 @@ describe("the road out of poverty, and where each cliff stands (Plan 9)", () => 
     // point at or above twice the guideline, where a limit sitting on that
     // line can only be placed (road.ts, grid resolution).
     expect(ev.road).toMatchObject({ lo: 21000, hiStart: 43000, hi: 44000 });
-    const netAt = (e: number) => ev.analysis.points.find((p) => p.earnings === e)!.netIncome;
+    const netAt = (e: number) => ev.curve.points.find((p) => p.earnings === e)!.netIncome;
     expect(ev.road!.keepRate).toBeCloseTo((netAt(44000) - netAt(21000)) / 23000, 10);
     expect(ev.road!.cliffs).toEqual(ev.analysis.cliffs.filter((c) => c.startEarnings >= 21000 && c.startEarnings <= 43000));
     expect(ev.road!.worst).toBe(ev.road!.cliffs.reduce((w, c) => (c.drop > w.drop ? c : w)));
@@ -726,113 +730,6 @@ describe("Head Start and a childcare subsidy together", () => {
     // both curves alike (R1) — set aside.
     const valued = (ev: ReturnType<typeof evaluateCurve>) => ev.curve.points[0].netIncome + 12 * 800 - 40000 + 20000;
     expect(valued(both)).toBe(Math.max(0, valued(alone) - 9000));
-  });
-});
-
-describe("state premium wraps", () => {
-  const enrollee = (earnings: number, moop: number, over: PointOver = {}) => pt(earnings, 30000 - moop, { medicalOOP: moop, programs: { aca: 4000 }, ...over });
-  const single = (state: string, annualEarnings = 23000) => answersWith({ state, childAges: [], childDisabled: [], annualEarnings });
-
-  it("zeroes the premium inside the $0 band on the archetype path too", () => {
-    // CT single at $23,000 is 147% FPL: inside Covered Connecticut's 175% band.
-    const ev = evaluateCurve(single("CT"), { year: "2026", currentEarnings: 23000, points: [enrollee(20000, 900), enrollee(23000, 907), enrollee(30000, 1200)] }, "archetype");
-    expect(ev.curve.points.map((p) => p.medicalOOP)).toEqual([0, 0, 1200]); // $30k = 192%: outside
-    expect(ev.premiumWrap?.state).toBe("CT");
-  });
-
-  it("caps the premium at the state's next tier just above the $0 band instead of stepping to the federal net premium", () => {
-    // MA single at $25,000 = 160% FPL: Plan Type 2B, $53/month.
-    const ma = evaluateCurve(single("MA"), { year: "2026", currentEarnings: 25000, points: [enrollee(23000, 900), enrollee(25000, 1500)] }, "archetype");
-    expect(ma.curve.points.map((p) => p.medicalOOP)).toEqual([0, 636]);
-    // CA single at $24,300 ≈ 155% FPL: 3.19%→3.91% of MAGI, about 3.43% here.
-    const ca = evaluateCurve(single("CA"), { year: "2026", currentEarnings: 24300, points: [enrollee(23000, 900), enrollee(24300, 1500)] }, "archetype");
-    expect(ca.curve.points[1].medicalOOP).toBeGreaterThan(800);
-    expect(ca.curve.points[1].medicalOOP).toBeLessThan(900);
-    // MA's ladder continues: 3A at 212% FPL is $103/month, 3C at 320% is $235.
-    const ma3a = evaluateCurve(single("MA"), { year: "2026", currentEarnings: 33200, points: [enrollee(23000, 900), enrollee(33200, 3000)] }, "archetype");
-    expect(ma3a.curve.points[1].medicalOOP).toBe(1236);
-    const ma3c = evaluateCurve(single("MA"), { year: "2026", currentEarnings: 50000, points: [enrollee(23000, 900), enrollee(50000, 6000)] }, "archetype");
-    expect(ma3c.curve.points[1].medicalOOP).toBe(2820);
-    // A premium already under the cap is left alone.
-    const cheap = evaluateCurve(single("MA"), { year: "2026", currentEarnings: 25000, points: [enrollee(23000, 900), enrollee(25000, 300)] }, "archetype");
-    expect(cheap.curve.points[1].medicalOOP).toBe(300);
-  });
-
-  it("prices Massachusetts' tiers per person on the plan, and caps a premium the federal credit left at $0 too", () => {
-    // Family of three at $85,000 = 319% FPL on $26,650: Plan Type 3C, $235 a month for each of
-    // the three once the children are off MassHealth (300%), $235 for the parent alone while they are on it.
-    const family = answersWith({ state: "MA", childAges: [3, 7], childDisabled: [false, false], annualEarnings: 85000 });
-    const kidsOn = enrollee(85000, 9000, { childPrograms: { medicaid: 6000 } });
-    const kidsOff = enrollee(85000, 9000, { childPrograms: {} });
-    const on = evaluateCurve(family, { year: "2026", currentEarnings: 85000, points: [enrollee(40000, 900), kidsOn] }, "archetype");
-    const off = evaluateCurve(family, { year: "2026", currentEarnings: 85000, points: [enrollee(40000, 900), kidsOff] }, "archetype");
-    expect(on.curve.points[1].medicalOOP).toBe(235 * 12);
-    expect(off.curve.points[1].medicalOOP).toBe(235 * 12 * 3);
-    // No federal credit at all — a cheap benchmark against a 9.96% required contribution — and
-    // the state still caps the bill: electing "the full amount of APTC available" includes $0.
-    const noCredit = evaluateCurve(single("MA", 43000), { year: "2026", currentEarnings: 43000, points: [enrollee(40000, 900), enrollee(43000, 5244, { programs: { aca: 0 } })] }, "archetype");
-    expect(noCredit.curve.points[1].medicalOOP).toBe(152 * 12); // $43,000 = 275% FPL: Plan Type 3B
-    expect(noCredit.premiumWrap?.state).toBe("MA");
-  });
-});
-
-describe("per-member state premium help (NJ, WA)", () => {
-  // A one-person household: every FPL share below is on the 2025 one-person guideline ($15,650).
-  const enrollee = (earnings: number, moop: number, over: PointOver = {}) => pt(earnings, 30000 - moop, { medicalOOP: moop, programs: { aca: 4000 }, ...over });
-  const single = (state: string, annualEarnings: number) => answersWith({ state, childAges: [], childDisabled: [], annualEarnings });
-
-  it("pays New Jersey's band amount per person, nets it out of the premium, and steps at the published edges", () => {
-    // $40,000 = 256% FPL: the $100 band. $30,000 = 192%: the $40 band. $95,000 = 607%: past the ceiling.
-    const ev = evaluateCurve(single("NJ", 40000), { year: "2026", currentEarnings: 40000, points: [enrollee(30000, 2000), enrollee(40000, 3000), enrollee(95000, 9000)] }, "archetype");
-    expect(ev.curve.points.map((p) => p.medicalOOP)).toEqual([2000 - 480, 3000 - 1200, 9000]);
-    expect(ev.curve.points.map((p) => p.netIncome)).toEqual([28000 + 480, 27000 + 1200, 21000]);
-    expect(ev.perMemberPremiumHelp).toMatchObject({ state: "NJ", program: "NJ Health Plan Savings", maxAnnual: 1200 });
-    expect(ev.premiumWrap).toBeNull();
-    expect(ev.statePremiumAssistance).toBeNull();
-  });
-
-  it("counts every person on the plan: a parent whose children are on CHIP is one member, and three once they are not", () => {
-    // Family of three at $70,000 (263% FPL on $26,650) and $100,000 (375%): both in the $100 band.
-    const family = answersWith({ state: "NJ", childAges: [3, 7], childDisabled: [false, false], annualEarnings: 70000 });
-    const onChip = enrollee(70000, 5000, { childPrograms: { chip: 6000 } });
-    const offChip = enrollee(100000, 9000, { childPrograms: {} });
-    const ev = evaluateCurve(family, { year: "2026", currentEarnings: 70000, points: [onChip, offChip] }, "archetype");
-    expect(ev.curve.points.map((p) => p.medicalOOP)).toEqual([5000 - 1200, 9000 - 3600]);
-    expect(ev.perMemberPremiumHelp?.maxAnnual).toBe(3600);
-  });
-
-  it("never takes the premium below zero: the state's help is capped at what is left after the federal credit", () => {
-    const ev = evaluateCurve(single("NJ", 40000), { year: "2026", currentEarnings: 40000, points: [enrollee(40000, 700), enrollee(41000, 800)] }, "archetype");
-    expect(ev.curve.points.map((p) => p.medicalOOP)).toEqual([0, 0]);
-    expect(ev.curve.points.map((p) => p.netIncome)).toEqual([30000, 30000]);
-    expect(ev.perMemberPremiumHelp?.maxAnnual).toBe(800);
-  });
-
-  it("pays Washington's $55 a month inside 250% FPL and nothing past it, and stands down where the engine served the amount", () => {
-    // $30,000 = 192% FPL; $40,000 = 256%.
-    const local = evaluateCurve(single("WA", 30000), { year: "2026", currentEarnings: 30000, points: [enrollee(30000, 2000), enrollee(40000, 3000)] }, "archetype");
-    expect(local.curve.points.map((p) => p.medicalOOP)).toEqual([2000 - 660, 3000]);
-    expect(local.perMemberPremiumHelp).toMatchObject({ state: "WA", maxAnnual: 660 });
-    // The same curve with the engine's own figure on every point: the table is not consulted.
-    const served = evaluateCurve(single("WA", 30000), { year: "2026", currentEarnings: 30000, points: [enrollee(30000, 2000, { statePremiumAssistance: 660 }), enrollee(40000, 3000, { statePremiumAssistance: 0 })] }, "archetype");
-    expect(served.curve.points.map((p) => p.medicalOOP)).toEqual([2000 - 660, 3000]);
-    expect(served.perMemberPremiumHelp).toBeNull();
-    expect(served.statePremiumAssistance).toMatchObject({ state: "WA", variable: "wa_cascade_care_savings", maxAnnual: 660 });
-  });
-
-  it("leaves a point alone where nobody is buying a marketplace plan, but not one where the federal credit alone is $0", () => {
-    // An adult on Medicaid, a point with no premium, and employer coverage: nothing to help with.
-    // A premium with no federal credit IS helped — New Jersey pays above 400% FPL and wherever
-    // the required contribution already exceeds a cheap benchmark, and the engine does the same.
-    const onMedicaid = enrollee(30000, 2000, { programs: { aca: 4000, medicaid: 5000 } });
-    const noCredit = enrollee(70000, 2000, { programs: { aca: 0 } }); // 447% FPL: the $50 band, no credit
-    const noPremium = enrollee(30000, 0);
-    const ev = evaluateCurve(single("NJ", 30000), { year: "2026", currentEarnings: 30000, points: [onMedicaid, noCredit, noPremium] }, "archetype");
-    expect(ev.curve.points.map((p) => p.medicalOOP)).toEqual([2000, 2000 - 600, 0]);
-    expect(ev.perMemberPremiumHelp?.maxAnnual).toBe(600);
-    // Employer coverage is a live-path input (the sweep never sent it), so it is tested on a live curve.
-    const esi = evaluateCurve(answersWith({ state: "NJ", childAges: [], childDisabled: [], annualEarnings: 30000, hasEmployerCoverage: true }), { year: "2026", currentEarnings: 30000, points: [enrollee(30000, 2000), enrollee(40000, 3000)] }, "live");
-    expect(esi.perMemberPremiumHelp).toBeNull();
   });
 });
 
@@ -982,7 +879,7 @@ describe("the energy-assistance toggle (Plan 7, Phase 3)", () => {
     const points = rising(150_000);
     const off = evaluateOn(tx, points, 30000);
     // Marked as charged, with the $0 bill this household reports (R1).
-    expect(off.curve.points).toEqual(points.map((p) => ({ ...p, childcareBill: 0 })));
+    expect(off.curve.points).toEqual(points.map((p) => ({ ...p, childcareBill: 0, coverageGap: p.earnings < fpl2025("TX", 3) })));
     expect(off.analysis.cliffs).toEqual(analyzeCurve(points, 30000, { hasChildren: true, isAdultGroupLoss: () => false }).cliffs);
     expect(off.escape.programEnds.liheap).toBeUndefined();
   });

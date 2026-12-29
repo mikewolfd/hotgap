@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { ARCHETYPES, FPL_GUIDELINE_YEAR, YEAR, type Archetype, answersFor, axisSpec, evaluateCurve, stateCoverage, type CurvePoint, type ModelRecord, type ProgramId, type StateCoverage, type SummaryJson, type StateFileJson, type StateMetrics } from "@hotgap/core";
+import { ARCHETYPES, FPL_GUIDELINE_YEAR, YEAR, type Archetype, answersFor, axisSpec, evaluateCurve, stateCoverage, type CurvePoint, type ModelRecord, type ProgramId, type StateCoverage, type SummaryJson, type StateFileJson, type StateMetrics, type TaxBreakdown } from "@hotgap/core";
 import { stateMetrics } from "./metrics.js";
 
 // state -> archetype id -> curve points, as accumulated by the run loop.
@@ -22,6 +22,7 @@ function pointsAreFinite(points: CurvePoint[]): boolean {
     (p) =>
       Number.isFinite(p.earnings) &&
       Number.isFinite(p.netIncome) &&
+      (!p.taxes || Object.values(p.taxes).every(Number.isFinite)) &&
       Object.values(p.programs).every((v) => Number.isFinite(v)),
   );
 }
@@ -63,26 +64,67 @@ export function sweptArchetypes(states: string[], results: ResultsByStateArchety
   return found.length ? found : ARCHETYPES;
 }
 
+/** The grid is uniform within a row. Store it once, including its actual end. */
+export interface EvaluatedCurves {
+  state: string;
+  year: typeof YEAR;
+  archetypes: Record<string, {
+    axisStart?: number;
+    axisTop: number;
+    step: number;
+    netIncome: number[];
+    taxes?: (TaxBreakdown | null)[];
+  }>;
+}
+
+export function buildEvaluatedCurves(
+  state: string,
+  pointsByArchetype: Record<string, CurvePoint[]>,
+  archetypes: readonly Archetype[] = ARCHETYPES.filter((a) => pointsByArchetype[a.id]),
+  onEvaluated?: (id: string, evaluation: ReturnType<typeof evaluateCurve>) => void,
+): EvaluatedCurves {
+  const rows: EvaluatedCurves["archetypes"] = {};
+  for (const a of archetypes) {
+    const evaluation = evaluateCurve(answersFor(state, a), {
+      year: YEAR, currentEarnings: 0, points: pointsByArchetype[a.id],
+    }, "archetype");
+    onEvaluated?.(a.id, evaluation);
+    const points = evaluation.curve.points;
+    const start = points[0]?.earnings;
+    const step = points.length > 1 ? points[1].earnings - start : 0;
+    if (!points.length || points.some((p, i) => p.earnings !== start + i * step)) {
+      throw new Error(`Expected a uniform earnings axis for ${state} ${a.id}`);
+    }
+    rows[a.id] = {
+      ...(start ? { axisStart: start } : {}),
+      axisTop: points.at(-1)!.earnings,
+      step,
+      netIncome: points.map((p) => p.netIncome),
+      ...(points.some((p) => p.taxes) ? { taxes: points.map((p) => p.taxes ?? null) } : {}),
+    };
+  }
+  return { state, year: YEAR, archetypes: rows };
+}
+
 /**
  * The summary for a set of curves. `derived` names the rows the caller
  * computed from another row's points rather than swept (twin.ts: id → the id
  * it came from); they are evaluated like any other row and marked
  * `derivedFrom` in the archetype list, so a page can say how the row was made.
  */
-export function buildSummary(generated: string, states: string[], results: ResultsByStateArchetype, models: ModelsByState = {}, archetypes: readonly Archetype[] = ARCHETYPES, derived: Readonly<Record<string, string>> = {}): SummaryJson {
+export function buildArtifacts(generated: string, states: string[], results: ResultsByStateArchetype, models: ModelsByState = {}, archetypes: readonly Archetype[] = ARCHETYPES, derived: Readonly<Record<string, string>> = {}) {
   const model = sharedModel(states, models);
   const summaryStates: Record<string, Record<string, StateMetrics>> = {};
+  const curves: Record<string, EvaluatedCurves> = {};
   for (const state of states) {
     summaryStates[state] = {};
-    for (const a of archetypes) {
-      const evaluation = evaluateCurve(answersFor(state, a), {
-        year: YEAR, currentEarnings: 0, points: results[state][a.id],
-      }, "archetype");
-      summaryStates[state][a.id] = {
+    // Both artifacts consume the same evaluation, including all corrections.
+    curves[state] = buildEvaluatedCurves(state, results[state], archetypes, (id, evaluation) => {
+      summaryStates[state][id] = {
         ...stateMetrics(evaluation),
         ...(evaluation.maTafdc ? { maTafdc: evaluation.maTafdc } : {}),
       };
-    }
+    });
   }
   // Judged on the archetypes that actually buy care — a single parent, or a
   // two-earner couple. Every one of them qualifies for the subsidy somewhere on
@@ -109,7 +151,7 @@ export function buildSummary(generated: string, states: string[], results: Resul
   const coverage: Record<string, StateCoverage> = {};
   for (const state of states) coverage[state] = stateCoverage(state, results[state], { model: models[state], childcareSubsidyUnmodeled: unmodeled });
 
-  return {
+  const summary: SummaryJson = {
     generated,
     year: YEAR,
     fplYear: FPL_GUIDELINE_YEAR,
@@ -119,6 +161,11 @@ export function buildSummary(generated: string, states: string[], results: Resul
     states: summaryStates,
     coverage,
   };
+  return { summary, curves };
+}
+
+export function buildSummary(...args: Parameters<typeof buildArtifacts>): SummaryJson {
+  return buildArtifacts(...args).summary;
 }
 
 // Whole dollars are what the sweep stores. runPipeline rounds each curve ONCE
@@ -126,6 +173,8 @@ export function buildSummary(generated: string, states: string[], results: Resul
 // and `--from-data` rebuilds the summary as an exact identity.
 export function roundPoint(p: CurvePoint): CurvePoint {
   return {
+    ...(p.taxes ? { taxes: p.taxes } : {}),
+    ...(p.marketIncome !== undefined ? { marketIncome: p.marketIncome } : {}),
     ...(p.maTafdc ? { maTafdc: p.maTafdc } : {}),
     earnings: p.earnings,
     netIncome: Math.round(p.netIncome),

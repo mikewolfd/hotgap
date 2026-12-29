@@ -248,37 +248,11 @@ const body = (state: string, subsidy: [number, number], benefits: [number, numbe
 });
 
 describe("the state child-care subsidy", () => {
-  it("reads the subsidy as programs.childcare in either kind of state", () => {
-    // Colorado: household_benefits carries SNAP + the subsidy.
-    const co = parsePEResponse(body("CO", [8913, 0], [10466, 0]), 2);
-    expect(co[0].programs.childcare).toBe(8913);
-    // Connecticut: same variable, same value, but household_benefits is SNAP alone.
-    const ct = parsePEResponse(body("CT", [8850, 0], [2577, 0]), 2);
-    expect(ct[0].programs.childcare).toBe(8850);
-  });
-
-  it("takes it out of the untracked remainder where net income counted it, and nowhere else", () => {
-    // CO is one of the 23 states in `gov.household.household_state_benefits`,
-    // so the subsidy IS inside household_benefits: naming it must leave 0 over.
-    expect(parsePEResponse(body("CO", [8913, 0], [10466, 0]), 2)[0].otherBenefits).toBe(0);
-    // CT is not, so household_benefits never held it. Subtracting it anyway
-    // would eat $8,850 of somebody else's untracked benefit — here, a $3,000
-    // one that must survive intact.
-    expect(parsePEResponse(body("CT", [8850, 0], [4553, 0]), 2)[0].otherBenefits).toBe(3000);
-  });
-
-  it("adds the money to net income in a state the model leaves it out of, and does not add it again where it was counted", () => {
-    // Net income is the model's $45,226 less the $0 premium at $25,000; CT's
-    // subsidy was dropped from it, CO's was already inside.
-    expect(parsePEResponse(body("CT", [8850, 0], [2577, 0]), 2).map((p) => p.netIncome)).toEqual([45226 + 8850, 45928 - 3169]);
-    expect(parsePEResponse(body("CO", [8913, 0], [10466, 0]), 2).map((p) => p.netIncome)).toEqual([45226, 45928 - 3169]);
-  });
-
-  it("on a model that carries policyengine-us #9503, counts it everywhere: no addition, and the remainder treats it as tracked", () => {
-    const ct = parsePEResponse(body("CT", [8850, 0], [1553 + 8850, 0]), 2, { childcareSubsidyCounted: true });
-    expect(ct[0].netIncome).toBe(45226);
-    expect(ct[0].otherBenefits).toBe(0);
-    expect(ct[0].programs.childcare).toBe(8850);
+  it.each(["CO", "CT"])("counts the native subsidy once in %s and preserves an untracked benefit", (state) => {
+    const [p] = parsePEResponse(body(state, [8850, 0], [1553 + 8850 + 3000, 0]), 2);
+    expect(p.netIncome).toBe(45226);
+    expect(p.otherBenefits).toBe(3000);
+    expect(p.programs.childcare).toBe(8850);
   });
 
   it("is simply absent — not an error — on a curve that never asked for it", () => {
@@ -291,10 +265,11 @@ describe("the state child-care subsidy", () => {
     expect(parsePEResponse(b, 2)[0].otherBenefits).toBe(1024);
   });
 
-  it("refuses to guess the state when there IS a subsidy to place", () => {
-    const b = body("CT", [8850, 0], [2577, 0]);
-    delete (b.result.households.h as Record<string, unknown>).state_name;
-    expect(() => parsePEResponse(b, 2)).toThrow(PEParseError);
+  it("preserves negative benefit and credit discrepancies", () => {
+    const b = body("CT", [8850, 0], [10400, 0]);
+    Object.assign(b.result.households.h, { household_refundable_tax_credits: { "2026": [500, 0] } });
+    b.result.tax_units.t.eitc["2026"][0] = 1000;
+    expect(parsePEResponse(b, 2)[0]).toMatchObject({ otherBenefits: -3, stateCredits: -500 });
   });
 });
 
@@ -314,22 +289,22 @@ describe("the child-care bill (policy-data review R1)", () => {
   it("charges the whole bill against a net income that holds the subsidy, in either kind of state", () => {
     // $8,850 of help against a $9,600 bill: the family pays $750 at $25,000
     // and the whole $9,600 at $45,000, once the subsidy has ended.
-    const ct = parsePEResponse(withBill("CT", [8850, 0], [2577, 0]), 2);
-    expect(ct.map((p) => p.netIncome)).toEqual([45226 + 8850 - 9600, 45928 - 3169 - 9600]);
+    const ct = parsePEResponse(withBill("CT", [8850, 0], [10403, 0]), 2);
+    expect(ct.map((p) => p.netIncome)).toEqual([45226 - 9600, 45928 - 3169 - 9600]);
     expect(ct.map((p) => p.childcareBill)).toEqual([9600, 9600]);
     const co = parsePEResponse(withBill("CO", [8913, 0], [10466, 0]), 2);
     expect(co.map((p) => p.netIncome)).toEqual([45226 - 9600, 45928 - 3169 - 9600]);
   });
 
   it("is out of pocket what the engine says the family pays: the line equals net income without the subsidy less the net bill", () => {
-    const [p] = parsePEResponse(withBill("CT", [8850, 0], [2577, 0]), 2);
-    const withoutSubsidy = 45226; // the model's net income: CT's subsidy was dropped from it
+    const [p] = parsePEResponse(withBill("CT", [8850, 0], [10403, 0]), 2);
+    const withoutSubsidy = 45226 - 8850;
     expect(p.netIncome).toBe(withoutSubsidy - (9600 - 8850));
   });
 
   it("moves no step by the bill: the subsidy's end is the whole of the drop, as before", () => {
-    const charged = parsePEResponse(withBill("CT", [8850, 0], [2577, 0]), 2);
-    const uncharged = parsePEResponse(body("CT", [8850, 0], [2577, 0]), 2);
+    const charged = parsePEResponse(withBill("CT", [8850, 0], [10403, 0]), 2);
+    const uncharged = parsePEResponse(body("CT", [8850, 0], [10403, 0]), 2);
     expect(charged[1].netIncome - charged[0].netIncome).toBe(uncharged[1].netIncome - uncharged[0].netIncome);
   });
 
@@ -343,9 +318,9 @@ describe("the child-care bill (policy-data review R1)", () => {
   });
 
   it("leaves a body that says nothing of care unmarked, for evaluate.ts to charge from the answers", () => {
-    const points = parsePEResponse(body("CT", [8850, 0], [2577, 0]), 2);
+    const points = parsePEResponse(body("CT", [8850, 0], [10403, 0]), 2);
     expect(points[0].childcareBill).toBeUndefined();
-    expect(points[0].netIncome).toBe(45226 + 8850);
+    expect(points[0].netIncome).toBe(45226);
   });
 
   it("reads the recorded California fixture's own echoed bill", () => {
@@ -424,5 +399,73 @@ describe("parseMultiPointResponse", () => {
     expect(maMulti).toEqual([maAxis[0], maAxis[2], maAxis[3]]);
 
     expect(parseMultiPointResponse({ status: "ok", result: {} }, [])).toEqual([]);
+  });
+});
+
+describe("2.294.0 receipt rows", () => {
+  const y = (n: number | string) => ({ "2026": n });
+  function sample() {
+    const h = {
+      members: ["p0_you", "p0_child"], state_name: y("AK"), household_market_income: y(3000),
+      household_net_income: y(2000), household_benefits: y(99), household_tax_before_refundable_credits: y(480),
+      household_state_tax_before_refundable_credits: y(55), household_refundable_state_tax_credits: y(26),
+      household_refundable_local_tax_credits: y(9),
+    };
+    const s = {
+      snap: y(0), tanf: y(0), housing_assistance: y(100), spm_unit_capped_housing_subsidy: y(110),
+      free_school_meals: y(0), reduced_price_school_meals: y(0), spm_unit_medical_out_of_pocket_expenses: y(0),
+    };
+    const t = {
+      eitc: y(0), refundable_ctc: y(0), premium_tax_credit: y(0), income_tax_before_refundable_credits: y(150),
+      employee_payroll_tax: y(25), income_tax_refundable_credits_in_force: y(31), repaid_advance_ptc_in_force: y(10),
+    };
+    return {
+      households: { p0_household: h }, spm_units: { p0_spm_unit: s },
+      tax_units: { p0_tax_unit: t, p0_second: { ...t, income_tax_before_refundable_credits: y(120) } },
+      people: {
+        p0_you: { age: y(30), self_employment_tax: y(20), dependent_income_tax: y(0), ak_permanent_fund_dividend: y(1000) },
+        p0_child: { age: y(16), self_employment_tax: y(5), dependent_income_tax: y(15), ak_permanent_fund_dividend: y(1000) },
+      },
+    };
+  }
+
+  it("sums all returns and people once in axes and in batches and retains signed remainders", () => {
+    const result = sample();
+    const [axis] = parsePEResponse({ status: "ok", result: { ...result, axes: [[{ count: 1, min: 1000, max: 1000 }]] } }, 1);
+    const [batch] = parseMultiPointResponse({ status: "ok", result }, [1000]);
+    expect(batch).toEqual(axis);
+    expect(axis.taxes).toEqual({
+      federalIncomeTax: 285, employeePayrollTax: 50, selfEmploymentTax: 25, stateIncomeTax: 55,
+      localAndOtherTax: 65, totalTaxBeforeCredits: 480, federalRefundableCredits: 62,
+      stateRefundableCredits: 26, localRefundableCredits: 9, repaidAdvancePtc: 20, akPfd: 2000,
+    });
+    expect(axis.programs.housing).toBe(100);
+    expect(axis.otherBenefits).toBe(-1);
+    expect(axis.stateCredits).toBe(26);
+    result.households.p0_household.household_tax_before_refundable_credits = y(410);
+    expect(parseMultiPointResponse({ status: "ok", result }, [1000])[0].taxes!.localAndOtherTax).toBe(-5);
+  });
+
+  it("keeps negative legacy credit differences visible and falls back only on missing housing", () => {
+    const body = structuredClone(fixture);
+    const h = body.result.households.household;
+    h.household_refundable_tax_credits = y(10);
+    const t = body.result.tax_units.tax_unit;
+    Object.assign(t, { eitc: y(13), refundable_ctc: y(0), premium_tax_credit_in_force: y(0) });
+    Object.assign(body.result.spm_units.spm_unit, { housing_assistance: { "2026": null }, spm_unit_capped_housing_subsidy: y(17) });
+    const [p] = parsePEResponse(body, 101);
+    expect(p.taxes).toBeUndefined();
+    expect(p.stateCredits).toBe(-3);
+    expect(p.programs.housing).toBe(17);
+  });
+
+  it.each([
+    ["CT", "assigned_ct_covered_connecticut", "assigned_ct_temporary_premium_assistance"],
+    ["NM", "assigned_nm_premium_assistance", "assigned_nm_puente_health_premium_assistance"],
+  ])("sums both assigned programs for %s without counting their ungated amounts", (state, first, second) => {
+    const body = structuredClone(fixture);
+    body.result.households.household.state_name = y(state);
+    Object.assign(body.result.tax_units.tax_unit, { [first]: y(70), [second]: y(20), [first.slice(9)]: y(1000) });
+    expect(parsePEResponse(body, 101)[0].statePremiumAssistance).toBe(90);
   });
 });

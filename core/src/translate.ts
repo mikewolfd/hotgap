@@ -2,7 +2,7 @@ import { DEFAULT_HOURS } from "./income.js";
 import { liheapUpstreamVariable } from "./liheap.js";
 import { derivedHoursPerWeek } from "./minWage.js";
 import { ESI_EMPLOYEE_CONTRIBUTION, fpl2025 } from "./policyYear.js";
-import { CHILDCARE_MAX_AGE } from "./stateDefaults.js";
+import { CHILDCARE_MAX_AGE, stateDefaults } from "./stateDefaults.js";
 import { statePremiumAssistanceFor } from "./statePremiumAssistance.js";
 import { householdSize, YEAR, type HouseholdAnswers, type ImmigrationStatus } from "./types.js";
 
@@ -55,15 +55,31 @@ const y = (value: number | string | boolean | null): Record<string, number | str
 // SSI landed in the untracked otherBenefits remainder instead of being named
 // (the constant $723 "other" in every stored curve with a child under 5 is
 // that child's WIC).
-const PERSON_VARS = ["medicaid", "chip", "wic", "ssi"];
-const SPM_VARS = ["snap", "tanf", "spm_unit_capped_housing_subsidy", "free_school_meals", "reduced_price_school_meals", "spm_unit_medical_out_of_pocket_expenses"];
+const PERSON_VARS = ["medicaid", "chip", "wic", "ssi", "self_employment_tax", "dependent_income_tax"];
+const SPM_VARS = ["snap", "tanf", "housing_assistance", "free_school_meals", "reduced_price_school_meals", "spm_unit_medical_out_of_pocket_expenses"];
 // `ctc` is the whole child tax credit and `refundable_ctc` only the refundable
 // part; both are requested because a step can move one without the other.
 // `premium_tax_credit_in_force` (policyengine-us #10773) is the used ACA
 // credit counted inside `household_refundable_tax_credits` and
 // `household_net_income`; parse.ts nets it out alongside net-of-PTC MOOP so
 // the subsidy is neither double-counted nor misread as a state credit.
-const TAX_VARS = ["eitc", "ctc", "refundable_ctc", "premium_tax_credit", "premium_tax_credit_in_force"];
+const TAX_VARS = [
+  "eitc", "ctc", "refundable_ctc", "premium_tax_credit", "premium_tax_credit_in_force",
+  "income_tax_before_refundable_credits", "income_tax_refundable_credits_in_force",
+  "employee_payroll_tax", "local_income_tax_before_refundable_credits", "repaid_advance_ptc_in_force",
+];
+
+// PolicyEngine's rating areas use 2020 counties. Keep the planning region
+// in the answers and translate only the FIPS sent to the engine.
+const CT_PLANNING_REGION_TO_LEGACY_COUNTY: Record<string, string> = {
+  "09110": "09003", "09120": "09001", "09130": "09007",
+  "09140": "09009", "09150": "09015", "09160": "09005",
+  "09170": "09009", "09180": "09011", "09190": "09001",
+};
+
+export interface CalculateOptions {
+  childcare_steady_state_month?: string | null;
+}
 
 export interface PayloadOptions {
   /**
@@ -75,14 +91,9 @@ export interface PayloadOptions {
    * and Medicaid $11,078 vanishing at $24k as a cliff that does not exist.
    */
   ssiPathway?: boolean;
-  /**
-   * Ask for the state's modeled premium assistance (statePremiumAssistance.ts).
-   * Only an endpoint that has the variable may be asked — the hosted API
-   * rejects the request — so client.ts probes first and sets this.
-   */
+  /** Request all assigned premium amounts for the state. fetchCurve enables this by default. */
   statePremiumAssistance?: boolean;
-  /** The model already carries the parent-limit corrections, so no override is attached (policyOverrides.ts). */
-  parentLimitsUpstream?: boolean;
+  options?: CalculateOptions;
   /**
    * Ask for the state's modeled LIHEAP schedule (liheap.ts: dc_liheap_payment,
    * ma_liheap, il_liheap) when the household says it gets energy assistance.
@@ -123,6 +134,87 @@ function applyDisability(person: Vars, disabled: boolean, ssiPathway: boolean): 
   if (!disabled) return;
   person.is_disabled = y(true);
   if (ssiPathway) person.is_ssi_disabled = y(true);
+}
+
+// The six three-tier programs use the annual review threshold. Colorado
+// names the two review processes directly, with entry on by default.
+interface CcdfRule {
+  enrolled: string;
+  review?: string;
+  inverted?: boolean;
+  person?: "year" | "month";
+}
+const CCDF_RULES: Record<string, CcdfRule> = {
+  AL: { enrolled: "al_ccsp_enrolled" },
+  AZ: { enrolled: "az_ccap_enrolled" },
+  CO: { enrolled: "co_ccap_is_in_entry_process", inverted: true, review: "co_ccap_is_in_re_determination_process" },
+  CT: { enrolled: "is_enrolled_in_ccdf", person: "year" },
+  DC: { enrolled: "dc_ccsp_enrolled" },
+  DE: { enrolled: "de_poc_enrolled", review: "de_poc_at_redetermination" },
+  FL: { enrolled: "fl_sr_enrolled" },
+  GA: { enrolled: "ga_caps_enrolled" },
+  IA: { enrolled: "ia_cca_enrolled" },
+  ID: { enrolled: "id_iccp_enrolled" },
+  IL: { enrolled: "il_ccap_enrolled" },
+  IN: { enrolled: "is_in_ccdf_enrolled" },
+  MA: { enrolled: "ma_ccfa_enrolled" },
+  MD: { enrolled: "md_ccs_enrolled" },
+  MI: { enrolled: "mi_ccap_enrolled" },
+  MN: { enrolled: "mn_ccap_enrolled", review: "mn_ccap_at_redetermination" },
+  MO: { enrolled: "mo_ccs_enrolled" },
+  MT: { enrolled: "mt_ccap_enrolled" },
+  ND: { enrolled: "is_nd_ccap_enrolled" },
+  NE: { enrolled: "ne_child_care_subsidy_enrolled", review: "ne_child_care_subsidy_at_redetermination" },
+  NJ: { enrolled: "nj_ccap_enrolled" },
+  NM: { enrolled: "nm_ccap_enrolled" },
+  NV: { enrolled: "nv_ccdp_enrolled" },
+  OH: { enrolled: "oh_ccap_enrolled" },
+  OK: { enrolled: "ok_ccs_enrolled" },
+  OR: { enrolled: "is_enrolled_in_ccdf", person: "year" },
+  PA: { enrolled: "pa_ccw_enrolled" },
+  RI: { enrolled: "ri_ccap_enrolled" },
+  SC: { enrolled: "sc_ccap_is_new_applicant", inverted: true },
+  SD: { enrolled: "is_sd_cca_enrolled", review: "sd_cca_at_redetermination" },
+  TN: { enrolled: "tn_ccap_enrolled" },
+  UT: { enrolled: "ut_ccap_enrolled", review: "ut_ccap_at_redetermination" },
+  VA: { enrolled: "va_ccsp_enrolled" },
+  WA: { enrolled: "is_wccc_enrolled", person: "month" },
+  WI: { enrolled: "is_wi_shares_enrolled" },
+  WY: { enrolled: "wy_ccap_enrolled" },
+};
+
+export function ccdfContinuingSupport(state: string): {
+  status: "dual_threshold" | "single_limit" | "entry_only_model_gap";
+  threeTier?: boolean;
+  variables: string[];
+} {
+  const rule = CCDF_RULES[state];
+  if (!rule) return { status: state === "NC" || state === "WV" ? "entry_only_model_gap" : "single_limit", variables: [] };
+  return rule.review
+    ? { status: "dual_threshold", threeTier: true, variables: [rule.enrolled, rule.review] }
+    : { status: "dual_threshold", variables: [rule.enrolled] };
+}
+
+const monthly = (value: boolean) => Object.fromEntries(
+  Array.from({ length: 12 }, (_, i) => [`${YEAR}-${String(i + 1).padStart(2, "0")}`, value]),
+);
+
+function applyCcdfEnrollment(a: HouseholdAnswers, spm: Vars, people: Record<string, Vars>, adults: ReadonlySet<string>): void {
+  const rule = CCDF_RULES[a.state];
+  const continuing = a.ccdfEnrolled === true;
+  // Only SC defaults to continuing. A new applicant must explicitly opt out.
+  if (!rule || (!continuing && a.state !== "SC")) return;
+  const value = rule.inverted ? !continuing : continuing;
+  if (rule.person) {
+    for (const [id, member] of Object.entries(people)) {
+      if (!adults.has(id) && Number(member.age[YEAR]) <= CHILDCARE_MAX_AGE) {
+        member[rule.enrolled] = rule.person === "year" ? y(value) : monthly(value);
+      }
+    }
+  } else {
+    spm[rule.enrolled] = monthly(value);
+    if (rule.review) spm[rule.review] = monthly(true);
+  }
 }
 
 /**
@@ -171,14 +263,12 @@ function applyChildcareSubsidy(
     spmVars.childcare_expenses = y(annual);
     return;
   }
+  applyCcdfEnrollment(a, spmVars, people, adultKeys);
   spmVars.spm_unit_pre_subsidy_childcare_expenses = y(annual);
   // Let upstream compute what the family is left paying, so SNAP's
   // dependent-care deduction and the CDCC run on the net bill, not the gross.
   spmVars.childcare_expenses = y(null);
-  // The AGGREGATE, not `<st>_child_care_subsidies`: one name in every state,
-  // it spans the states whose own variable is defined per MONTH (CA, MA, …),
-  // and 13 states' per-state variables are not in the deployed model at all —
-  // asking for `ny_child_care_subsidies` is a 400 (childcare-ny-base.json).
+  // The aggregate is annual even for states with monthly program variables.
   spmVars.child_care_subsidies = y(null);
   // Upstream's own switch for "the parents are in an approved activity"
   // (its docstring: use it for activities not individually modeled). Sent at
@@ -338,6 +428,7 @@ function buildHouseholdEntities(
   // else; verified on both endpoints 2026-09-16.
   if (!a.getsMedicaid) for (const member of Object.values(people)) member.takes_up_medicaid_if_eligible = y(false);
 
+  if (a.state === "AK") for (const member of Object.values(people)) member.ak_permanent_fund_dividend = y(null);
   const members = Object.keys(people);
   const spmVars: Vars = {};
   if (!a.getsSnap) spmVars.takes_up_snap_if_eligible = y(false);
@@ -359,21 +450,9 @@ function buildHouseholdEntities(
   const liheap = liheapUpstreamVariable(a.state);
   if (opts.liheap && a.getsEnergyAssistance && liheap) spmVars[liheap] = y(null);
   if (!a.getsHousing) {
-    spmVars.spm_unit_capped_housing_subsidy = y(0);
-    // Not the same variable: `household_benefits` reads `housing_assistance`,
-    // the HUD payment PolicyEngine makes to any income-eligible renter because
-    // `takes_up_housing_assistance_if_eligible` defaults true, and forcing the
-    // capped subsidy to 0 leaves that untouched. It leaked into otherBenefits
-    // in the sweep — $2,963/yr for a Los Angeles adult, $2,471 in Johnson
-    // County, Kansas (only where upstream encodes a PHA utility allowance,
-    // since HotGap sends the rent as SNAP's `rent`, not HUD's
-    // `pre_subsidy_rent`). Traced 2026-09-16; core/src/stateOtherBenefits.ts
-    // carried the label until this switch closed it.
     spmVars.takes_up_housing_assistance_if_eligible = y(false);
   } else {
-    // A voucher holder's rent is what HUD's payment standard is measured
-    // against; SNAP's `rent` is the other input and is sent regardless.
-    if (a.monthlyRent !== null) you.pre_subsidy_rent = y(a.monthlyRent * 12);
+    you.pre_subsidy_rent = y((a.monthlyRent ?? stateDefaults(a.state).monthlyRent) * 12);
   }
   // WORKAROUND — remove when upstream stops zeroing the credit for non-filers
   // who take APTC (policyengine-us #9479).
@@ -387,31 +466,27 @@ function buildHouseholdEntities(
   const taxVars: Vars = { tax_unit_is_filer: y(true) };
   for (const v of TAX_VARS) taxVars[v] = y(null);
   const assistance = statePremiumAssistanceFor(a.state);
-  if (opts.statePremiumAssistance && assistance) taxVars[assistance.variable] = y(null);
+  if (opts.statePremiumAssistance && assistance) {
+    for (const variable of assistance.variables) taxVars[variable] = y(null);
+  }
 
-  const householdVars: {
-    members: string[];
-    state_name: ReturnType<typeof y>;
-    household_net_income: ReturnType<typeof y>;
-    household_benefits: ReturnType<typeof y>;
-    household_state_benefits: ReturnType<typeof y>;
-    household_refundable_tax_credits: ReturnType<typeof y>;
-    county_fips?: ReturnType<typeof y>;
-  } = {
+  const county = a.state === "CT" && a.countyFips
+    ? CT_PLANNING_REGION_TO_LEGACY_COUNTY[a.countyFips] ?? a.countyFips
+    : a.countyFips;
+  const householdVars = {
     members,
     state_name: y(a.state),
+    ...(county ? { county_fips: y(county) } : {}),
+    household_market_income: y(null),
     household_net_income: y(null),
-    // Asked for so a cliff can report what it cost even when the program that
-    // caused it is one HotGap does not name (parse.ts's otherBenefits).
     household_benefits: y(null),
-    // State benefits used to be asked for only in Massachusetts; every state
-    // has some, and a cliff driven by one of them was otherwise unexplained.
     household_state_benefits: y(null),
-    // The refundable credits that ARE inside household_net_income, so a step
-    // in net income can be attributed to them rather than guessed at.
     household_refundable_tax_credits: y(null),
+    household_tax_before_refundable_credits: y(null),
+    household_state_tax_before_refundable_credits: y(null),
+    household_refundable_state_tax_credits: y(null),
+    household_refundable_local_tax_credits: y(null),
   };
-  if (a.countyFips) householdVars.county_fips = y(a.countyFips);
 
   return {
     people,
@@ -423,10 +498,11 @@ function buildHouseholdEntities(
   };
 }
 
-export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): { household: object } {
+export function buildPEPayload(a: HouseholdAnswers, opts: PayloadOptions = {}): { household: object; options?: CalculateOptions } {
   const entities = buildHouseholdEntities(a, opts, "");
   const axis = axisSpec(a);
   return {
+    ...(opts.options ? { options: opts.options } : {}),
     household: {
       ...entities,
       axes: [[{ name: earningsVariable(a), min: 0, max: axis.max, count: axis.count, period: YEAR }]],
@@ -458,7 +534,7 @@ export function buildMultiPointPayload(
   a: HouseholdAnswers,
   points: readonly PointOverride[],
   opts: PayloadOptions = {},
-): { household: HouseholdEntities } {
+): { household: HouseholdEntities; options?: CalculateOptions } {
   const merged: HouseholdEntities = { people: {}, families: {}, marital_units: {}, tax_units: {}, spm_units: {}, households: {} };
   points.forEach((pt, i) => {
     const e = buildHouseholdEntities(
@@ -478,5 +554,5 @@ export function buildMultiPointPayload(
     Object.assign(merged.spm_units, e.spm_units);
     Object.assign(merged.households, e.households);
   });
-  return { household: merged };
+  return { household: merged, ...(opts.options ? { options: opts.options } : {}) };
 }

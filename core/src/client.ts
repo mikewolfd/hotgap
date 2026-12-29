@@ -13,8 +13,8 @@ import { derivedHoursPerWeek } from "./minWage.js";
 import { parseMultiPointResponse, parsePEResponse, PEParseError } from "./parse.js";
 import { SGA_ANNUAL } from "./policyYear.js";
 import { statePremiumAssistanceFor } from "./statePremiumAssistance.js";
-import { PARENT_LIMITS_UPSTREAM_SINCE, parentMedicaidLimit, policyOverridesFor, releaseAtLeast, type PolicyOverrides } from "./policyOverrides.js";
-import { axisSpec, buildMultiPointPayload, buildPEPayload, earningsVariable, partTimePointsFor, type AxisSpec, type PayloadOptions, type PointOverride } from "./translate.js";
+import { policyOverridesFor, type PolicyOverrides } from "./policyOverrides.js";
+import { axisSpec, buildMultiPointPayload, buildPEPayload, earningsVariable, partTimePointsFor, type AxisSpec, type CalculateOptions, type PayloadOptions, type PointOverride } from "./translate.js";
 import type { ModelRecord } from "./data.js";
 import { YEAR, type CurvePoint, type CurveResponse, type HouseholdAnswers } from "./types.js";
 
@@ -94,31 +94,10 @@ export interface CurveCache {
 
 export interface FetchCurveOptions extends RequestOptions {
   cache?: CurveCache;
-  /**
-   * Whether the endpoint counts Massachusetts TAFDC twice. Left unset, a
-   * Massachusetts household triggers one cached probe of the endpoint
-   * (see probeMaTafdcDoubleCount); tests and fixtures set it explicitly.
-   */
-  maTafdcDoubleCounted?: boolean;
-  /**
-   * Whether the endpoint counts the aggregate child-care subsidy in every
-   * state (policyengine-us #9503). Left unset, a household with a child-care
-   * bill triggers one cached probe of the endpoint (see
-   * probeChildcareSubsidyCounted); tests and fixtures set it explicitly.
-   */
-  childcareSubsidyCounted?: boolean;
-  /**
-   * Whether to ask the endpoint for the state's modeled premium assistance
-   * (statePremiumAssistance.ts). Left unset, a household in one of those
-   * states triggers one cached probe of the endpoint for the variable.
-   */
+  /** Explicit engine settings, identical for every piece of a spliced curve. */
+  options?: CalculateOptions;
+  /** Defaults to the assigned tax-unit amounts available in 2.294.0. */
   statePremiumAssistance?: boolean;
-  /**
-   * Whether the model already carries the parent-limit corrections (release
-   * ≥ PARENT_LIMITS_UPSTREAM_SINCE). Left unset, one cached /healthz read
-   * per endpoint decides; tests set it explicitly.
-   */
-  parentLimitsUpstream?: boolean;
   /**
    * Whether to ask the endpoint for the state's modeled LIHEAP schedule
    * (liheap.ts). Left unset, a household that says it gets energy assistance
@@ -231,19 +210,26 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 /** Stable key including the exact request, year, axis and effective overrides. */
-export function curveCacheKey(answers: HouseholdAnswers, policy: PolicyOverrides = policyOverridesFor(answers), deriveHours = false): Promise<string> {
-  return sha256Hex(canonical(deriveHours ? { answers, payload: buildPEPayload(answers), policy, deriveHours: true } : { answers, payload: buildPEPayload(answers), policy }));
+export function curveCacheKey(
+  answers: HouseholdAnswers,
+  policy: PolicyOverrides = policyOverridesFor(answers),
+  deriveHours = false,
+  options: CalculateOptions = {},
+  version: string | null = null,
+  payload = buildPEPayload(answers),
+): Promise<string> {
+  return sha256Hex(canonical({ host: new URL(peUrl()).host, modelVersion: version, answers, payload, policy, deriveHours, options }));
 }
 
 /** Household request with HotGap's sourced parameter corrections. */
 export function buildCurvePayload(answers: HouseholdAnswers, opts: PayloadOptions = {}) {
-  const policy = policyOverridesFor(answers, { parentLimitsUpstream: opts.parentLimitsUpstream });
+  const policy = policyOverridesFor(answers);
   return { ...buildPEPayload(answers, opts), ...(Object.keys(policy).length ? { policy } : {}) };
 }
 
 /** Multi-point non-axis household request with HotGap's sourced parameter corrections. */
 export function buildMultiPointCurvePayload(answers: HouseholdAnswers, points: readonly PointOverride[], opts: PayloadOptions = {}) {
-  const policy = policyOverridesFor(answers, { parentLimitsUpstream: opts.parentLimitsUpstream });
+  const policy = policyOverridesFor(answers);
   return { ...buildMultiPointPayload(answers, points, opts), ...(Object.keys(policy).length ? { policy } : {}) };
 }
 
@@ -268,9 +254,9 @@ function parseMultiPointOrThrow(body: unknown, earnings: readonly number[], opts
 /** Above substantial gainful activity: still disabled, no SSI pathway. */
 const ABOVE_SGA: PayloadOptions = { ssiPathway: false };
 
-/** What the payload builder needs to know of what the probes found; fetchCurve settles both on `opts` before any request. */
+/** Apply the same model inputs to axis, batch and resampled requests. */
 const payloadOptionsOf = (opts: FetchCurveOptions): PayloadOptions =>
-  ({ statePremiumAssistance: opts.statePremiumAssistance === true, parentLimitsUpstream: opts.parentLimitsUpstream === true, liheap: opts.liheap === true });
+  ({ statePremiumAssistance: opts.statePremiumAssistance === true, options: opts.options, liheap: opts.liheap === true });
 
 /**
  * The SSDI curve, spliced at substantial gainful activity.
@@ -424,76 +410,6 @@ export const endpointHasTaxUnitVariable = (variable: string, opts: RequestOption
 export const PROBE_SENTINEL = 1_000_000;
 
 /**
- * WORKAROUND — delete with parse.ts's `duplicatedTanf` once the public API
- * is on policyengine-us >= 2.4.4. Does this endpoint count Massachusetts
- * TAFDC twice (#9470, fixed in 2.4.4)? Read from the model rather than a version number:
- * force `ma_tafdc` to the sentinel on a bare Massachusetts household and
- * see whether `household_state_benefits` absorbs it. A double-counting model
- * returns the sentinel (verified 2026-09-15 on the public API: $999,999.94,
- * with household_benefits at $2M); a fixed one returns the other state
- * benefits, a few thousand at most. One request per endpoint per process;
- * the parse path then removes the overlap only where it exists, so this
- * workaround retires itself when the API updates.
- */
-export function probeMaTafdcDoubleCount(opts: RequestOptions = {}): Promise<boolean> {
-  return probeOnce("ma_tafdc double count", async () => {
-    const body = await requestPE(maTafdcProbePayload(), opts);
-    const stateBenefits = readBack(body, "households", "household_state_benefits");
-    const benefits = readBack(body, "households", "household_benefits");
-    if (typeof stateBenefits !== "number" || typeof benefits !== "number") {
-      throw new PolicyEngineError("parse", "probe returned no household benefit aggregates");
-    }
-    // An ignored input would look exactly like a fixed model. TANF carries
-    // ma_tafdc into household_benefits on both, so the sentinel must show
-    // there (as $999,999.94 after float32; a fixed model has it once, a
-    // double-counting one twice).
-    if (benefits < PROBE_SENTINEL / 2) throw new PolicyEngineError("parse", "probe: forced ma_tafdc did not reach household_benefits");
-    return stateBenefits > PROBE_SENTINEL / 2;
-  });
-}
-
-export function maTafdcProbePayload(): unknown {
-  return bareHousehold("MA", {
-    households: { household_state_benefits: { [YEAR]: null }, household_benefits: { [YEAR]: null } },
-    spm_units: { ma_tafdc: { [YEAR]: PROBE_SENTINEL } },
-  });
-}
-
-/**
- * WORKAROUND — goes with stateChildcareSubsidies.ts. Does this endpoint count
- * the aggregate `child_care_subsidies` in `household_state_benefits` for every
- * state (policyengine-us #9503, the fix for #9405)? Read from the model rather
- * than a version number, because the public API has none to read: force the
- * aggregate to the sentinel on a bare Connecticut household — a state no
- * pre-#9503 list ever named — and see whether household_state_benefits absorbs
- * it. A fixed model returns the sentinel; an old one returns the other state
- * benefits, a few thousand at most. One request per endpoint per process;
- * parse.ts then adds the subsidy to net income only where the model dropped
- * it, so the workaround retires itself endpoint by endpoint.
- */
-export function probeChildcareSubsidyCounted(opts: RequestOptions = {}): Promise<boolean> {
-  return probeOnce("child_care_subsidies counted", async () => {
-    const body = await requestPE(childcareSubsidyProbePayload(), opts);
-    const stateBenefits = readBack(body, "households", "household_state_benefits");
-    const aggregate = readBack(body, "spm_units", "child_care_subsidies");
-    if (typeof stateBenefits !== "number" || typeof aggregate !== "number") {
-      throw new PolicyEngineError("parse", "probe returned no child-care subsidy aggregates");
-    }
-    // An ignored input would look exactly like an old model, so the forced
-    // aggregate has to come back as itself before its absence means anything.
-    if (aggregate < PROBE_SENTINEL / 2) throw new PolicyEngineError("parse", "probe: forced child_care_subsidies was not read back");
-    return stateBenefits > PROBE_SENTINEL / 2;
-  });
-}
-
-export function childcareSubsidyProbePayload(): unknown {
-  return bareHousehold("CT", {
-    households: { household_state_benefits: { [YEAR]: null } },
-    spm_units: { child_care_subsidies: { [YEAR]: PROBE_SENTINEL } },
-  });
-}
-
-/**
  * WORKAROUND — goes with parse.ts's `liheapCounted`. Does this endpoint count
  * its LIHEAP variables in `household_state_benefits`? None is on
  * gov.household.household_state_benefits today (docs/upstream/2026-09-16-
@@ -529,13 +445,13 @@ export function liheapProbePayload(): unknown {
 
 /**
  * The model behind `peUrl()` as a sweep records it (data.ts ModelRecord):
- * its release from /healthz, and what the probes found there.
+ * its release from /healthz and the inclusion rule for this engine.
  */
 export async function modelRecord(opts: RequestOptions = {}): Promise<ModelRecord> {
   return {
     endpoint: new URL(peUrl()).host,
     version: await modelVersion(opts),
-    countsChildcareSubsidy: await probeChildcareSubsidyCounted(opts),
+    countsChildcareSubsidy: true,
   };
 }
 
@@ -599,44 +515,31 @@ export async function resampleMaTafdc(answers: HouseholdAnswers, points: CurvePo
 
 /** Full earnings sweep for one household, from PolicyEngine (or the cache). */
 export async function fetchCurve(answers: HouseholdAnswers, opts: FetchCurveOptions = {}): Promise<CurveResponse> {
-  // The parent-limit override is dropped on a model that already carries the
-  // fix (one cached /healthz read per endpoint); the cache key follows the
-  // policy actually sent, so it is computed after that.
-  const parentLimitsUpstream = opts.parentLimitsUpstream
-    ?? (parentMedicaidLimit(answers) !== null && releaseAtLeast(await modelVersion(opts), PARENT_LIMITS_UPSTREAM_SINCE));
-  const policy = policyOverridesFor(answers, { parentLimitsUpstream });
-  const key = await curveCacheKey(answers, policy, opts.deriveHours === true);
-  const hit = await opts.cache?.get(key);
-  if (hit) return hit;
-
+  const policy = policyOverridesFor(answers);
   const axis = axisSpec(answers);
   const requestOpts: FetchCurveOptions = {
     ...opts,
     timeoutMs: opts.timeoutMs ?? (Object.keys(policy).length ? POLICY_TIMEOUT_MS : DEFAULT_TIMEOUT_MS),
   };
-  if (answers.state === "MA" && requestOpts.maTafdcDoubleCounted === undefined) {
-    requestOpts.maTafdcDoubleCounted = await probeMaTafdcDoubleCount(requestOpts);
-  }
-  // Only a household with a child-care bill can draw the subsidy, so only it
-  // needs to know whether the model counts it.
-  if ((answers.monthlyChildcare ?? 0) > 0 && requestOpts.childcareSubsidyCounted === undefined) {
-    requestOpts.childcareSubsidyCounted = await probeChildcareSubsidyCounted(requestOpts);
-  }
-  const assistance = statePremiumAssistanceFor(answers.state);
-  if (assistance && requestOpts.statePremiumAssistance === undefined) {
-    requestOpts.statePremiumAssistance = await endpointHasTaxUnitVariable(assistance.variable, requestOpts);
-  }
+  requestOpts.statePremiumAssistance ??= statePremiumAssistanceFor(answers.state) !== null;
   // Only a household that says it gets energy assistance, in a state whose
   // schedule upstream models, has a LIHEAP variable to ask for — and only
   // then does it matter whether the model counts it.
   const liheap = answers.getsEnergyAssistance ? liheapUpstreamVariable(answers.state) : null;
   if (liheap && requestOpts.liheap === undefined) requestOpts.liheap = await endpointHasVariable("spm_units", liheap, requestOpts);
   if (liheap && requestOpts.liheap && requestOpts.liheapCounted === undefined) requestOpts.liheapCounted = await probeLiheapCounted(requestOpts);
-  requestOpts.parentLimitsUpstream = parentLimitsUpstream;
+  const payload = buildCurvePayload(answers, payloadOptionsOf(requestOpts));
+  const key = opts.cache && await curveCacheKey(
+    answers, policy, !!opts.deriveHours, opts.options, await modelVersion(requestOpts), payload,
+  );
+  if (key && opts.cache) {
+    const hit = await opts.cache.get(key);
+    if (hit) return hit;
+  }
   const partTime = requestOpts.deriveHours ? partTimePointsFor(answers, axis) : [];
   const fetchFullTime = () => answers.ssdiMonthly > 0
     ? fetchSplicedForSSDI(answers, axis, requestOpts)
-    : requestPE(buildCurvePayload(answers, payloadOptionsOf(requestOpts)), requestOpts).then((body) => parseOrThrow(body, axis.count, requestOpts));
+    : requestPE(payload, requestOpts).then((body) => parseOrThrow(body, axis.count, requestOpts));
   const [fullPoints, partTimePoints] = await Promise.all([
     fetchFullTime(),
     fetchPartTimePoints(answers, partTime, requestOpts),
@@ -647,6 +550,6 @@ export async function fetchCurve(answers: HouseholdAnswers, opts: FetchCurveOpti
   const points = await resampleMaTafdc(answers, swept, requestOpts);
 
   const curve: CurveResponse = { year: YEAR, currentEarnings: answers.annualEarnings, points };
-  await opts.cache?.set(key, curve);
+  if (key) await opts.cache?.set(key, curve);
   return curve;
 }

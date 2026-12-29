@@ -48,7 +48,7 @@ const position = (p: number | null): number | null => (p === null ? null : Math.
  */
 export function stateMetrics(ev: HouseholdEvaluation): StateMetrics {
   const { analysis, escape, deferred, road } = ev;
-  const points = analysis.points;
+  const points = ev.curve.points;
   const axisMax = points[points.length - 1].earnings;
   const wide = road ? wideTop(points, road, fpl2025(ev.answers.state, householdSize(ev.answers))) : null;
   /* The largest cliff just past the road's top, where a wall one step outside

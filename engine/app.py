@@ -88,7 +88,7 @@ def us_calculate() -> Response:
     if "household" not in payload:
         return _error("Request body must contain a `household` object.")
     try:
-        result = calculate(payload["household"], payload.get("policy"))
+        result = calculate(payload["household"], payload.get("policy"), payload.get("options"))
     except CalculateError as e:
         return _error(e.message, errors=e.errors)
     except Exception as e:  # noqa: BLE001 - a bug here is the server's fault, not the caller's
