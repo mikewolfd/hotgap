@@ -49,12 +49,11 @@ const USAGE = `hotgap <command> [options]
 
 const OPTIONS = {
   ...HOUSEHOLD_FLAGS,
-  "ccdf-enrolled": { type: "boolean" },
   offline: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" },
 } as const;
 
 // The household flags (flags.ts, shared with the site's URL) plus the CLI's own.
-type Flags = HouseholdFlags & { "ccdf-enrolled"?: boolean; offline?: boolean; json?: boolean; help?: boolean };
+type Flags = HouseholdFlags & { offline?: boolean; json?: boolean; help?: boolean };
 
 function fail(code: number, message: string): never {
   console.error(message);

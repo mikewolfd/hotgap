@@ -8,7 +8,7 @@ import { defineConfig, devices } from "@playwright/test";
 // so local and CI runs prove the offline archetype path cleanly without
 // depending on external public-API availability or latency.
 const baseURL = process.env.HOTGAP_BASE_URL ?? "http://localhost:8787";
-const peUrl = process.env.HOTGAP_PE_URL ?? "http://127.0.0.1:1/us/calculate";
+const peUrl = process.env.HOTGAP_PE_URL?.trim() || "http://127.0.0.1:1/us/calculate";
 
 export default defineConfig({
   testDir: "e2e",

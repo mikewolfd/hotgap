@@ -29,8 +29,9 @@ Flags: `--state` / `--zip` / `--county`, `--age`, `--married` /
 `--unit` / `--hours`, `--spouse-earnings`, `--ssdi` / `--child-support` /
 `--unemployment` (monthly, other income), `--head-start` / `--housing` /
 `--childcare-subsidy` / `--ccdf-enrolled` / `--employer-coverage` (take-up,
-default: not received), `--heavy-hours`, `--medicare-stop`, `--continue-anyway`,
-`--offline`, `--json`.
+default: not received), `--offline`, `--json`. (The site URL also shares
+`--heavy-hours`, `--medicare-stop`, and `--continue-anyway` via `HOUSEHOLD_FLAGS`
+for web-UI comparison and scope gating.)
 
 Without `--offline`, a call goes to `HOTGAP_PE_URL` if set (see `.env.example`),
 else to the public PolicyEngine API.
@@ -132,9 +133,8 @@ else to the public PolicyEngine API.
     employer owes a plan at all
   - `statePremiumAssistance` — the state's own marketplace premium help as
     PolicyEngine modeled it, netted out of the premium here, when the endpoint
-    served the variable (California, New Mexico, Maryland, Colorado, Vermont
-    on the self-hosted engine; null on the hosted API, where the ladder above
-    stands in)
+    served the variable (9 states on PolicyEngine `2.294.0`: CA, CO, CT, MA,
+    MD, NJ, NM, VT, and WA; null elsewhere)
   - `unclaimed` — for each entitlement the household said it does not get
     (`getsSnap`, `getsTanf`, `getsMedicaid`, `getsWic` false), what it would
     pay at current earnings on a second curve with every take-up on; empty
@@ -150,7 +150,8 @@ seams cover what the environment has to supply:
 - **Data.** `readData` serves the in-memory cache first and reads
   `core/data/` from disk only where `process.getBuiltinModule("node:fs")`
   exists (Node ≥ 22.3). Anywhere else, `provideData({ "reach.json": … })`
-  hands it the parsed tables — a Worker bundles the four small ones and
+  hands it the parsed tables — a Worker bundles the five small ones (`reach`,
+  `smi`, `state-defaults`, `zip3-state`, `zip5-county`) and
   fetches a state file from its static assets on demand
   (`EvaluateOptions.loadStateFile`, called only on the fallback path).
 - **Endpoint.** `configurePolicyEngine({ url, token })` sets what

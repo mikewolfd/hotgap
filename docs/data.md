@@ -129,7 +129,7 @@ file below says where it comes from and how to rebuild it.
   TANF, and ACA Marketplaces (`core/src/programNames.ts`, lazy-loaded via
   `readData()` so it stays outside the Worker bundle).
 - `reporting-rules.json` — federal statutory change-reporting floors
-  (`7 CFR 273.12(a)(5)`, `42 CFR 435.916`, `45 CFR 98.21(a)(3)`,
+  (`7 CFR 273.12(a)(5)`, `42 CFR 435.916`, `45 CFR 98.21(a), (a)(1)(i), (h)(1) and (h)(3)`,
   `24 CFR 982.516`, `45 CFR 1301.01`, `20 CFR 416.714`, etc.) plus verified
   Colorado `.gov` overrides (`10 CCR 2506-1`, HCPF, CDEC), loaded via
   `readData()` (`core/src/reportingRules.ts`).
