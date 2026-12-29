@@ -1,15 +1,13 @@
-import { zipToCounty } from "./county.js";
+import { ctRegionToLegacyCounty, zipToCounty } from "./county.js";
 import { readData } from "./data.js";
 import { coded, type Coded, type MessageCode, type MessageParams } from "./messages.js";
 import { STATE_CODES } from "./states.js";
 
 const VALID_STATES = new Set(STATE_CODES);
 
-// ZIP3 prefixes used by US territories (Puerto Rico, the Virgin Islands, and
-// the Pacific-associated territories/Guam). The generated zip3->state table
-// can contain non-state values for these (e.g. "969": "MH"), which is not one
-// of the 51 codes HotGap models. Kept separate from VALID_STATES so a caller
-// can tell "not modeled here" apart from "unrecognized ZIP".
+// Puerto Rico, the US Virgin Islands, Guam and other Pacific islands share
+// these prefixes. Keep them separate from the state table so callers can
+// distinguish an unsupported area from an unknown ZIP.
 const TERRITORY_PREFIXES = new Set(["006", "007", "008", "009", "969"]);
 
 const table = (): Record<string, string> => readData<Record<string, string>>("zip3-state.json") ?? {};
@@ -38,14 +36,15 @@ const refuse = (code: MessageCode, params?: MessageParams): Place => { const { m
  * A ZIP resolved to the state and county every caller sends PolicyEngine —
  * the one rule for the CLI's `--zip`, an API body's `zip` and a page's ZIP
  * field. A given state must agree with the ZIP's; a given county wins over
- * the ZIP's. Without a ZIP the state and county pass through untouched, and
- * validateAnswers judges them.
+ * the ZIP's. PolicyEngine recognizes only the 2020 Connecticut counties,
+ * so an explicit planning region needs its legacy county even without a ZIP.
  */
 export function resolvePlace({ zip, state, countyFips }: PlaceInput): Place {
-  if (zip === undefined) return { ok: true, state, countyFips: countyFips ?? null };
+  const county = countyFips == null ? null : ctRegionToLegacyCounty(countyFips);
+  if (zip === undefined) return { ok: true, state, countyFips: county };
   if (isTerritoryZip(zip)) return refuse("place.territory");
   const zipState = zipToState(zip);
   if (zipState === null) return refuse("place.noState", { zip });
   if (state !== undefined && state !== zipState) return refuse("place.stateMismatch", { zip, zipState, state });
-  return { ok: true, state: zipState, countyFips: countyFips ?? zipToCounty(zip, zipState) };
+  return { ok: true, state: zipState, countyFips: county ?? zipToCounty(zip, zipState) };
 }

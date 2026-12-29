@@ -15,10 +15,14 @@ import { readData, type SourceVintage } from "./data.js";
 export interface StateDefaults {
   /** HUD FY2026 two-bedroom Fair Market Rent for the state's largest county. */
   monthlyRent: number;
-  /** Census Vintage 2024 most populous county (or county equivalent). */
+  /**
+   * Census Vintage 2024 most populous county or equivalent. Connecticut
+   * keeps its planning region for display and rent. Use ctRegionToLegacyCounty
+   * when a lookup requires 2020 county codes.
+   */
   countyFips: string;
   /**
-   * DOL NDCP price of center-based care in that county, grown to 2026
+   * DOL NDCP price of center-based care in the corresponding 2020 county, grown to 2026
    * dollars, for each of the NDCP's age bands (2024 technical report, p. 6):
    * infant 0–23 months, toddler 24–35, preschool 36–60 and not yet in
    * school, school age in school — that last one the wraparound care a

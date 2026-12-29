@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   ESI_EMPLOYEE_CONTRIBUTION, ESI_FULL_TIME_HOURS, FPL_2025, fpl2025,
+  FPL_2026, FPL_2026_CONTIGUOUS, fpl2026, fpl2026Contiguous,
   MEDICARE_PART_B_ANNUAL, MEDICARE_PART_B_MONTHLY, SGA_ANNUAL, SGA_MONTHLY,
 } from "./policyYear.js";
 
@@ -20,6 +21,26 @@ describe("fpl2025", () => {
   it("gives every other state the contiguous ladder and never goes below a household of one", () => {
     expect(fpl2025("NY", 3)).toBe(FPL_2025.contiguous.base + 2 * FPL_2025.contiguous.perPerson);
     expect(fpl2025("CA", 0)).toBe(fpl2025("CA", 1));
+  });
+});
+
+describe("fpl2026", () => {
+  // Published annual dollars, rows 1–8 and the additional-person rule, 91 FR 1798.
+  const contiguous = [15_960, 21_640, 27_320, 33_000, 38_680, 44_360, 50_040, 55_720];
+  it.each([
+    { state: "TX", rows: contiguous, increment: 5_680 },
+    { state: "DC", rows: contiguous, increment: 5_680 },
+    { state: "AK", rows: [19_950, 27_050, 34_150, 41_250, 48_350, 55_450, 62_550, 69_650], increment: 7_100 },
+    { state: "HI", rows: [18_360, 24_890, 31_420, 37_950, 44_480, 51_010, 57_540, 64_070], increment: 6_530 },
+  ])("matches the HHS table for $state and extends it beyond eight", ({ state, rows, increment }) => {
+    expect(rows.map((_, i) => fpl2026(state, i + 1))).toEqual(rows);
+    expect(fpl2026(state, 10)).toBe(rows[7] + 2 * increment);
+    expect(fpl2026(state, 0)).toBe(rows[0]);
+  });
+
+  it("keeps the contiguous exports consistent with the published table", () => {
+    expect(FPL_2026_CONTIGUOUS).toEqual(FPL_2026.contiguous);
+    expect(contiguous.map((_, i) => fpl2026Contiguous(i + 1))).toEqual(contiguous);
   });
 });
 

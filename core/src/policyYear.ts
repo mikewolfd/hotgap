@@ -38,11 +38,16 @@ export const FPL_2025 = {
   HI: { base: 17_990, perPerson: 6_330 },
 } as const;
 
-// 2026 HHS poverty guidelines, 48 contiguous states + DC (FR Doc. 2026-00755,
-// effective 2026-01-13): $15,960 + $5,680 per additional person. Medicaid uses
-// the current-year guideline, so the parent-Medicaid overrides convert state
-// dollar standards with this line, not the 2025 one the marketplace uses.
-export const FPL_2026_CONTIGUOUS = { base: 15_960, perPerson: 5_680 } as const;
+// Medicaid uses the current-year HHS guidelines. The marketplace still uses
+// the 2025 table above. FR Doc. 2026-00755, 91 FR 1798, effective 2026-01-13.
+// All three tables and increments for households over eight read 2026-12-29:
+// https://www.govinfo.gov/content/pkg/FR-2026-01-15/pdf/2026-00755.pdf#page=2
+export const FPL_2026 = {
+  contiguous: { base: 15_960, perPerson: 5_680 },
+  AK: { base: 19_950, perPerson: 7_100 },
+  HI: { base: 18_360, perPerson: 6_530 },
+} as const;
+export const FPL_2026_CONTIGUOUS = FPL_2026.contiguous;
 
 // States that had not adopted the ACA Medicaid expansion as of the May 2026
 // CMS enrollment report (41 expansion / 10 non-expansion):
@@ -50,26 +55,24 @@ export const FPL_2026_CONTIGUOUS = { base: 15_960, perPerson: 5_680 } as const;
 // Read 2026-09-14. Wisconsin covers adults to 100% FPL without the expansion.
 export const NON_EXPANSION_STATES: ReadonlySet<string> = new Set(["AL", "FL", "GA", "KS", "MS", "SC", "TN", "TX", "WI", "WY"]);
 
-/**
- * 100% of the 2026 guideline for a household of this size in this state.
- * Exact for the 48 contiguous states + DC; Alaska and Hawaii are scaled from
- * their 2025 ladders by the 2026/2025 contiguous ratio (+2.0%), which is
- * within a few dollars of their published 2026 figures.
- */
+function annualGuideline(table: typeof FPL_2025 | typeof FPL_2026, householdSize: number, state?: string): number {
+  const { base, perPerson } = table[state === "AK" || state === "HI" ? state : "contiguous"];
+  return base + perPerson * (Math.max(1, householdSize) - 1);
+}
+
+/** 100% of the 2026 HHS guideline for a household of this size in this state. */
 export function fpl2026(state: string, householdSize: number): number {
-  if (state !== "AK" && state !== "HI") return fpl2026Contiguous(householdSize);
-  return fpl2025(state, householdSize) * (FPL_2026_CONTIGUOUS.base / FPL_2025.contiguous.base);
+  return annualGuideline(FPL_2026, householdSize, state);
 }
 
 /** 100% of the 2026 guideline for a contiguous-state household of this size. */
 export function fpl2026Contiguous(householdSize: number): number {
-  return FPL_2026_CONTIGUOUS.base + FPL_2026_CONTIGUOUS.perPerson * (Math.max(1, householdSize) - 1);
+  return annualGuideline(FPL_2026, householdSize);
 }
 
 /** 100% of the 2025 federal poverty line for a household of this size in this state. */
 export function fpl2025(state: string, householdSize: number): number {
-  const ladder = state === "AK" ? FPL_2025.AK : state === "HI" ? FPL_2025.HI : FPL_2025.contiguous;
-  return ladder.base + ladder.perPerson * (Math.max(1, householdSize) - 1);
+  return annualGuideline(FPL_2025, householdSize, state);
 }
 
 // AHRQ Medical Expenditure Panel Survey — Insurance Component, 2024,
