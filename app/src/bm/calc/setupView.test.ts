@@ -1,0 +1,94 @@
+import { expect, it } from "vitest";
+import { childcareMonthlyFor, HOUSEHOLD_FLAGS, STATE_CODES, stateDefaults } from "@hotgap/core";
+import { bind, loadCatalog } from "../../lib/copy.js";
+import { localProgramName, stateName } from "../../lib/names.js";
+import {
+  emptySetup, setupFromFlags, setupProvenance, validateSetup, withChildCount, withChildcareSubsidy, type SetupState,
+} from "../model/index.js";
+import { renderHouseholdSummary, renderSetupSection, type RenderSetupOptions } from "./setupView.js";
+
+const stateOptions = STATE_CODES.map(code => ({ code, name: stateName(code) }));
+function render(setup: SetupState, opts: Partial<RenderSetupOptions> = {}) {
+  const defaults = setup.state ? stateDefaults(setup.state) : null;
+  return renderSetupSection({ setup, defaults, stateOptions, provenance: setupProvenance(setup, defaults), ...opts });
+}
+
+it("asks all six questions before submission without filling ages or assuming a Medicare answer", () => {
+  const s = withChildCount(emptySetup(), 2);
+  const html = render(s);
+  expect(html.match(/<h3 class="bm-card__title">[1-6]\./g)).toHaveLength(6);
+  expect(html.match(/id="setup-kid-age-\d"[^>]+value=""/g)).toHaveLength(2);
+  expect(html.match(/type="radio"/g)).toHaveLength(2);
+  expect(html).not.toMatch(/type="radio"[^>]+checked/);
+  expect(html.indexOf("setup-gets-snap")).toBeLessThan(html.indexOf("setup-submit"));
+  expect(html).toContain('autocomplete="postal-code" maxlength="5"');
+  expect(render({ ...s, medicareStop: false })).toMatch(/value="no" checked/);
+  expect(render({ ...s, medicareStop: true })).toMatch(/value="yes" checked/);
+});
+
+it("names current help in all 51 jurisdictions, including draft Spanish, and falls back to federal names", async () => {
+  const t = bind((await loadCatalog("es-US")).bm);
+  for (const state of STATE_CODES) {
+    const s = setupFromFlags({ state });
+    const html = render(s);
+    for (const id of ["snap", "medicaid", "childcare", "tanf"]) {
+      expect(html).toContain(localProgramName(state, id).replaceAll("&", "&amp;"));
+    }
+  }
+  expect(render(emptySetup())).toContain("Food money (SNAP)");
+  expect(render(setupFromFlags({ state: "CA" }))).toContain("Food money (CalFresh)");
+  const co = setupFromFlags({ state: "CO" });
+  expect(render(co)).toMatch(/CCCAP.*Health First Colorado/s);
+  expect(render(co, { t, locale: "es-US" })).toContain(t("setup.helpSnap", { name: localProgramName("CO", "snap", "es-US") }));
+});
+
+it("distinguishes estimated rent, care and hours from an explicitly entered zero", () => {
+  const s = setupFromFlags({ zip: "80903", kids: "0,7", pay: "18.27" });
+  const d = stateDefaults("CO");
+  const html = render(s);
+  expect(html).toContain('class="bm-chip bm-chip--estimate">Our estimate');
+  expect(html).toContain("Typical two-bedroom rent for El Paso County");
+  expect(html).toContain("Typical child care cost for El Paso County");
+  expect(html).toContain("Assumed 40 hours");
+  expect(html).toContain(`value="${childcareMonthlyFor(d, 0) + childcareMonthlyFor(d, 7)}"`);
+  const entered = render({ ...s, monthlyRent: 0, monthlyChildcare: 0, userEnteredRent: true, userEnteredChildcare: true });
+  expect(entered).toMatch(/id="setup-rent"[^>]*value="0"/);
+  expect(entered).not.toContain("Typical");
+  expect(entered.match(/bm-chip--entered/g)).toHaveLength(3);
+  expect(renderHouseholdSummary(s)).toMatch(/El Paso County, Colorado.*0 &amp; 7.*18\.27/);
+});
+
+it("exposes every conditional field, including continuing rules, status years and each child's disability", () => {
+  const s = withChildcareSubsidy(setupFromFlags({ state: "CT", county: "09110", married: true,
+    status: "lpr", "spouse-status": "tps", kids: "0,7", pay: "19" }), true);
+  const html = render(s, { drawerOpen: true });
+  expect(html).toContain("Capitol Planning Region");
+  expect(html).toMatch(/<details class="bm-drawer [^"]+" id="setup-more" open>/);
+  expect(html).toMatch(/id="setup-ccdf-enrolled"[^>]*checked/);
+  expect(html.match(/name="childDisabled"/g)).toHaveLength(2);
+  const fields = new Set([...html.matchAll(/<(?:input|select) [^>]* name="([^"]+)"/g)].map(m => m[1]));
+  expect([...fields].sort()).toEqual([
+    "zip", "state", "countyFips", "married", "childCount", "childAges", "medicare-stop", "payAmount", "payUnit",
+    "hoursPerWeek", "heavyHours", "getsSnap", "getsChildcareSubsidy", "getsMedicaid", "getsWic", "getsHousing", "getsTanf",
+    "monthlyChildcare", "monthlyRent", "age", "spouseAge", "spouseAnnualEarnings", "ssdiMonthly", "childSupportMonthly",
+    "unemploymentMonthly", "savings", "selfEmployed", "hasEmployerCoverage", "getsHeadStart", "getsEnergyAssistance",
+    "heatInRent", "ccdfEnrolled", "youDisabled", "spouseDisabled", "childDisabled", "youStatus", "spouseStatus",
+    "youYearsInUs", "spouseYearsInUs",
+  ].sort());
+  // One extra count selector. Legacy earnings uses pay + year, and continue-anyway lives on the stop card.
+  expect(fields.size + 1).toBe(Object.keys(HOUSEHOLD_FLAGS).length);
+  expect(render(emptySetup())).not.toMatch(/setup-(spouse-age|ccdf-enrolled|years-in-us|childcare)"/);
+});
+
+it("associates submitted errors with invalid controls and escapes raw answers and messages", () => {
+  const s = withChildCount({ ...emptySetup(), payAmount: '"><img src=x>', age: 15, state: "CO" }, 2);
+  const v = validateSetup(s);
+  if (v.ok) throw Error("invalid family accepted");
+  const html = render(s, { errors: v.errors });
+  for (const id of ["age", "kid-age-0", "kid-age-1", "medicare", "pay"]) {
+    expect(html).toContain(`aria-invalid="true" aria-describedby="err-${id}"`);
+    expect(html).toMatch(new RegExp(`<p class="bm-error" id="err-${id}" role="alert">[^<]+</p>`));
+  }
+  expect(html).not.toContain("<img");
+  expect(html).toContain("&quot;&gt;&lt;img");
+});

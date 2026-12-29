@@ -1,0 +1,73 @@
+import { bmT, intlLocale } from "../../lib/copy.js";
+import { capitalize, listOf, money, signedMoney, tickMoney } from "../../lib/format.js";
+import { renderMessage, type BmTranslator, type PointSnapshot, type VerdictFacts } from "../model/index.js";
+import { dropLine, each, esc, gridlines, linePath, moneyScale, onScale, payTicks, payTickValues, plotSvg, when } from "../shared/html.js";
+
+export interface MoneyCurveOptions {
+  showPins?: boolean;
+  /** The headline has just named the cause. Keep the loss and units on the plot. */
+  compact?: boolean;
+  t?: BmTranslator;
+}
+
+const alternatives = new Intl.ListFormat(intlLocale(), { type: "disjunction" });
+export const monthlyFigures = (near: number | null, far: number) =>
+  near === null ? money(far) : alternatives.format([money(near), money(far)]);
+
+export const chartPosition = (x: number, y: number) => `--x:${x};--y:${y}`;
+export function chartTag(x: number, y: number, text: string, two: boolean): string {
+  const below = y < (two ? 55 : 24);
+  return `<span class="bm-chart__tag${when(below, " bm-chart__tag--below")}" style="${chartPosition(x, y)}">${esc(text)}</span>`;
+}
+
+export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact = false, t = bmT }: MoneyCurveOptions = {}): string {
+  const { curveSeries, axisTop, now, compared, drops } = facts;
+  const scale = moneyScale(curveSeries.map(p => p.keptMonthly));
+  const x = (pay: number) => onScale(pay, axisTop);
+  const thousands = (pay: number) => tickMoney(pay, "year");
+  const line = linePath(curveSeries.map(p => [x(p.annualPay), scale.yOf(p.keptMonthly)]));
+  const shape = each(drops, d => dropLine(d.toAnnual, axisTop)) + `<path class="bm-chart__line" d="${line}"></path>`;
+  const pinned = compared?.snapshot ?? now;
+  const figures = (p: PointSnapshot) => monthlyFigures(p.besideDrop && p.nearSideReceipt ? p.besideDrop.nearMonthly : null, p.receipt.keptMonthly);
+  const title = showPins ? t("receipt.totalKept", { who: facts.surface === "citizen" ? "self" : "other" }) : t("receipt.caption");
+  const rate = facts.compareOptions[0].detail;
+  const description = [
+    title, t("receipt.eachMonthCol"), `${money(0)} – ${money(axisTop)}/${t("setup.units.year")}`,
+    showPins && `${rate}: ${figures(now)}`,
+    showPins && compared && `${compared.label} ${compared.detail}: ${figures(pinned)}`,
+    drops.length && `${t("drops.title")}: ${listOf(drops.map(d => money(d.toAnnual)))}`,
+  ].filter(Boolean).join(". ");
+
+  const next = showPins && facts.nextDrop;
+  let label = "";
+  if (next) {
+    const at = x(next.toAnnual);
+    const loss = pinned.annualPay < next.toAnnual;
+    const cause = compact && loss ? "" : capitalize(renderMessage(next.causeText, t));
+    label = `<div class="bm-chart__drop-labels" aria-hidden="true">
+      <p class="bm-chart__drop-label${when(at > 58, " bm-chart__drop-label--before")}" style="--x:${at}">
+        ${esc(cause)}${when(cause && loss, "<br>")}${when(loss, `${esc(signedMoney(-next.lossPerMonth))}/${esc(t("setup.units.month"))}`)}
+      </p></div>`;
+  }
+
+  let pins = "", tick = "";
+  if (showPins) {
+    const at = x(pinned.annualPay), y = scale.yOf(pinned.receipt.keptMonthly);
+    const both = compared && Math.abs(at - x(now.annualPay)) >= 4;
+    const pay = compared?.isHeavy ? `${pinned.hoursPerWeek}h` : compared?.label ?? rate;
+    pins = `<div aria-hidden="true">
+      ${when(both, `<span class="bm-chart__dot" style="${chartPosition(x(now.annualPay), scale.yOf(now.receipt.keptMonthly))}"></span>`)}
+      <span class="bm-chart__dot${when(compared, " bm-chart__dot--compared")}" style="${chartPosition(at, y)}"></span>
+      ${chartTag(at, y, `${pay}: ${figures(pinned)}`, !!pinned.besideDrop)}
+    </div>`;
+    tick = `<span class="bm-chart__tick bm-chart__tick--second-line" style="--x:${x(now.annualPay)}">${esc(thousands(now.annualPay))} = ${esc(t("compare.now"))}</span>`;
+  }
+
+  return `<figure class="bm-card bm-chart bm-chart--scaled">
+    <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}${compact ? "/" + esc(t("setup.units.month")) : ""}</h2>
+      ${when(!compact, `<span class="bm-caption">${esc(t("receipt.eachMonthCol"))}</span>`)}</figcaption>
+    ${label}<div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(description, shape)}${pins}</div>
+    <div class="bm-chart__axis${when(showPins, " bm-chart__axis--two-lines")}" aria-hidden="true">
+      ${payTicks(payTickValues(axisTop), axisTop, thousands)}${tick}
+    </div></figure>`;
+}
