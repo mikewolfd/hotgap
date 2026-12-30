@@ -53,6 +53,7 @@ export interface SetupState {
   getsTanf: boolean;
 
   monthlyRent: number | null;
+  paysForCare: boolean;
   monthlyChildcare: number | null;
 
   age: number;
@@ -109,7 +110,7 @@ export function emptySetup(): SetupState {
     payAmount: "", payUnit: "hour", hoursPerWeek: null, heavyHours: null, overtime: false,
     getsSnap: false, getsChildcareSubsidy: false, ccdfEnrolled: false, getsMedicaid: false,
     getsWic: false, getsHousing: false, getsTanf: false, confirmedCurrentHelp: false,
-    monthlyRent: null, monthlyChildcare: null, age: 30, spouseAge: null,
+    monthlyRent: null, paysForCare: false, monthlyChildcare: null, age: 30, spouseAge: null,
     youDisabled: false, spouseDisabled: false, spouseAnnualEarnings: 0, spousePayAmount: "", spousePayUnit: "hour",
     spouseHoursPerWeek: DEFAULT_HOURS, userEnteredSpouseHours: false,
     ssdiMonthly: 0, childSupportMonthly: 0, unemploymentMonthly: 0, selfEmployed: false, savings: 0,
@@ -128,7 +129,8 @@ export function withChildCount(s: SetupState, childCount: number): SetupState {
 }
 
 export function withChildcareSubsidy(s: SetupState, checked: boolean): SetupState {
-  return { ...s, getsChildcareSubsidy: checked, ccdfEnrolled: checked };
+  return { ...s, getsChildcareSubsidy: checked, ccdfEnrolled: checked, paysForCare: checked,
+    ...(!checked || !s.monthlyChildcare ? { monthlyChildcare: null, userEnteredChildcare: false } : {}) };
 }
 
 const spousePay = (s: SetupState) => s.spousePayAmount.trim()
@@ -208,7 +210,8 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
     getsSnap: hasHelp && !f["no-snap"], getsMedicaid: hasHelp && !f["no-medicaid"],
     getsWic: hasHelp && !f["no-wic"], getsTanf: hasHelp && !f["no-tanf"],
     getsHousing: !!f.housing, getsChildcareSubsidy: !!f["childcare-subsidy"], ccdfEnrolled: !!f["ccdf-enrolled"],
-    monthlyRent: numberOrNull(f.rent), monthlyChildcare: numberOrNull(f.childcare),
+    paysForCare: !!f["childcare-subsidy"] || Number(f.childcare) > 0,
+    monthlyRent: numberOrNull(f.rent), monthlyChildcare: f["childcare-subsidy"] && f.childcare === "0" ? null : numberOrNull(f.childcare),
     age: Number(f.age ?? 30), spouseAge: f.married ? Number(f["spouse-age"] ?? 30) : null,
     youDisabled: !!f.disabled, spouseDisabled: !!f["spouse-disabled"],
     spousePayAmount, spousePayUnit, spouseHoursPerWeek, userEnteredSpouseHours: enteredHours !== null,
@@ -353,12 +356,18 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
   // Only answers sent to the calculator include estimated costs. A shared
   // link must still distinguish an estimate from an explicitly entered zero.
   const raw = rawAnswersFromFlags(flags);
+  if (s.childCount && !s.paysForCare && !s.getsChildcareSubsidy) raw.monthlyChildcare ??= 0;
   if (defaults) {
     raw.countyFips ??= setupCounty(s, state) ?? defaults.countyFips;
     raw.monthlyRent ??= defaults.monthlyRent;
     if (s.childCount && !errors.some(e => e.field === "childAges")) {
       raw.monthlyChildcare ??= s.childAges.reduce<number>((sum, age) => sum + childcareMonthlyFor(defaults, age!), 0);
     }
+  }
+  if ((s.paysForCare || s.getsChildcareSubsidy) && raw.monthlyChildcare === 0) {
+    errors.push({ field: "monthlyChildcare", message: {
+      key: "setup.errors.carePositive", fallback: "Enter the full price before help, or choose No for free care.",
+    } });
   }
   for (const field of ["monthlyRent", "monthlyChildcare"] as const) {
     const amount = s[field];

@@ -1,110 +1,8 @@
-import { DEFAULT_HOURS } from "@hotgap/core";
 import { bmT, intlLocale } from "../../lib/copy.js";
-import { money, unitFigure } from "../../lib/format.js";
-import { buildVerdictFacts, renderMessage, type BmParams, type BmTranslator, type BuildVerdictFactsInput, type ComparePick, type VerdictFacts, type WeeksPoint } from "../model/index.js";
+import { money } from "../../lib/format.js";
+import { renderMessage, type VerdictFacts, type WeeksPoint } from "../model/index.js";
 import { each, esc, gridlines, linePath, moneyScale, onScale, plotSvg, scrollRegion, when } from "../shared/html.js";
 import { chartPosition, chartTag, monthlyFigures } from "./chart.js";
-
-type Schedule = Extract<ComparePick, { kind: "schedule" }>;
-
-export function samePick(a: ComparePick, b: ComparePick) {
-  if (a.kind === "heavy" || b.kind === "heavy") return a.kind === b.kind;
-  if (a.amount !== b.amount) return false;
-  if (a.kind === "schedule") return b.kind === "schedule" && a.hours === b.hours;
-  return b.kind === "pay";
-}
-
-export const paidHours = (hours: number, overtime: boolean) =>
-  overtime && hours > 40 ? 40 + (hours - 40) * 1.5 : hours;
-
-/**
- * Wave 1 samples comparisons at the usual hours. Use the same annual earnings
- * to get its receipt and benefit changes, then name the actual schedule. The
- * hours chart and best-hours search must use the person's real hourly rate.
- */
-function atSchedule(input: BuildVerdictFactsInput, pick: Schedule, t: BmTranslator): VerdictFacts {
-  const { setup, evaluation } = input;
-  const usual = setup.hoursPerWeek ?? DEFAULT_HOURS;
-  const overtime = input.overtime ?? setup.overtime;
-  const wage = pick.amount ?? Number(setup.payAmount);
-  const hours = pick.hours;
-  const annual = wage * paidHours(hours, overtime) * 52;
-  const top = evaluation.curve.points[evaluation.curve.points.length - 1].earnings;
-  if (setup.payUnit !== "hour" || annual > top || !Number.isFinite(annual) || wage * 52 > top) {
-    return buildVerdictFacts({ ...input, pick: null });
-  }
-  const amount = annual / (52 * paidHours(usual, overtime));
-  const f = buildVerdictFacts({ ...input, pick: { kind: "pay", amount } });
-  const rate = unitFigure(wage, "hour").replace(/\.00$/, "") + t("compare.perHourShort");
-  const label = t("levers.hoursValue", { hours });
-  const pay = t("levers.schedule", { hours, pay: rate });
-  const snapshot = { ...(f.compared?.snapshot ?? f.now), hoursPerWeek: hours, displayPay: wage };
-  const { receipt, nearSideReceipt: near, besideDrop: bracket } = snapshot;
-  const unchanged = !f.compared;
-  f.compared = {
-    paycheckDeltaMonthly: 0, spendableCashDeltaMonthly: 0, foodAidDeltaMonthly: 0, refundDeltaAnnual: 0,
-    combinedDeltaMonthly: 0, payDeltaMonthly: 0, biggestNonPayChange: null, isHeavy: false, isPinned: false,
-    ...f.compared, pick, label, detail: rate, snapshot,
-  };
-  f.compareOptions = f.compareOptions.map(option => ({ ...option, active: false }));
-  const who = input.surface === "citizen" ? "self" : "other";
-  const message = (key: string, params?: BmParams) => ({ key, params, fallback: t(key, params) });
-  const refund = money(receipt.atTaxTimeAnnual);
-  if (f.headline.title.key === "verdict.compareGapDecisionPay") {
-    f.headline.title = message("verdict.compareGapDecisionHeavy", { ...f.headline.title.params, hours, pay: rate });
-  } else if (bracket && near) {
-    const headline = t("verdict.nowBracketHeadline", { pay, who, near: money(near.keptEachMonthMonthly), far: money(receipt.keptEachMonthMonthly) });
-    const first = money(near.atTaxTimeAnnual);
-    f.headline.title = message("verdict.bracketRefund", { headline, refund: first === refund ? refund : t("verdict.alternatives", { first, second: refund }) });
-    f.headline.detail = message("verdict.besideDropDetail", { ...f.headline.detail.params, pay: money(annual),
-      from: money(bracket.stepFromAnnual), to: money(bracket.stepToAnnual) });
-  } else {
-    f.headline.title = message("verdict.nowHeadline", { pay, who, monthly: money(receipt.keptEachMonthMonthly),
-      hasRefund: receipt.atTaxTimeAnnual ? "yes" : "no", refund });
-    if (unchanged) {
-      f.headline.detail = message("levers.same");
-      f.headline.additionalDetails = [];
-    }
-  }
-  if (annual > f.now.annualPay) {
-    const prefix = t("reports.payHours", { pay: rate, hours });
-    f.reportingRules = f.reportingRules.map(r => ({ ...r, verbatimQuestion: prefix + " " + r.questionWithoutPay }));
-  }
-  // A high wage may fit the new schedule but exceed the sampled range at
-  // usual hours. Anchor the hours graph to the selected week in that case.
-  const rateSetup = wage * paidHours(usual, overtime) * 52 <= top ? setup : { ...setup, hoursPerWeek: Math.max(1, hours) };
-  const atRate = buildVerdictFacts({ ...input, setup: rateSetup, pick: { kind: "pay", amount: wage }, pins: [] });
-  f.levers.optimal = atRate.levers.optimal;
-  const selected = f.levers.selected;
-  selected.hours = hours;
-  selected.wage = wage;
-  f.weeks = f.hours = atRate.hours;
-  if (f.hours) f.hours.householdCombinedAnnual = selected.householdAnnualPay;
-  if (f.hours && setup.married) {
-    f.hours.headline = message("hours.household", { ...f.hours.headline.params, hours, total: money(selected.householdAnnualPay) });
-  }
-  return f;
-}
-
-export function buildCalculatorFacts(input: BuildVerdictFactsInput, t = bmT): VerdictFacts {
-  const { pins = [], pick } = input;
-  const schedules = pins.filter(pin => pin.kind === "schedule");
-  const base = { ...input, t, pins: pins.filter(pin => pin.kind !== "schedule") };
-  const facts = pick?.kind === "schedule" ? atSchedule(base, pick, t) : buildVerdictFacts(base);
-  if (input.surface === "helper") {
-    // The equivalent pay used for sampling must not hide a different pin
-    // that earns the same amount in the person's usual hours.
-    if (pick?.kind === "schedule" && facts.pinned.length < base.pins.length) {
-      facts.pinned = buildVerdictFacts({ ...base, pick: null }).pinned;
-    }
-    for (const pin of schedules) {
-      if (pick && samePick(pin, pick) || facts.pinned.some(col => samePick(col.pick, pin))) continue;
-      const col = atSchedule({ ...base, pins: [] }, pin, t).compared;
-      if (col) facts.pinned = [...facts.pinned, { ...col, isPinned: true }];
-    }
-  }
-  return facts;
-}
 
 export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
   if (!facts.weeks) return "";
@@ -117,8 +15,8 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
     .map(amount => [x(p.hours), amount] as const));
   const scale = moneyScale(pairs.map(([, amount]) => amount));
   const path = linePath(pairs.map(([at, amount]) => [at, scale.yOf(amount)]));
-  const hoursLabel = t("setup.hoursLabel");
-  const comparingWage = facts.compared && Math.abs(facts.weeks.wage - facts.now.displayPay) > 1e-6;
+  const hoursLabel = t(facts.levers.married ? facts.surface === "citizen" ? "hours.yourHours" : "hours.firstHours" : "setup.hoursLabel");
+  const comparingWage = facts.levers.householdChanged || facts.compared && Math.abs(facts.weeks.wage - facts.now.displayPay) > 1e-6;
   const usualHours = facts.compared?.pick.kind !== "schedule" || now.hours === facts.now.hoursPerWeek;
   const nowLabel = !usualHours ? t("levers.selected") : comparingWage ? t("hours.usualHours") : t("compare.now").toLocaleLowerCase(intlLocale());
   const ticks = points.filter(p => p.hours > firstHours && p.hours < lastHours && p.hours % 10 === 0);
@@ -170,7 +68,7 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
     ${when(hasCutoffRow, `<p class="bm-caption">${esc(t("hours.cutoffNote"))}</p>`)}
     <div class="bm-table-scroll"${scrollRegion(caption)}><table class="bm-table">
       <caption class="bm-sr-only">${esc(caption)}</caption>
-      <thead><tr><th scope="col">${esc(hoursLabel)}</th><th scope="col">${esc(kept)}</th></tr></thead>
-      <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${esc(rowSuffix(p))}</th><td>${esc(figures(p))}</td></tr>`)}</tbody>
+      <thead><tr><th scope="col">${esc(hoursLabel)}</th><th scope="col">${esc(t("hours.cash"))}</th><th scope="col">${esc(kept)}</th></tr></thead>
+      <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${esc(rowSuffix(p))}</th><td>${esc(money(p.monthlyCashOnly))}</td><td>${esc(figures(p))}</td></tr>`)}</tbody>
     </table></div>`;
 }

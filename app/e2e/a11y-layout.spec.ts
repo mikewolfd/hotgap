@@ -8,6 +8,7 @@ const sizes = [[1280, 900], [768, 1024], [640, 450], [375, 667], [320, 568], [32
 const pages = [
   "/?married=1",
   "/?zip=20011&married=1&kids=2,6&pay=17&hours=32&spouse-pay=17&spouse-hours=25&compare-hours=34&compare=17.5",
+  "/?zip=20011&married=1&kids=3&pay=17&hours=40&spouse-pay=17&spouse-hours=25&childcare=1596&compare-hours=32&compare-spouse-hours=35",
   "/", "/caseworker", citizen, helper, helper + "&compare=20.27", citizen + "&medicare-stop=1",
   "/places", "/places?state=CO", pair, profile,
 ];
@@ -62,6 +63,8 @@ for (const path of pages) {
     if (path === helper) await page.locator("#edit").click();
     await expect(page.locator("html")).toHaveCSS("color-scheme", /^(only light|light only)$/);
     await expect(page.locator("body")).toHaveCSS("background-color", /rgb\((250, 248, 245|230, 224, 216)\)/);
+    if (path.includes("compare-spouse-hours")) await expect(page.locator("#lever-spouse-hours")).toHaveValue("35");
+    await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
     await openAllDisclosures(page);
     await assertZeroForbiddenCopy(page);
     await structure(page);

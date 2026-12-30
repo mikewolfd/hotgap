@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { HouseholdEvaluation, CurvePoint } from "@hotgap/core";
+import { analyzeCurve, type HouseholdEvaluation, type CurvePoint } from "@hotgap/core";
 import { test, expect, visit, citizen, noOverflow, assertZeroForbiddenCopy, assertZeroPlacesLinks } from "./support.js";
 
 // Recompute this household's paycheck and refund from the two surrounding API samples.
@@ -202,9 +202,14 @@ test("mobile receipt headers stay sticky below compare, custom pay shows left sc
   expect(pos.headerTop).toBeGreaterThanOrEqual(pos.compareBottom - 2);
   expect(pos.headerTop).toBeLessThanOrEqual(pos.compareBottom + 4);
 
-  // Scrolled custom pay on mobile exposes data-overflow-start for the left-edge fade.
+  // Keep the custom field fully visible, including when extra pills require scrolling.
   await visit(page, "/?state=NC&zip=27601&county=37183&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-wic=1&no-tanf=1&compare=27");
-  await expect(page.locator("#pay-row")).toHaveAttribute("data-overflow-start", "");
+  const strip = page.locator("#pay-row");
+  await expect(page.locator("#compare-custom")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#other-pay")).toBeInViewport({ ratio: 1 });
+  if (await strip.evaluate(el => el.scrollWidth > el.clientWidth)) {
+    await expect(strip).toHaveAttribute("data-overflow-start", "");
+  }
 
   // Heavy weeks with 1.5x overtime stays on a single row at 851px desktop.
   await page.setViewportSize({ width: 851, height: 1024 });
@@ -253,8 +258,10 @@ test("married setup validates hours and the DC Medicaid and WIC offers each have
   const more = page.locator("#setup-more");
   await expect(more).not.toHaveAttribute("open", "");
   await expect(more.locator("summary")).toContainText("Optional step 2");
+  await expect(page.locator(".calc-setup__cards > .bm-card").nth(2).locator("#setup-employer-coverage")).toBeVisible();
   await more.locator("summary").click();
-  await expect(page.locator("#setup-employer-coverage")).toBeVisible();
+  await expect(more.locator("summary")).not.toContainText(/rent|child care bill|Job health plan/i);
+  await expect(more.locator('a[href="#setup-rent"], a[href="#setup-childcare"], #setup-employer-coverage')).toHaveCount(0);
   await more.locator("summary").click();
   await page.locator("#setup-zip").fill("20011");
   await expect(page.locator("#setup-state")).toHaveValue("DC");
@@ -267,11 +274,14 @@ test("married setup validates hours and the DC Medicaid and WIC offers each have
   await page.locator("#setup-hours").fill("16");
   await page.locator("#setup-spouse-earnings").fill("17");
   const hours = page.locator("#setup-spouse-hours");
+  await expect(page.locator("#setup-employer-coverage")).toHaveAccessibleName("Either job offers a health plan");
+  await expect(page.locator("#basis-spouse-hours")).toHaveText("Our estimate");
   await expect(hours).toHaveAccessibleName("Spouse's hours a week");
   await expect(hours).toHaveAttribute("name", "spouseHoursPerWeek");
   const bottoms = await page.locator(".calc-spouse-pay input").evaluateAll(fields => fields.map(el => el.getBoundingClientRect().bottom));
   expect(bottoms[0]).toBe(bottoms[1]);
   await hours.fill("81");
+  await expect(page.locator("#basis-spouse-hours")).toHaveCount(0);
   await page.locator("#setup-submit").click();
   await expect(hours).toBeFocused();
   await expect(page.locator("#err-spouse-hours[role=alert]")).toContainText("80");
@@ -296,21 +306,29 @@ test("married setup validates hours and the DC Medicaid and WIC offers each have
 test("guide jumps open the right sections and the first phone answer stays above the controls and bars", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await visit(page, dcCouple);
-  const guide = page.locator(".calc-guide");
+  const guide = page.locator("#guide");
   await expect(guide).toBeVisible();
   await expect(guide.locator('a[href="#reports"]')).toHaveCount(0);
   const chart = page.locator("#chart");
   const levers = page.locator("#levers");
   const programs = page.locator("#programs");
-  await expect(chart).toContainText("Your hours (with your spouse at 25 hrs/wk at $17/hr)");
-  await expect(chart).toContainText("$50,388/yr");
+  await expect(chart).toContainText("Combined household pay (your pay added to spouse’s 25 hrs/wk at $17/hr)");
+  await expect(chart).toContainText("Combined yearly pay (starts at spouse's $22,100/yr)");
+  await expect(chart).toContainText("$50k = Now");
+  await expect(levers).toContainText("$50,388/yr");
+  await expect(programs).toContainText("Combined household pay. Bars show $22k");
+  await expect(page.locator("main")).not.toContainText(/about (?:6[1-9]|[7-9]\d|\d{3,}) hrs\/wk/);
   await expect(programs.locator(".bm-programs__bar").first()).toBeVisible();
   await expect(programs).toContainText(/about \d+ hrs\/wk at \$17\/hr/);
   const positions = await Promise.all([guide, chart, levers].map(el => el.boundingBox()));
   expect(positions[0]!.x + positions[0]!.width).toBeLessThan(positions[1]!.x);
   expect(positions[1]!.x + positions[1]!.width).toBeLessThan(positions[2]!.x);
   await page.locator("#lever-hours").press("ArrowRight");
-  for (const id of ["programs", "hours", "money", "drops", "reports", "result-top"]) {
+  const sections = ["result-top", "programs", "reports", "money", "hours", "drops"];
+  await expect(guide).toHaveId("guide");
+  expect(await guide.locator("a").evaluateAll(links => links.map(a => a.getAttribute("href")!.slice(1)))).toEqual(sections);
+  expect(await page.locator(sections.map(id => "#" + id).join(",")).evaluateAll(els => els.map(e => e.id))).toEqual(sections);
+  for (const id of [...sections.slice(1), "result-top"]) {
     const jump = guide.locator(`a[href="#${id}"]`);
     await jump.press("Enter");
     await expect(jump).toHaveAttribute("aria-current", "location");
@@ -358,20 +376,18 @@ test("hours and pay move synchronously, keep a drag active and restore cash, foo
     return { keptNode: input.isConnected, text: document.querySelector("main h1")!.textContent, url: location.search };
   });
   expect(result.keptNode).toBe(true);
-  expect(result.text).toContain("34 hrs/wk at $17/hr");
+  expect(result.text).toContain("You 34h + spouse 25h");
   expect(result.url).toContain("compare-hours=34");
   await expect(amounts).not.toHaveText(initial);
   await expect(page.locator('.calc-guide a[href="#reports"]')).toBeVisible();
   await page.locator("#lever-pay").press("ArrowRight");
-  await expect(page.locator("main h1")).toContainText("34 hrs/wk at $17.50/hr");
+  await expect(page.locator("#lever-pay")).toHaveAttribute("aria-valuetext", "$17.50");
   await expect(page).toHaveURL(/compare-hours=34&compare=17\.5/);
   await expect(page.locator("#reports")).toContainText("$17.50/hr for 34 hours a week");
   await expect(page.locator("#levers")).toContainText("$53,040/yr");
-  const best = page.locator("#lever-best");
-  const optimal = (await best.innerText()).match(/(\d+) hrs/)![1];
-  await best.click();
-  await expect(hours).toHaveValue(optimal);
-  await expect(page.locator("#lever-pay")).toHaveValue("17.5");
+  await expect(page.locator("#compare-custom")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#pay-option-0")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#levers")).not.toContainText("Use best hours: 60");
   await hours.scrollIntoViewIfNeeded();
   const rect = (await hours.boundingBox())!;
   const y = rect.y + rect.height / 2;
@@ -459,10 +475,13 @@ test("a Marketplace premium links to the job plan switch and the Worker receives
   await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
   await expect(toggle).toBeChecked();
   await expect(page.locator("#money")).toHaveAttribute("open", "");
-  await expect(page).toHaveURL(/employer-coverage=1/);
+  await expect(page).toHaveURL(/compare-plan=1/);
+  expect(new URL(page.url()).searchParams.has("employer-coverage")).toBe(false);
+  await expect(page.locator("#result-top")).toContainText("With a job health plan.");
+  await expect(page.locator("#compare-custom")).toHaveAttribute("aria-pressed", "true");
   await toggle.uncheck();
   await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
-  await expect(page).not.toHaveURL(/employer-coverage/);
+  await expect(page).not.toHaveURL(/employer-coverage|compare-plan/);
 });
 
 test("shared schedules round-trip zero spouse hours and helper pins without losing either rate", async ({ page }) => {
@@ -516,4 +535,174 @@ test("salaried earners adjust pay in the original units and can return to their 
   await expect(page.locator("#lever-spouse-pay")).toHaveValue("1950");
   await page.locator("#lever-reset").click();
   await expect(page.locator("#levers")).toContainText("$69,000/yr");
+});
+
+// Selected samples from the DC review household’s live evaluations, rounded to
+// cents. Only the intervals under test use recorded data. Fill the rest of
+// the axis with a rising line so the tests need no outside requests.
+function reviewEvaluation(ev: HouseholdEvaluation) {
+  const tested = ev.answers.spouseHoursPerWeek === 35;
+  const samples = new Map<number, number[]>(tested ? [
+    [28, [33129.63, 4343.88, 0, 537.2, 2700]], [29, [33733.5, 4483.51, 0, 417.2, 2700]],
+  ] : [
+    // Thousands of dollars of pay, then net income, premium, EITC, CTC, state credits.
+    [28, [33342.70, 0, 1400.39, 1460, 3890.33]], [29, [33821.56, 0, 1240.59, 1360, 3754.50]],
+    [30, [34289.43, 0, 1080.79, 1260, 3618.67]], [31, [34757.30, 0, 920.99, 1160, 3482.84]],
+    [32, [35225.18, 0, 761.19, 1060, 3347.01]], [33, [31935.22, 3757.82, 601.39, 960, 3211.18]],
+    [34, [32250.75, 3910.17, 441.59, 860, 3075.35]], [35, [32561.26, 4065.52, 281.79, 758, 2939.52]],
+    [36, [32856.59, 4218.06, 121.99, 638, 2803.69]], [37, [33236.81, 4355.67, 0, 518, 2700]],
+    [84, [60427.67, 10567.56, 0, 0, 1225]], [85, [55133.89, 16599.84, 0, 0, 1225]],
+  ]);
+  ev.source = "live";
+  ev.curve.points = ev.curve.points.slice(0, 151).map((p, i) => {
+    const [netIncome, medicalOOP, eitc, ctc, stateCredits] = samples.get(i) ??
+      [i < 28 ? 19000 + i * 500 : i < 85 ? 14900 + i * 500 : 13000 + i * 500, i < 33 ? 0 : 4500, 0, 0, 0];
+    const programs = { ...p.programs };
+    for (const id of Object.keys(programs) as (keyof typeof programs)[]) programs[id] = 0;
+    const aca = !tested && i >= 33 && i <= 84 ? 6032.28 : 0;
+    return { ...p, programs: { ...programs, eitc, ctc, aca }, childPrograms: {}, netIncome, medicalOOP, stateCredits,
+      childcareBill: 19152, taxes: undefined, otherBenefits: 0 };
+  });
+  ev.analysis = analyzeCurve(ev.curve.points, ev.curve.currentEarnings);
+  ev.deferred = [];
+  ev.unclaimed = [{ program: "medicaid", annual: 6409 }, { program: "wic", annual: 729 }];
+  ev.unclaimedCurve = ev.curve.points.map(({ earnings }) => ({
+    earnings, adultMedicaid: earnings <= (tested ? 6000 : 15000) ? 20425 : 0,
+    childMedicaid: earnings <= (tested ? 57000 : 66000) ? 6409 : 0,
+    chip: 0, wic: earnings <= (tested ? 57000 : 66000) ? 729 : 0,
+  }));
+  return ev;
+}
+
+test("the DC household keeps the submitted baseline through preview, refresh, sharing and Now", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/evaluate", async route => {
+    const response = await route.fetch();
+    const ev = reviewEvaluation(await response.json());
+    if (ev.answers.spouseHoursPerWeek === 35) await hold;
+    await route.fulfill({ response, json: ev });
+  });
+  await visit(page, dcCouple.replace("kids=2,6", "kids=3").replace("hours=32", "hours=40") + "&childcare=1596");
+  const answer = page.locator("#result-top");
+  const chart = page.locator("#chart");
+  const bars = page.locator("#programs");
+  await expect(answer).toContainText("$2,403 a month, plus $3,830");
+  await expect(answer).toContainText("36 hrs/wk, avoiding a drop adds $207/mo");
+  await expect(chart).toContainText("$57k = Now");
+  await expect(chart).toContainText("$106k–$107k");
+  await expect(bars).toContainText("Bars show $22k to $172k");
+  await expect(bars).not.toContainText(/not mapped|\?/);
+  await expect(bars.locator('[data-program="medicaid"]')).toHaveCount(2);
+  await expect(bars.locator('[data-program="medicaid"]').first()).toContainText("$37,100");
+  await expect(bars.locator('[data-program="wic"]')).toContainText("$88,100");
+  await expect(bars.locator(".bm-programs__bar--could")).toHaveCount(3);
+  await expect(bars).toContainText("Red = sudden drop");
+  const credits = await bars.locator(':is([data-program="eitc"], [data-program="ctc"], [data-program="stateCredits"]) .bm-programs__value')
+    .evaluateAll(rows => rows.map(row => Number(row.textContent!.match(/\$(\d+)/)![1])));
+  expect(credits).toEqual([19, 60, 240]);
+  expect(credits.reduce((a, b) => a + b, 0)).toBe(Math.round(3830 / 12));
+  await expect(page.locator("#hours thead")).toContainText("Your hours a weekCash each monthAll-in monthly average");
+  await expect(page.locator("#hours tbody th").filter({ hasText: /^59$/ })).toHaveCount(0);
+  await expect(page.locator("#drops")).toContainText("$106,100 to $107,100");
+  await expect(page.locator("main")).not.toContainText(/about (?:6[1-9]|[7-9]\d|\d{3,}) hrs\/wk/);
+  const best = page.locator("#lever-best");
+  await expect(best).toHaveText("Try 36 hrs/wk (avoids drop, +$207/mo)");
+  await best.click();
+  await expect(page.locator("#lever-hours")).toHaveValue("36");
+  await expect(page.locator("#lever-all-in")).toHaveText("$2,929");
+  const move = (id: string, value: string) => page.locator(id).evaluate((el: HTMLInputElement, n) => {
+    el.value = n;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, value);
+  await move("#lever-hours", "32");
+  await expect(answer).toContainText("Health premiums drop to $0 if you enroll in DC Medicaid");
+  await move("#lever-spouse-hours", "35");
+  await expect(page.locator("#chart .calc-estimating, #programs .calc-estimating")).toHaveCount(2);
+  await expect(page.locator("#reports .bm-band--offer")).toHaveCount(2);
+  await expect(answer).not.toContainText("$341");
+  release();
+  await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
+  const checkAnswer = async () => {
+    await expect(answer.locator(".bm-band--good")).toContainText("You 32h + spouse 35h: about $2,508 a month, plus $3,203");
+    await expect(answer).toContainText("+$53/mo ahead all-in · +$105/mo cash · +$147/mo gross pay");
+    await expect(page.locator("#lever-all-in")).toHaveText("$2,775");
+    await expect(page.locator("#levers")).toContainText("$59,228/yr");
+    await expect(page.locator("#money")).toContainText("$2,722");
+    await expect(chart).toContainText("$57k = Now");
+    const q = new URL(page.url()).searchParams;
+    expect([q.get("hours"), q.get("spouse-hours"), q.get("compare-hours"), q.get("compare-spouse-hours")]).toEqual(["40","25","32","35"]);
+  };
+  await checkAnswer();
+  await page.reload();
+  await checkAnswer();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator("#other-pay")).toBeInViewport({ ratio: 1 });
+  for (const selector of ["main h1", "#chart .bm-chart__plot"]) {
+    const box = (await page.locator(selector).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(667);
+  }
+  await noOverflow(page);
+  await assertZeroForbiddenCopy(page);
+  await page.locator("#pay-option-0").click();
+  await expect(page.locator("#lever-hours")).toHaveValue("40");
+  await expect(page.locator("#lever-spouse-hours")).toHaveValue("25");
+  await expect(page.locator("#lever-cash")).toHaveText("$2,403");
+  await expect(page).not.toHaveURL(/compare-/);
+});
+
+test("free care is the default, assistance starts with the county price and a zero comparison leaves the bill intact", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await visit(page, "/");
+  await page.locator("#setup-zip").fill("20011");
+  await page.locator("#setup-married").selectOption("true");
+  const fields = page.locator(".calc-spouse-pay .bm-field__input");
+  await expect(fields).toHaveCount(3);
+  const [pay, unit, hours] = await fields.evaluateAll(inputs => inputs.map(el => el.getBoundingClientRect().y));
+  expect(pay).toBe(unit);
+  expect(hours).toBeGreaterThan(pay);
+  await page.locator("#setup-kids-count").selectOption("1");
+  await page.locator("#setup-kid-age-0").fill("3");
+  await page.locator("#setup-medicare-no").check();
+  await page.locator("#setup-pay").fill("17");
+  await expect(page.locator("#setup-care-no")).toBeChecked();
+  await expect(page.locator("#setup-childcare")).toHaveCount(0);
+  await page.locator("#setup-gets-childcare").check();
+  await expect(page.locator("#setup-care-yes")).toBeChecked();
+  await expect(page.locator("#setup-childcare")).toHaveValue("1596");
+  await page.locator("#setup-gets-childcare").uncheck();
+  await expect(page.locator("#setup-care-no")).toBeChecked();
+  await page.locator("#setup-care-yes").check();
+  await expect(page.locator("#basis-childcare")).toContainText("Our estimate");
+  await expect(page.locator("#setup-childcare")).toHaveValue("1596");
+  await page.locator("#setup-submit").click();
+  await expect(page.locator("#lever-care-details")).toContainText("$1,596/mo");
+  await page.reload();
+  await page.locator("#money > summary").click();
+  await page.locator("#edit-care").click();
+  await expect(page.locator("#lever-care")).toBeFocused();
+  const reply = page.waitForResponse("**/api/evaluate");
+  await page.locator("#lever-zero-care").click();
+  expect((await (await reply).json()).answers.monthlyChildcare).toBe(0);
+  await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
+  await expect(page).toHaveURL(/compare-childcare=0/);
+  await expect(page.locator("#lever-care-details")).toContainText("$0/mo");
+  await expect(page.locator("#money tr").filter({hasText: "Child care bill"}).first()).toContainText("$1,596");
+  await page.locator("#edit").click();
+  await expect(page.locator("#setup-childcare")).toHaveValue("1596");
+  await expect(page.locator("#basis-childcare")).toContainText("Our estimate");
+  await noOverflow(page);
+});
+
+test("Colorado food and child coverage follow the compared pay in both the verdict and the bars", async ({ page }) => {
+  await visit(page, citizen + "&ccdf-enrolled=1&no-wic=1&no-tanf=1&compare=20.27");
+  const bars = page.locator("#programs");
+  await expect(page.locator("#result-top")).toContainText(/Child coverage changes from Health First Colorado .* to .*CHP\+/);
+  await expect(bars.locator('[data-program="snap"]')).toContainText(/\$244.*was \$345/);
+  await expect(bars.locator('[data-program="schoolmeals"]')).toContainText("$93");
+  await expect(page.locator("#lever-food")).toHaveText("$337");
+  await expect(bars.locator(".calc-coverage-change")).toHaveCount(2);
+  await expect(bars.locator('[data-program="chip"]')).toContainText("child covered");
+  await expect(page.locator("#lever-best")).toHaveCount(0);
 });

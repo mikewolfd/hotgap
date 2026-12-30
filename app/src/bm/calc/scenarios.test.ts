@@ -39,13 +39,13 @@ it("compares diffs independent of order and distinguishes a deletion from an unc
 
 it("labels new, inverted and localized flags and names a move only once", async () => {
   const spouse = { "spouse-pay": "18", "spouse-unit": "hour", "spouse-hours": "20", "spouse-earnings": "18720" };
-  expect(whatIfLabel(spouse, spouse)).toBe("Spouse's pay before taxes ($): $18.00 an hour, Spouse's hours per week: 20");
-  expect(whatIfTag({ "spouse-hours": "20", "spouse-earnings": "18720" }, spouse)).toBe("Spouse's hours per week");
+  expect(whatIfLabel(spouse, spouse)).toBe("Spouse's pay before taxes ($): $18.00 an hour, Spouse's hours a week: 20");
+  expect(whatIfTag({ "spouse-hours": "20", "spouse-earnings": "18720" }, spouse)).toBe("Spouse's hours a week");
   expect(whatIfTag({ pay: "18.27" }, {})).toBe("$18.27");
   expect(whatIfLabel({ pay: "54000" }, { unit: "year" })).toContain("$54,000 a year");
   expect(whatIfLabel({ earnings: "54000" }, {})).toContain("$54,000 a year");
   expect(whatIfLabel({ state: "co", zip: null }, {})).toBe("CO");
-  expect(whatIfLabel({ "no-snap": true }, { state: "CA" })).toBe("Food money (CalFresh): No");
+  expect(whatIfLabel({ "no-snap": true }, { state: "CA" })).toBe("Food help (CalFresh): No");
   expect(whatIfLabel({ "no-snap": null }, { state: "CA" })).toContain("Yes");
   expect(whatIfLabel({ "heavy-hours": "55", "ccdf-enrolled": true, "continue-anyway": true, "medicare-stop": true }, {}))
     .toMatch(/55.*Medicare.*See working-family benefits only.*continuing-enrollment child care limit/);

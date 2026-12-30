@@ -193,7 +193,7 @@ it("separates a couple's actual pay from the sample spouse used for offline bene
   const text = renderMessage(f.hours!.headline, bmT);
   expect(text).toContain("combined household pay is $43,680/yr");
   expect(text).toContain("sample household with $15,080/yr in spouse pay");
-  expect(f.drops[0].householdFromAnnual).toBe(f.drops[0].fromAnnual + 15080);
+  expect(f.drops[0].householdFromAnnual).toBe(f.drops[0].fromAnnual + 15392);
   expect(isExactSpouseMatch(evaluation, 15392, 16)).toBe(false);
 });
 
@@ -212,6 +212,8 @@ it("converts both sides of drops and known cutoffs into weekly hours, reversing 
   expect(weeklyHoursAtWage(17 * 52 * 55, 17, true)).toBe(50);
   expect(weeklyHoursAtWage(35000, 0)).toBeNull();
   expect(formatWeeklyHoursAtWage(null, 17)).toBeNull();
+  expect(formatWeeklyHoursAtWage(60, 17, bmT)).toBe("about 60 hrs/wk at $17/hr");
+  for (const hours of [60.01, 63, 96, 101]) expect(formatWeeklyHoursAtWage(hours, 17, bmT)).toBeNull();
   const salary = buildVerdictFacts(couple({ unit: "year", pay: "30000" }));
   expect(salary.hours).toBeNull();
   expect(salary.levers.optimal).toBeNull();
@@ -262,7 +264,7 @@ it("prices both sides of a step at the same typed pay and interpolated exact tax
   for (const n of [54000, 55000]) expect(at(n).now.besideDrop).toBeNull();
   const f = at(54500);
   expect(f.now.besideDrop).toMatchObject({ stepFromAnnual: 54000, stepToAnnual: 55000, dropId: "drop-54000-55000" });
-  expect(f.drops[0]).toMatchObject({ primaryLabel: "CCCAP", isChildcare: true, newFamilyLimitAnnual: 41000 });
+  expect(f.drops[0]).toMatchObject({ primaryLabel: "Child care help (CCCAP)", isChildcare: true, newFamilyLimitAnnual: 41000 });
   expect(f.now.nearSideReceipt!.netIncomeAnnual - f.now.receipt.netIncomeAnnual).toBe(18600);
   for (const r of [f.now.nearSideReceipt!, f.now.receipt]) {
     expect(r.lines.find(l => l.id === "taxes")!.annual).toBe(-4360);
@@ -756,4 +758,40 @@ it("tracks county provenance, clusters adjacent drops, sums rounded food rows, a
     pick: { kind: "heavy" },
   });
   expect(heavyCare.headline.additionalDetails.some(m => m.key === "verdict.heavyFixedCare")).toBe(true);
+});
+
+it("keeps the original receipt when testing both earners, a plan and a bill, including a spouse-only comparison", () => {
+  const baseline = couple({ hours: "40", "spouse-pay": "17", "spouse-hours": "25" });
+  const before = buildVerdictFacts(baseline);
+  const tested = couple({ hours: "40", "spouse-pay": "17", "spouse-hours": "35", "employer-coverage": true, childcare: "1500" });
+  const f = buildVerdictFacts({ ...tested, baseline, pick: { kind: "schedule", hours: 32 } });
+  expect(f.now).toEqual(before.now);
+  expect(f.levers.selected.householdAnnualPay).toBe(59228);
+  expect(f.compared?.payDeltaMonthly).toBe(147);
+  expect(f.reportingRules[0].verbatimQuestion).toContain("Together, my spouse and I will earn $59,228 a year.");
+  expect(f.compared?.combinedDeltaMonthly).toBe(f.levers.selected.monthlyAllIn - before.levers.selected.monthlyAllIn);
+  expect(f.compared?.spendableCashDeltaMonthly).toBe(f.levers.selected.monthlyCashOnly - before.levers.selected.monthlyCashOnly);
+  expect(f.headline.additionalDetails.some(m => m.key === "verdict.planOn")).toBe(true);
+  const spouseOnly = buildVerdictFacts({ ...couple({ hours: "40", "spouse-pay": "17", "spouse-hours": "35" }), baseline });
+  expect(spouseOnly.now).toEqual(before.now);
+  expect(spouseOnly.compared?.payDeltaMonthly).toBe(737);
+  expect(spouseOnly.compareOptions.some(o => o.active)).toBe(false);
+  expect(spouseOnly.compared?.biggestNonPayChange).toBeNull();
+});
+
+it("keeps 60 as a chart endpoint without suggesting it, and only offers a better hour immediately before a drop", () => {
+  const input = couple({ hours: "40" });
+  for (const loss of [0, 1_200, 6_000]) {
+    input.evaluation.curve.points = input.evaluation.curve.points.map(p => ({
+      ...p, netIncome: p.earnings + 12_000 - (p.earnings >= 33_000 ? loss : 0),
+    }));
+    const f = buildVerdictFacts(input);
+    expect(f.hours!.best.hours).toBe(60);
+    expect(f.hours!.landmarkRows.map(p => p.hours)).not.toContain(59);
+    if (loss === 6000) {
+      expect(f.levers.shortcut).toMatchObject({ hours: 36, wage: 17 });
+      expect(f.levers.shortcut!.delta).toBeGreaterThan(0);
+      expect(f.headline.additionalDetails[0].key).toBe("verdict.nearby");
+    } else expect(f.levers.shortcut).toBeNull();
+  }
 });

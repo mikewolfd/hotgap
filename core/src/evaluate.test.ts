@@ -162,6 +162,18 @@ describe("unclaimed entitlements", () => {
     const snapAt15k = Math.round(fixturePoints.find((p) => p.earnings === 15000)!.programs.snap ?? 0);
     expect(snapAt15k).toBeGreaterThan(1000);
     expect(off.unclaimed).toEqual([{ program: "snap", annual: snapAt15k }]);
+    expect(off.unclaimedCurve).toHaveLength(axis.count);
+    expect(off.unclaimedCurve?.find(p => p.earnings === 15000)).toEqual({
+      earnings: 15000, snap: fixturePoints.find(p => p.earnings === 15000)!.programs.snap, wic: 0,
+    });
+    expect(on.unclaimedCurve).toBeUndefined();
+    const coverage = await evaluateHousehold(answersWith({ getsMedicaid: false }), { fetchImpl, fallback: false });
+    expect(requests).toBe(5);
+    expect(coverage.unclaimedCurve).toEqual(on.curve.points.map(p => ({
+      earnings: p.earnings, adultMedicaid: p.programs.medicaid - (p.childPrograms?.medicaid ?? 0),
+      childMedicaid: p.childPrograms?.medicaid ?? 0, chip: p.programs.chip,
+    })));
+    expect(coverage.unclaimedCurve?.some(p => p.childMedicaid && !p.adultMedicaid)).toBe(true);
     expect(off.curve.points.every((p) => (p.programs.snap ?? 0) === 0)).toBe(true);
     expect(evaluateOffline(answersWith({ getsSnap: false }))?.unclaimed).toBeNull();
   });

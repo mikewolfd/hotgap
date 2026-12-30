@@ -6,7 +6,18 @@ export type ComparePick =
   | { kind: "heavy" }
   | { kind: "schedule"; hours: number; amount?: number };
 
+export interface HouseholdComparison {
+  spouseHours?: number;
+  spousePay?: number;
+  plan?: boolean;
+  childcare?: number;
+  ccdfEnrolled?: boolean;
+  overtime?: boolean;
+}
+
 export interface CalcUrlState {
+  household?: HouseholdComparison;
+  careEstimate?: boolean;
   flags: HouseholdFlags;
   compare: ComparePick | null;
   pins: readonly ComparePick[];
@@ -76,13 +87,32 @@ function encodePick(pick: ComparePick): string {
 
 const offers = ["snap", "tanf", "medicaid", "wic"] as const;
 
+const comparisonKeys = {
+  spouseHours: "compare-spouse-hours", spousePay: "compare-spouse-pay", plan: "compare-plan",
+  childcare: "compare-childcare", ccdfEnrolled: "compare-enrolled", overtime: "compare-overtime",
+} as const;
+
+function parseHousehold(q: URLSearchParams): HouseholdComparison {
+  const result: HouseholdComparison = {};
+  for (const key of Object.keys(comparisonKeys) as (keyof HouseholdComparison)[]) {
+    const value = q.get(comparisonKeys[key]);
+    if (value === null) continue;
+    if (key === "plan" || key === "overtime" || key === "ccdfEnrolled") {
+      if (value === "0" || value === "1") result[key] = value === "1";
+    } else if (/^\d+(?:\.\d+)?$/.test(value) && Number(value) <= 500000) {
+      if (key !== "spouseHours" || (Number.isInteger(+value) && +value <= 80)) result[key] = +value;
+    }
+  }
+  return result;
+}
+
 export function parseCalcUrl(search: string): CalcUrlState {
   const q = new URLSearchParams(search);
   const flags = flagsFromSearchParams(q);
   if (!flags["medicare-stop"]) delete flags["continue-anyway"];
   const hidden = new Set(q.getAll("hide-unclaimed").flatMap(v => v.split(",")));
   return {
-    flags, compare: schedule(q.get("compare-hours"), parsePick(q.get("compare"))),
+    flags, household: parseHousehold(q), careEstimate: q.get("care-estimate") === "1", compare: schedule(q.get("compare-hours"), parsePick(q.get("compare"))),
     pins: q.getAll("pin").map(parsePin).filter((p): p is ComparePick => p !== null).slice(0, 2),
     whatIfs: q.getAll("whatif").map(legacyDiff).filter(diff => Object.keys(diff).length > 0),
     anonymousHandout: q.get("anon") === "1", overtime: q.get("overtime") === "1",
@@ -107,7 +137,12 @@ export function buildCalcHref(surface: Surface, state: CalcUrlState, langParams?
     q.set("compare-hours", String(state.compare.hours));
     if (state.compare.amount !== undefined) q.set("compare", String(state.compare.amount));
   } else if (state.compare) q.set("compare", encodePick(state.compare));
+  if (state.careEstimate) q.set("care-estimate", "1");
   if (state.overtime) q.set("overtime", "1");
+  for (const key of Object.keys(comparisonKeys) as (keyof HouseholdComparison)[]) {
+    const value = state.household?.[key];
+    if (value !== undefined) q.set(comparisonKeys[key], String(Number(value)));
+  }
   if (surface === "helper") {
     for (const pin of state.pins.slice(0, 2)) q.append("pin", encodePick(pin));
     if (state.anonymousHandout) q.set("anon", "1");

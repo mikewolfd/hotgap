@@ -32,8 +32,8 @@ it("asks all five numbered cards before submission without filling ages or assum
   expect(helperBlank).toContain('id="try-sample"');
   expect(helperBlank).toContain('href="/caseworker?');
   expect(html.match(/id="setup-kid-age-\d"[^>]+value=""/g)).toHaveLength(2);
-  expect(html.match(/type="radio"/g)).toHaveLength(2);
-  expect(html).not.toMatch(/type="radio"[^>]+checked/);
+  expect(html.match(/type="radio" name="medicare-stop"/g)).toHaveLength(2);
+  expect(html).not.toMatch(/type="radio" name="medicare-stop"[^>]+checked/);
   expect(html).not.toContain('id="medicare-inline-help"');
   expect(html.indexOf("setup-gets-snap")).toBeLessThan(html.indexOf("setup-submit"));
   expect(html).toContain('autocomplete="postal-code" maxlength="5"');
@@ -54,8 +54,8 @@ it("names current help in all 51 jurisdictions, including draft Spanish, and fal
       expect(html).toContain(localProgramName(state, id).replaceAll("&", "&amp;"));
     }
   }
-  expect(render(emptySetup())).toContain("Food money (SNAP)");
-  expect(render(setupFromFlags({ state: "CA" }))).toContain("Food money (CalFresh)");
+  expect(render(emptySetup())).toContain("Food help (SNAP)");
+  expect(render(setupFromFlags({ state: "CA" }))).toContain("Food help (CalFresh)");
   const co = setupFromFlags({ state: "CO" });
   expect(render(co)).toMatch(/CCCAP.*Health First Colorado/s);
   expect(render(co, { t, locale: "es-US" })).toContain(t("setup.helpSnap", { name: localProgramName("CO", "snap", "es-US") }));
@@ -64,7 +64,9 @@ it("names current help in all 51 jurisdictions, including draft Spanish, and fal
 it("distinguishes estimated rent, care and hours from an explicitly entered zero", () => {
   const s = setupFromFlags({ zip: "80903", kids: "0,7", pay: "18.27" });
   const d = stateDefaults("CO");
-  const html = render(s);
+  expect(render(s)).toMatch(/id="setup-care-no"[^>]*checked/);
+  expect(render(s)).not.toContain('id="setup-childcare"');
+  const html = render({ ...s, paysForCare: true });
   expect(html).toContain('class="bm-chip bm-chip--estimate">Our estimate');
   expect(html).toContain("Typical two-bedroom rent for El Paso County");
   expect(html).toContain("Typical child care cost for El Paso County");
@@ -73,7 +75,7 @@ it("distinguishes estimated rent, care and hours from an explicitly entered zero
   const entered = render({ ...s, monthlyRent: 0, monthlyChildcare: 0, userEnteredRent: true, userEnteredChildcare: true });
   expect(entered).toMatch(/id="setup-rent"[^>]*value="0"/);
   expect(entered).not.toContain("Typical");
-  expect(entered.match(/bm-chip--entered/g)).toHaveLength(3);
+  expect(entered.match(/bm-chip--entered/g)).toHaveLength(2);
   expect(renderHouseholdSummary(s)).toMatch(/El Paso County, Colorado, 1 adult, 2 children aged 0 &amp; 7, \$18\.27 an hour, 40h/);
   const oneKid = setupFromFlags({ zip: "80203", kids: "3", pay: "20" });
   expect(renderHouseholdSummary(oneKid)).toBe("Denver County, Colorado, 1 adult, 1 child aged 3, $20.00 an hour, 40h");
@@ -98,7 +100,7 @@ it("exposes every conditional field, including continuing rules, status years an
   expect([...fields].sort()).toEqual([
     "zip", "state", "countyFips", "married", "childCount", "childAges", "medicare-stop", "payAmount", "payUnit",
     "hoursPerWeek", "heavyHours", "spousePayAmount", "spousePayUnit", "spouseHoursPerWeek", "getsSnap", "getsChildcareSubsidy", "getsMedicaid",
-    "getsWic", "getsHousing", "getsTanf", "monthlyChildcare", "monthlyRent", "age", "spouseAge", "childSupportMonthly",
+    "getsWic", "getsHousing", "getsTanf", "paysForCare", "monthlyChildcare", "monthlyRent", "age", "spouseAge", "childSupportMonthly",
     "unemploymentMonthly", "savings", "selfEmployed", "hasEmployerCoverage", "getsHeadStart", "getsEnergyAssistance",
     "heatInRent", "ccdfEnrolled", "youDisabled", "spouseDisabled", "childDisabled", "youStatus", "spouseStatus",
     "youYearsInUs", "spouseYearsInUs",
@@ -112,7 +114,7 @@ it("exposes every conditional field, including continuing rules, status years an
   expect(render({ ...s, spousePayUnit: "year" })).not.toContain('id="setup-spouse-hours"');
   expect(html).toContain("Spouse's hours a week");
   // One extra count selector and spouse pay-period selector. Legacy earnings uses pay + year, continue-anyway lives on the stop card, and SSDI is screened in Card 2.
-  expect(fields.size).toBe(Object.keys(HOUSEHOLD_FLAGS).length);
+  expect(fields.size).toBe(Object.keys(HOUSEHOLD_FLAGS).length + 1); // Paid care is a UI choice.
   expect(html).toContain("Full provider price before assistance");
   expect(render({ ...s, heavyHours: 50 })).toContain('id="setup-overtime"');
   expect(render(emptySetup())).not.toMatch(/setup-(spouse-age|spouse-earnings|spouse-unit|ccdf-enrolled|years-in-us|childcare|overtime)"/);

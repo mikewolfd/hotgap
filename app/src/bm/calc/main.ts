@@ -16,11 +16,10 @@ import { bmWordmark, siteNav } from "../../lib/nav.js";
 import { watchScrollEdges } from "../../lib/scroll.js";
 import { loadSummary } from "../../lib/summary.js";
 import {
-  buildBlankCalcHref, buildCalcHref, canPreviewSpouseShift, emptySetup, flagsFromSetup, isExactSpouseMatch, projectDualEarnerEvaluation, isCompleteUrlFlags, parseCalcUrl, renderMessage,
+  buildVerdictFacts, effectiveHours, samePick, buildBlankCalcHref, buildCalcHref, canPreviewSpouseShift, emptySetup, flagsFromSetup, isExactSpouseMatch, projectDualEarnerEvaluation, isCompleteUrlFlags, parseCalcUrl, renderMessage,
   setupFromFlags, setupProvenance, spouseAnnualFrom, validateSetup, withChildCount, withChildcareSubsidy,
   type CalcSurface, type SetupValidationResult, type SetupState, type SetupValidationError, type VerdictFacts,
 } from "../model/index.js";
-import { buildCalculatorFacts, paidHours, samePick } from "./hoursChart.js";
 import { renderHandout } from "./handout.js";
 import { estimatedCare, hasBasis, renderBasis, renderHouseholdSummary, renderSetupSection } from "./setupView.js";
 import { renderCalculatorMain, renderCompareStrip, renderErrorState, renderLoadingState, renderStopCard } from "./views.js";
@@ -51,11 +50,13 @@ function forCalculation(s: SetupState): SetupState {
 
 type Valid = Extract<SetupValidationResult, { ok: true }>;
 function householdKey({ answers: a }: Valid) {
-  return JSON.stringify([a.spouseAnnualEarnings, a.spouseHoursPerWeek ?? DEFAULT_HOURS, a.hasEmployerCoverage]);
+  return JSON.stringify([a.spouseAnnualEarnings, a.spouseHoursPerWeek ?? DEFAULT_HOURS, a.hasEmployerCoverage,
+    a.monthlyChildcare, a.getsChildcareSubsidy, a.ccdfEnrolled]);
 }
 
 function matchesHousehold(reply: HouseholdEvaluation, { answers: a }: Valid) {
-  if (reply.spousePreview || reply.answers.hasEmployerCoverage !== a.hasEmployerCoverage) return false;
+  if (reply.spousePreview || reply.answers.hasEmployerCoverage !== a.hasEmployerCoverage || !!reply.answers.ccdfEnrolled !== !!a.ccdfEnrolled ||
+      reply.answers.monthlyChildcare !== a.monthlyChildcare || reply.answers.getsChildcareSubsidy !== a.getsChildcareSubsidy) return false;
   if (!a.married) return !reply.answers.married;
   if (reply.source === "live") return isExactSpouseMatch(reply, a.spouseAnnualEarnings, a.spouseHoursPerWeek ?? null);
   return reply.answers.spouseAnnualEarnings === a.spouseAnnualEarnings &&
@@ -97,9 +98,12 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     case "married": return { ...s, married: value === "true", spouseAge: s.spouseAge ?? 30 };
     case "childCount": {
       const next = withChildCount(s, Number(value));
-      return next.childCount ? next : { ...next, monthlyChildcare: null, userEnteredChildcare: false };
+      return next.childCount ? next : withChildcareSubsidy(next, false);
     }
-    case "childAges": s.childAges[index] = n; break;
+    case "childAges": return { ...s, childAges: s.childAges.map((age, i) => i === index ? n : age) };
+    case "paysForCare": return value === "yes"
+      ? { ...s, paysForCare: true, monthlyChildcare: s.monthlyChildcare || null, userEnteredChildcare: !!s.monthlyChildcare }
+      : withChildcareSubsidy(s, false);
     case "childDisabled": s.childDisabled[index] = checked; break;
     case "medicare-stop": return { ...s, medicareStop: value === "yes", continueAnyway: false, ...(value === "no" ? { ssdiMonthly: 0 } : {}) };
     case "payAmount": s.payAmount = value; break;
@@ -193,6 +197,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   let cache = new Map<string, HouseholdEvaluation>();
   let inFlight = new Map<string, ReturnType<typeof evaluate>>();
   let original = setup, confirmed = setup;
+  let baselineEvaluation: HouseholdEvaluation | null = null;
   let latest: HouseholdEvaluation | null = null, latestHeavy: HouseholdEvaluation | null = null;
   let refreshTimer = 0, pending = false;
   const requests: number[] = [];
@@ -217,6 +222,26 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     draw();
   }
 
+  function withCare(s: SetupState, amount: number): SetupState {
+    const subsidy = amount > 0 && original.getsChildcareSubsidy;
+    return { ...s, paysForCare: amount > 0, monthlyChildcare: amount, userEnteredChildcare: true,
+      getsChildcareSubsidy: subsidy, ccdfEnrolled: subsidy && (s.ccdfEnrolled || original.ccdfEnrolled) };
+  }
+
+  function syncHousehold() {
+    const baselineCare = baselineEvaluation?.answers.monthlyChildcare ?? 0;
+    url.household = {
+      ...(setup.married && setup.spouseHoursPerWeek !== original.spouseHoursPerWeek && setup.spouseHoursPerWeek !== null &&
+        { spouseHours: setup.spouseHoursPerWeek }),
+      ...(setup.married && Number(setup.spousePayAmount) !== Number(original.spousePayAmount) &&
+        { spousePay: Number(setup.spousePayAmount) }),
+      ...(setup.hasEmployerCoverage !== original.hasEmployerCoverage && { plan: setup.hasEmployerCoverage }),
+      ...(setup.monthlyChildcare !== null && setup.monthlyChildcare !== baselineCare && { childcare: setup.monthlyChildcare }),
+      ...(setup.getsChildcareSubsidy && setup.ccdfEnrolled !== original.ccdfEnrolled && { ccdfEnrolled: setup.ccdfEnrolled }),
+      ...(setup.overtime !== original.overtime && { overtime: setup.overtime }),
+    };
+  }
+
   function refreshHousehold(next: SetupState) {
     if (!latest) return;
     const checked = forCalculation(next);
@@ -229,7 +254,6 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const request = ++seq;
     window.clearTimeout(refreshTimer);
     setup = next;
-    url.flags = flagsFromSetup(next);
     const key = householdKey(valid);
     const cached = cache.get(key);
     const needsHeavy = needsHeavyEvaluation(setup);
@@ -239,7 +263,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     // changes have no local approximation, so label the old costs while waiting.
     const { spouseAnnualEarnings: annual, spouseHoursPerWeek: hours = null } = valid.answers;
     const preview = canPreviewSpouseShift(checked) && !isExactSpouseMatch(latest, annual, hours);
-    evaluation = preview ? projectDualEarnerEvaluation(latest, annual, hours) : latest;
+    evaluation = preview ? { ...projectDualEarnerEvaluation(latest, annual, hours),
+      unclaimed: latest.unclaimed, unclaimedCurve: latest.unclaimedCurve } : latest;
     heavyEvaluation = preview && latestHeavy ? projectDualEarnerEvaluation(latestHeavy, annual, hours) : latestHeavy;
     pending = true;
     draw();
@@ -261,7 +286,6 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
         accept(res.evaluation, heavy?.ok ? heavy.evaluation : null, key);
       } else {
         setup = { ...confirmed, overtime: setup.overtime };
-        url.flags = flagsFromSetup(setup);
         evaluation = latest;
         heavyEvaluation = latestHeavy;
         pending = false;
@@ -276,7 +300,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (!facts) return;
     window.clearTimeout(typingTimer);
     typedValue = typedError = "";
-    if (setup.payUnit === "hour" && amount * paidHours(hours, url.overtime) * 52 > facts.axisTop) {
+    if (setup.payUnit === "hour" && amount * effectiveHours(hours, setup.overtime) * 52 > facts.axisTop) {
       notify(t("levers.limit"));
     } else if (setup.payUnit === "hour" && hours !== facts.levers.youHours) {
       url.compare = { kind: "schedule", hours, ...(amount === facts.levers.youWage ? {} : { amount }) };
@@ -374,7 +398,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const lang = languageSwitch();
     lang.classList.add("calc-language");
     const household = h("div", { class: "calc-household", hidden: !evaluated && !editing });
-    if (!editing && evaluated) household.innerHTML = `<span>${renderHouseholdSummary(setup)}</span>`;
+    if (!editing && evaluated) household.innerHTML = `<span>${renderHouseholdSummary(original)}</span>`;
     const edit = h("button", { id: "edit", type: "button", class: "bm-button", "aria-controls": "setup",
       "aria-expanded": String(editing), hidden: !evaluated }, t(editing ? "nav.done" : "nav.editAnswers"));
     household.append(edit);
@@ -444,22 +468,25 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     // returns a rules year but no engine version.
     const sweep = evaluation.source === "archetype" ? summary : null;
     const leverTop = id.startsWith("lever-") ? byId(id)?.getBoundingClientRect().top : undefined;
-    facts = buildCalculatorFacts({
+    syncHousehold();
+    facts = buildVerdictFacts({
+      baseline: { setup: original, evaluation: baselineEvaluation! },
       evaluation, heavyEvaluation, setup, surface, locale: locale() === "es-US" ? "es-US" : "en", stateName: stateName(setup.state), t,
-      pick: url.compare, pins: url.pins, overtime: url.overtime, anonymousHandout: helper && url.anonymousHandout,
+      pick: url.compare, pins: url.pins, overtime: setup.overtime, anonymousHandout: helper && url.anonymousHandout,
       excludedHandoutUnclaimed: helper ? url.excludedHandoutUnclaimed : [],
       rulesMeta: sweep ? { date: sweep.generated, version: sweep.model?.version ?? null } : undefined,
     });
     footer.setRules({ date: facts.meta.rulesDate, version: facts.meta.modelVersion });
     const compared = facts.compared;
-    url.compare = compared?.pick ?? null;
+    url.compare = compared && !(compared.pick.kind === "pay" && compared.pick.amount === facts.levers.youWage)
+      ? compared.pick : null;
     // The model omits the active column from pinned columns to avoid displaying it twice.
     const pinned = facts.pinned;
     url.pins = helper ? url.pins.filter((pin, i, all) =>
       all.findIndex(p => samePick(p, pin)) === i &&
       (compared && samePick(pin, compared.pick) || pinned.some(c => samePick(pin, c.pick)))) : [];
     if (compared && url.pins.some(pin => samePick(pin, compared.pick))) compared.isPinned = true;
-    const customActive = Boolean(compared?.pick.kind === "pay" && !facts.compareOptions.some(o => o.active));
+    const customActive = Boolean(!facts.levers.householdChanged && compared?.pick.kind === "pay" && !facts.compareOptions.some(o => o.active));
     if (customActive && !typedValue) {
       typedValue = String(compared!.pick.kind === "pay" ? compared!.pick.amount : "");
     }
@@ -473,7 +500,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       pending, employerCoverage: setup.hasEmployerCoverage, spouseHours: setup.spouseHoursPerWeek,
       spousePay: Number(setup.spousePayAmount), spouseBase: Number(original.spousePayAmount), payBase: Number(original.payAmount),
     }));
-    handout.innerHTML = renderHandout(facts, setup, t, pending);
+    handout.innerHTML = renderHandout(facts, original, t, pending);
     body.dataset.print = "handout";
     for (const key of open) {
       const d = byId(key);
@@ -525,7 +552,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const row = byId("pay-row");
     if (row) {
       row.scrollLeft = scroll;
-      const findActive = () => (id === "other-pay" ? row.querySelector<HTMLElement>(".bm-pill-input") : null)
+      const findActive = () => (id === "other-pay" || customActive ? row.querySelector<HTMLElement>(".bm-pill-input") : null)
         ?? row.querySelector<HTMLElement>('[aria-pressed="true"]')
         ?? (customActive || typedValue ? row.querySelector<HTMLElement>(".bm-pill-input") : null);
       const syncActivePill = () => {
@@ -540,6 +567,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       }
     }
     let target = id ? byId(id) : null;
+    if (!target && id === "lever-zero-care") target = byId("lever-care");
     if (!target && id === "pin") target = byId("clear-pins") ?? main;
     if (!target && id === "clear-pins") target = byId("pin") ?? main;
     if (!target && id.startsWith("unpin-")) target = byId("pin") ?? byId("clear-pins") ?? main;
@@ -572,7 +600,10 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (!fromLink) {
       url.compare = null;
       url.pins = [];
+      url.household = {};
     }
+    original = structuredClone(setup);
+    url.careEstimate = setup.paysForCare && !setup.getsChildcareSubsidy && !setup.userEnteredChildcare;
     url.flags = flagsFromSetup(setup);
     url.overtime = setup.overtime;
     syncAddress();
@@ -586,7 +617,6 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     }
     content.innerHTML = renderLoadingState();
     if (!fromLink) main.focus();
-    original = { ...setup };
     const flags = evaluationFlags(validated, setup.continueAnyway);
     const key = householdKey(validated);
     const [res, heavy] = await Promise.all([
@@ -605,7 +635,22 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       return;
     }
     if (heavy && !heavy.ok) notify(`${t("compare.heavyWeeks")}: ${t("errors.other")}`);
+    const saved = url.household;
+    baselineEvaluation = res.evaluation;
     accept(res.evaluation, heavy?.ok ? heavy.evaluation : null, key);
+    if (saved && Object.keys(saved).length) {
+      let next = { ...original, hasEmployerCoverage: saved.plan ?? original.hasEmployerCoverage,
+        overtime: saved.overtime ?? original.overtime };
+      if (original.married && (saved.spousePay !== undefined || saved.spouseHours !== undefined)) {
+        const pay = saved.spousePay?.toString() ?? original.spousePayAmount;
+        const hours = saved.spouseHours ?? original.spouseHoursPerWeek;
+        next = { ...next, spouseHoursPerWeek: hours, spousePayAmount: pay,
+          spouseAnnualEarnings: spouseAnnualFrom(pay, original.spousePayUnit, hours) };
+      }
+      if (saved.childcare !== undefined && original.childCount) next = withCare(next, saved.childcare);
+      if (next.getsChildcareSubsidy && saved.ccdfEnrolled !== undefined) next.ccdfEnrolled = saved.ccdfEnrolled;
+      refreshHousehold(next);
+    }
   }
 
   function submit() {
@@ -674,7 +719,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     }
     if ((el.id === "hours-overtime" || el.dataset.overtimeToggle === "1") && el instanceof HTMLInputElement) {
       overtimeManual = true;
-      url.overtime = setup.overtime = el.checked;
+      setup = { ...setup, overtime: el.checked };
       draw(el.id === "verdict-overtime");
       return;
     }
@@ -696,6 +741,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       node.hidden = !show;
       node.innerHTML = show ? renderBasis(prov[key]) : "";
     };
+    if (el.name === "spouseHoursPerWeek") byId("basis-spouse-hours")?.remove();
     if (el.name === "childAges" && !setup.userEnteredChildcare) {
       const bill = byId("setup-childcare");
       if (bill instanceof HTMLInputElement) bill.value = String(estimatedCare(setup, defaults) ?? "");
@@ -707,7 +753,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (basis) updateBasis(basis);
     const hadOvertime = (previous.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (previous.heavyHours !== null && previous.heavyHours > 40);
     const hasOvertime = (setup.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (setup.heavyHours !== null && setup.heavyHours > 40);
-    const redraw = el instanceof HTMLSelectElement || el.name === "getsChildcareSubsidy" ||
+    const needsCareGate = (s: SetupState) => s.childAges.some(age => age === null || age < 13);
+    const redraw = el.name === "paysForCare" || needsCareGate(previous) !== needsCareGate(setup) || el instanceof HTMLSelectElement || el.name === "getsChildcareSubsidy" ||
       el.name === "medicare-stop" || hadOvertime !== hasOvertime ||
       el.name === "zip" && (setup.state !== previous.state || el.value.length === 5);
     if (redraw) {
@@ -762,7 +809,11 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     }
     const el = event.target instanceof Element && event.target.closest("button");
     if (!el || signal.aborted) return;
-    if (el.id === "edit") return editing ? submit() : openSetup();
+    if (el.id === "edit") {
+      if (editing) return submit();
+      setup = structuredClone(original);
+      return openSetup();
+    }
     if (el.id === "retry") {
       if (!ready) location.reload();
       else if (editing) submit();
@@ -776,14 +827,28 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       return;
     }
     if (!facts) return;
-    if (el.id === "lever-best" && facts.levers.optimal) {
-      selectSchedule(facts.levers.optimal.hours, facts.levers.optimal.wage);
-    } else if (el.id === "lever-reset") {
+    if (el.id === "lever-best" && facts.levers.shortcut) {
+      selectSchedule(facts.levers.shortcut.hours, facts.levers.shortcut.wage);
+    } else if (el.id === "compare-custom") {
+      (byId("lever-hours") ?? byId("lever-pay"))?.focus();
+    } else if (el.id === "lever-reset" || el.dataset.option !== undefined && !facts.compareOptions[Number(el.dataset.option)].pick) {
       window.clearTimeout(typingTimer);
       typedValue = typedError = "";
       url.compare = null;
       url.overtime = original.overtime;
       refreshHousehold({ ...original });
+    } else if (el.id === "edit-care") {
+      const care = byId("lever-care-details");
+      if (care instanceof HTMLDetailsElement) care.open = true;
+      byId("lever-care")?.focus();
+    } else if (el.id === "lever-apply-care" || el.id === "lever-zero-care") {
+      const field = byId("lever-care") as HTMLInputElement;
+      if (el.id === "lever-apply-care" && !field.reportValidity()) return;
+      const amount = el.id === "lever-zero-care" ? 0 : field.valueAsNumber;
+      const same = amount === (baselineEvaluation?.answers.monthlyChildcare ?? 0);
+      refreshHousehold(same ? { ...setup, paysForCare: original.paysForCare, monthlyChildcare: original.monthlyChildcare,
+        userEnteredChildcare: original.userEnteredChildcare, getsChildcareSubsidy: original.getsChildcareSubsidy,
+        ccdfEnrolled: original.ccdfEnrolled } : withCare(setup, amount));
     } else if (el.id === "update-plan") {
       const plan = byId("lever-coverage");
       plan?.focus({ preventScroll: true });
@@ -794,9 +859,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       url.compare = facts.compareOptions[Number(el.dataset.option)].pick;
       draw();
     } else if (el.id === "enable-ccdf-enrolled") {
-      setup = { ...setup, ccdfEnrolled: true };
-      url.flags["ccdf-enrolled"] = true;
-      void runEvaluate(true);
+      refreshHousehold({ ...setup, ccdfEnrolled: true });
     } else if (el.id === "jump-hours") {
       const hoursDrawer = byId("hours");
       if (hoursDrawer instanceof HTMLDetailsElement) {
@@ -856,6 +919,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       flags["spouse-hours"] === "0" && Number(flags["spouse-pay"]) > 0 ? flags["spouse-pay"] : null;
     const initial = pausedRate ? { ...flags, "spouse-pay": "0" } : flags;
     const readSetup = () => ({ ...setupFromFlags(initial, defaultsFor), overtime: url.overtime,
+      ...(url.careEstimate && initial.kids ? { paysForCare: true } : {}),
       ...(pausedRate ? { spousePayAmount: pausedRate } : {}) });
     setup = readSetup();
     drawHeader();

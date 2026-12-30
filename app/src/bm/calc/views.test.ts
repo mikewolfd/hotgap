@@ -87,7 +87,8 @@ it("keeps the first citizen answer under 120 words, then shows program bars and 
     expect(html).toContain('<section id="programs"');
     expect(html).toContain('class="bm-programs__bar');
     if (unclaimed.length) expect(visible).toContain("Help you may qualify for");
-    const detailsCount = html.match(/<details /g)?.length ?? 0;
+    expect(html).toContain('id="lever-care-details"');
+    const detailsCount = html.match(/<details (?![^>]*id="lever-care-details")/g)?.length ?? 0;
     expect(detailsCount).toBeGreaterThanOrEqual(5);
     expect(detailsCount).toBeLessThanOrEqual(7);
     expect(html).not.toContain("bm-reports");
@@ -150,8 +151,8 @@ it("preserves every headline sentence, receipt total, loss and reporting deadlin
   for (const f of [citizen, helper]) {
     const screen = renderCalculatorMain(f), paper = renderHandout(f, setup);
     if (f.surface === "citizen") {
-      // Proof ("Where the money goes") comes before the reporting checklist on citizen raise view.
-      expect(screen.indexOf('id="money"')).toBeLessThan(screen.indexOf("bm-reports"));
+      // Both contact cards and reporting rules follow the program bars.
+      expect(screen.indexOf("bm-reports")).toBeLessThan(screen.indexOf('id="money"'));
       expect(screen).toContain(bmT("reports.titleRaise"));
     }
     for (const html of [screen, paper]) {

@@ -159,6 +159,18 @@ export interface HouseholdEvaluation {
    * which has no second curve to ask for.
    */
   unclaimed: UnclaimedBenefit[] | null;
+  /** Only the missing programs from the corrected second curve. Never added to net income. */
+  unclaimedCurve?: UnclaimedPoint[];
+}
+
+export interface UnclaimedPoint {
+  earnings: number;
+  adultMedicaid?: number;
+  childMedicaid?: number;
+  chip?: number;
+  wic?: number;
+  snap?: number;
+  tanf?: number;
 }
 
 export interface UnclaimedBenefit {
@@ -760,7 +772,17 @@ export async function evaluateHousehold(
     // A second curve, corrections and all, so the figure is the one the
     // household would see if it did claim.
     const claimed = evaluateCurve(everything, allClaimed, "live");
-    return { ...ev, unclaimed: unclaimedFrom(answers, claimed) };
+    const unclaimedCurve = claimed.curve.points.map(p => ({
+      earnings: p.earnings,
+      ...(!answers.getsMedicaid && {
+        adultMedicaid: heldByAdults(p, "medicaid"), childMedicaid: p.childPrograms?.medicaid ?? 0,
+        chip: p.programs.chip ?? 0,
+      }),
+      ...(!answers.getsWic && { wic: p.programs.wic ?? 0 }),
+      ...(!answers.getsSnap && { snap: p.programs.snap ?? 0 }),
+      ...(!answers.getsTanf && { tanf: p.programs.tanf ?? 0 }),
+    }));
+    return { ...ev, unclaimed: unclaimedFrom(answers, claimed), unclaimedCurve };
   } catch (e) {
     // Only PolicyEngine's own failures earn the fallback. A bug in our analysis
     // must surface as itself rather than be papered over with a baseline curve.

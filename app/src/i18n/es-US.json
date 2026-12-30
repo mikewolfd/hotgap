@@ -236,8 +236,8 @@
       "kidAgePlaceholder": "De 0 a 17",
       "kidsHint": "La edad influye en la ayuda para el cuidado infantil y las comidas escolares. Ingresa la edad de cada menor.",
       "q3Title": "¿Alguien en casa tiene Medicare o recibe SSI, SSDI o jubilación del Seguro Social?",
-      "q3Hint": "Incluye solo a quienes forman parte de tu hogar para recibir ayuda (personas en la misma solicitud o declaración de impuestos, o que compran y preparan alimentos juntas; no compañeros de cuarto ni familiares aparte). Medicare, SSI, SSDI y la jubilación del Seguro Social siguen reglas distintas que aún no calculamos.",
-      "q3HintHelper": "Incluye solo a quienes forman parte del hogar para recibir ayuda (personas en la misma solicitud o declaración de impuestos, o que compran y preparan alimentos juntas; no compañeros de cuarto ni familiares aparte). Medicare, SSI, SSDI y la jubilación del Seguro Social siguen reglas distintas que aún no calculamos.",
+      "q3Hint": "Incluye solo a quienes forman parte de tu hogar para recibir ayuda (personas en la misma solicitud o declaración de impuestos, o que compran y preparan alimentos juntas; no compañeros de cuarto ni familiares aparte). Esos programas tienen otras reglas que no calculamos.",
+      "q3HintHelper": "Incluye solo a quienes forman parte del hogar para recibir ayuda (personas en la misma solicitud o declaración de impuestos, o que compran y preparan alimentos juntas; no compañeros de cuarto ni familiares aparte). Esos programas tienen otras reglas que no calculamos.",
       "medicareInlineNote": "Abajo hay asesoría gratuita para estos programas. O elige \"Ver la respuesta\" para ver tu oficina local y una estimación opcional solo de beneficios para familias trabajadoras:",
       "yes": "Sí",
       "no": "No",
@@ -247,12 +247,11 @@
       "payAmountLabelMarriedHelper": "Sueldo bruto del trabajo que cambia ($)",
       "spousePayLabel": "Sueldo bruto de tu cónyuge ($)",
       "spousePayLabelHelper": "Sueldo bruto del cónyuge ($)",
-      "spousePayHint": "Deja el sueldo en blanco si es $0. En la siguiente pantalla puedes probar distintos horarios para los dos.",
-      "spousePayHintHelper": "Deja el sueldo en blanco si es $0. En la siguiente pantalla puedes ajustar el sueldo y las horas de ambos.",
+      "spousePayHint": "Deja el sueldo en blanco si es $0.",
+      "spousePayHintHelper": "Deja el sueldo en blanco si es $0.",
       "spouseUnitLabel": "Período de pago del cónyuge",
       "spouseHoursLabel": "Horas semanales del cónyuge",
       "spouseSummary": "cónyuge {amount}/año",
-      "payRaiseHint": "Probarás aumentos en la siguiente pantalla.",
       "payUnitLabel": "Por",
       "units": {
         "hour": "hora",
@@ -271,8 +270,8 @@
       "q5HintHelper": "Marca la ayuda que el hogar ya recibe hoy.",
       "q5ChildcareHint": "Marcar ayuda para el cuidado infantil usa el límite más alto de continuidad para familias que ya la reciben (salvo en NC y WV, donde solo se modela el límite inicial).",
       "q5ChildcareGapHint": "En {state}, aquí solo se modela el límite inicial para nuevos solicitantes; las familias que ya reciben ayuda suelen poder ganar más.",
-      "helpSnap": "Dinero para alimentos ({name})",
-      "helpSnapGeneric": "Dinero para alimentos (SNAP)",
+      "helpSnap": "Ayuda para alimentos ({name})",
+      "helpSnapGeneric": "Ayuda para alimentos (SNAP)",
       "helpChildcare": "Ayuda para el cuidado infantil ({name})",
       "helpChildcareGeneric": "Ayuda para el cuidado infantil (asistencia estatal)",
       "helpMedicaid": "Cobertura médica ({name})",
@@ -300,7 +299,7 @@
         "unemployment": "Beneficios por desempleo (dólares al mes)",
         "savings": "Ahorros (saldo en el banco)",
         "selfEmployed": "Trabajas por cuenta propia",
-        "employerCoverage": "Te ofrecen seguro médico en el trabajo",
+        "employerCoverage": "Seguro médico del trabajo",
         "headStart": "Hay un menor inscrito en Head Start",
         "energyAssistance": "Ayuda para pagar la calefacción (LIHEAP)",
         "heatInRent": "La renta incluye la calefacción",
@@ -329,7 +328,8 @@
         "period": "Elige la frecuencia de pago.",
         "age": "Ingresa tu edad, de 16 a 110 años.",
         "spouseAge": "Ingresa la edad de tu cónyuge, de 16 a 110 años.",
-        "years": "Ingresa el número de años en EE. UU., de 0 a 100."
+        "years": "Ingresa el número de años en EE. UU., de 0 a 100.",
+        "carePositive": "Ingresa el precio total antes de la ayuda o elige No si el cuidado es gratis."
       },
       "county": "Condado",
       "status": {
@@ -346,10 +346,12 @@
         "undocumented": "Sin papeles"
       },
       "moreDetailsStep": "Paso 2 opcional · Más detalles",
-      "moreDetailsList": "Seguro médico del trabajo, alquiler, costo del cuidado infantil, ahorros, otros ingresos y situación migratoria.",
-      "updateRent": "Revisar el alquiler",
-      "updateChildcare": "Revisar el costo del cuidado infantil",
-      "spouseHoursField": "Horas semanales de tu cónyuge"
+      "moreDetailsList": "Condado, edades, ahorros, otros ingresos y situación migratoria.",
+      "washington": "Washington, DC",
+      "careQuestion": "¿Pagas por el cuidado infantil?",
+      "careQuestionHelper": "¿Pagan por el cuidado infantil?",
+      "noCare": "No ($0)",
+      "noCareHint": "Al elegir $0 también se quita la ayuda para el cuidado infantil."
     },
     "compare": {
       "label": "Comparar",
@@ -419,7 +421,14 @@
       "sameSide": "{lead} quedaría casi lo mismo al mes que {than}{diff, select, yes { o unos {change}} other {}}",
       "atHours": "con {hours} horas",
       "atPay": "con {pay}",
-      "delta": "{amount} {dir, select, up {más} other {menos}} al mes"
+      "delta": "{amount} {dir, select, up {más} other {menos}} al mes",
+      "coupleSchedule": "{who, select, self {Tú} other {Primera persona}} {worker} + cónyuge {spouse}: unos {monthly} al mes{hasRefund, select, yes {, más {refund} en créditos tributarios anuales} other {}}",
+      "householdDelta": "{amount}/mes {dir, select, ahead {más} behind {menos} other {de cambio}} en total · {cash}/mes en efectivo · {gross}/mes de sueldo bruto.",
+      "nearby": "Con {hours} h/sem, evitar una baja deja {amount} más al mes en total.",
+      "enroll": "Las primas bajan a $0 si te inscribes en {name}",
+      "planOn": "Con seguro médico del trabajo.",
+      "planOff": "Sin seguro médico del trabajo.",
+      "handoff": "La cobertura infantil cambia de {from} a {to}."
     },
     "receipt": {
       "titleSelf": "En qué se va el dinero",
@@ -433,7 +442,7 @@
       "roundingNote": "Cada fila se redondea al dólar más cercano, por lo que los totales pueden diferir en $1.",
       "monthlyCashRow": "Efectivo mensual (para renta y gastos)",
       "monthlyCashNote": "sueldo más ayuda en efectivo y para el cuidado infantil, menos impuestos, primas y cuidado infantil",
-      "monthlyFoodRow": "Ayuda mensual para alimentos (comestibles y comidas)",
+      "monthlyFoodRow": "Ayuda para alimentos (comestibles y comidas)",
       "ofThatEachMonth": "Total cada mes (efectivo y alimentos)",
       "onceAtTaxTime": "Créditos tributarios reembolsables, al declarar",
       "onceAtTaxTimeNote": "créditos federales y estatales, pagados una vez al año",
@@ -452,7 +461,7 @@
         "taxesNote": "de nómina, federales y estatales",
         "credits": "Créditos tributarios",
         "creditsNote": "créditos federales y estatales, pagados una vez al año",
-        "snap": "Dinero para alimentos ({name})",
+        "snap": "Ayuda para alimentos ({name})",
         "schoolmeals": "Comidas escolares",
         "childcare": "Ayuda para el cuidado infantil ({name})",
         "housing": "Ayuda para la vivienda",
@@ -468,8 +477,8 @@
         "medicalOopAdultMarketplaceNoJobPlan": "Prima estimada de un plan del Mercado para adultos que superan el límite de Medicaid. Usamos el precio de referencia de la zona y suponemos que no hay seguro médico por el trabajo. Los menores mantienen su cobertura.",
         "medicalOopNoJobPlan": "Prima estimada de un plan del Mercado. Usamos el precio de referencia de la zona y suponemos que no hay seguro médico por el trabajo.",
         "childcareBill": "Costo del cuidado infantil",
-        "childcareBillEstimate": "Estimación del condado antes de la ayuda (se cambia en Cambiar respuestas)",
-        "childcareBillEstimatePlain": "Estimación del condado (se cambia en Cambiar respuestas)",
+        "childcareBillEstimate": "Estimación local antes de la ayuda",
+        "childcareBillEstimatePlain": "Estimación local",
         "childcareBillEntered": "Tarifa completa del proveedor ingresada",
         "childcareBillEnteredPlain": "Monto mensual ingresado",
         "medicalOopEmployer": "Prima estimada del seguro médico del trabajo.",
@@ -490,12 +499,13 @@
         "starts": "{name} {plural, select, yes {empiezan} other {empieza}} con {amount} al mes",
         "moves": "{name} {plural, select, yes {suman} other {suma}} {amount} {dir, select, up {más} other {menos}} al mes"
       },
-      "unchanged": "sin cambio"
+      "unchanged": "sin cambio",
+      "fixedCare": "El costo del cuidado infantil se mantiene fijo."
     },
     "programs": {
       "title": "Hasta qué sueldo dura cada ayuda",
-      "scaleNote": "Las barras van de $0 a {axisTop} al año. Línea = sueldo actual. Derecha = monto mensual actual (los créditos tributarios son 1/12 del reembolso anual). Rojo = caída brusca.",
-      "scaleNoteCompared": "Las barras van de $0 a {axisTop} al año. Línea continua = sueldo actual, discontinua = sueldo comparado. Derecha = monto mensual actual (los créditos tributarios son 1/12 del reembolso anual). Rojo = caída brusca.",
+      "scaleNote": "Barras de {floor} a {axisTop} al año. Línea = sueldo actual. A la derecha, montos mensuales.",
+      "scaleNoteCompared": "Barras de {floor} a {axisTop} al año. Línea continua = sueldo actual, discontinua = sueldo comparado. A la derecha, montos mensuales comparados.",
       "covered": "con cobertura",
       "notCovered": "Sin cobertura por ahora.",
       "nothingNow": "Por ahora, nada.",
@@ -520,7 +530,13 @@
       "ccdfModelGapMulti": "Se muestra con los límites iniciales para nuevos solicitantes en {state}; las familias ya inscritas pueden ganar más (aún no modelado).",
       "ccdfModelGapQuestion": "¿Cuál es el límite de ingresos de continuidad de cuidado infantil para mi familia?",
       "gapStarts": "La interrupción de la cobertura para adultos comienza con un sueldo anual de {pay}.",
-      "firstEarner": "La escala muestra el sueldo anual de la primera persona, sin cambiar el sueldo del cónyuge."
+      "firstEarner": "La escala muestra el sueldo anual de la primera persona, sin cambiar el sueldo del cónyuge.",
+      "combined": "Sueldo del hogar.",
+      "off": "sin ayuda",
+      "was": "antes {value}",
+      "childCovered": "menor con cobertura",
+      "legendDrop": "Rojo = baja repentina",
+      "legendSelected": "Con este sueldo"
     },
     "drops": {
       "title": "Qué pasa con cada reducción",
@@ -534,7 +550,8 @@
       "itemBody": "{cause}. Con {to} al año, {who, select, self {te quedarían} other {le quedarían}} unos {loss} menos al mes que con {from}.",
       "newFamilyNote": "Las familias nuevas dejan de recibir ayuda antes, al llegar a {limit} al año.",
       "deferredBadge": "Se aplica más adelante, {until}",
-      "immediateBadge": "Se aplica al recibir el aumento"
+      "immediateBadge": "Se aplica al recibir el aumento",
+      "household": "{cause}. El hogar pierde {loss}/mes cuando el sueldo anual combinado sube de {from} a {to} (el primer sueldo pasa de {workerFrom} a {workerTo}, más {spouse}/año del cónyuge)."
     },
     "reports": {
       "title": "A quién avisar del aumento",
@@ -575,6 +592,7 @@
       "stateWebsite": "Sitio web de beneficios del estado ({agency})",
       "pay": "Mi sueldo será de {pay}.",
       "payHours": "Mi sueldo será de {pay} por {hours} horas a la semana.",
+      "combined": "Entre mi cónyuge y yo ganaremos {amount} al año.",
       "rules": {
         "snap": {
           "summary": "Con el sistema simplificado, avise la primera vez que el ingreso mensual antes de deducciones supere el 130% del umbral federal de pobreza de su hogar. Avise a más tardar el día 10 del mes siguiente. Si recibió el pago cuando faltaban menos de 10 días para terminar el mes, avise dentro de los 10 días de recibirlo. Siga presentando los informes periódicos y las renovaciones.",
@@ -708,7 +726,6 @@
       "schedule": "{hours} h/semana a {pay}",
       "plan": "El trabajo ofrece seguro médico",
       "updatePlan": "¿Tienes seguro médico del trabajo? Actualízalo",
-      "useBest": "Usar el mejor horario: {hours} h/semana",
       "reset": "Volver a mis respuestas",
       "monthlyFoodAid": "Ayuda para alimentos",
       "credits": "Incluye 1/12 de los créditos fiscales anuales.",
@@ -716,14 +733,28 @@
       "context": "{who, select, self {Tus horas (con tu cónyuge a {spouse})} other {Horas de la primera persona (con su cónyuge a {spouse})}}",
       "annualContext": "Sueldo del cónyuge: {spouse}",
       "offline": "Sin conexión se usa un hogar de ejemplo. Es posible que los costos no cambien al cambiar la cobertura del trabajo.",
-      "planPending": "Actualizando los costos médicos. Las cifras aún usan la opción anterior.",
+      "planPending": "Actualizando los costos. Las cifras aún usan las respuestas anteriores.",
       "failed": "No pudimos actualizar los cálculos. Se muestran las últimas respuestas confirmadas.",
       "limit": "Ese horario supera el sueldo máximo de la gráfica. Prueba con menos horas o con un sueldo más bajo.",
       "selected": "horas elegidas",
       "bracket": "Cerca de un límite de beneficios. Estas cifras usan el monto mensual más bajo.",
       "same": "Este horario da el mismo sueldo anual que las respuestas originales.",
       "provisional": "Las cifras todavía se estaban actualizando cuando se imprimió esta página. Consulta el cálculo actualizado antes de decidir.",
-      "offlineSpouse": "Sin conexión se usa un sueldo de ejemplo de {amount} al año para tu cónyuge. Los beneficios pueden seguir iguales al cambiar ese sueldo o el seguro del trabajo."
+      "offlineSpouse": "Sin conexión se usa un sueldo de ejemplo de {amount} al año para tu cónyuge. Los beneficios pueden seguir iguales al cambiar ese sueldo o el seguro del trabajo.",
+      "custom": "Personalizado",
+      "eitherPlan": "Alguno de los dos trabajos ofrece seguro médico",
+      "careSummary": "Editar cuidado infantil · {amount}/mes",
+      "editCare": "Editar cuidado infantil",
+      "applyCare": "Aplicar monto",
+      "zeroCare": "Cambiar el costo a $0",
+      "cashHelper": "Dinero que pueden gastar o enviar a casa",
+      "resetHelper": "Volver a las respuestas iniciales",
+      "foodMeals": "Ayuda para alimentos (SNAP + comidas escolares)",
+      "foodSnap": "Ayuda para alimentos (SNAP)",
+      "tryHours": "Prueba {hours} h/sem (evita la baja, +{amount}/mes)",
+      "chartContext": "Sueldo del hogar ({who, select, self {tu sueldo} other {el primer sueldo}} más el del cónyuge a {spouse})",
+      "axis": "Sueldo anual del hogar (desde los {amount}/año del cónyuge)",
+      "estimating": "Calculando las cifras exactas del hogar..."
     },
     "hours": {
       "title": "Con cuántas horas queda más dinero",
@@ -749,7 +780,10 @@
       "footnoteOvertime": "Calcula las horas después de 40 con pago extra de 1.5×, con semanas iguales y un costo fijo de cuidado infantil. Algunos programas también tienen reglas propias sobre las horas.",
       "ccdfModeContinuing": "Usa los límites de cuidado infantil de continuidad.",
       "ccdfModeNew": "Usa los límites de cuidado infantil para nuevos solicitantes.",
-      "ccdfModeEntryGap": "Usa los límites iniciales de cuidado infantil para nuevos solicitantes (los límites de continuidad aún no se modelan)."
+      "ccdfModeEntryGap": "Usa los límites iniciales de cuidado infantil para nuevos solicitantes (los límites de continuidad aún no se modelan).",
+      "yourHours": "Tus horas por semana",
+      "firstHours": "Horas semanales de la primera persona",
+      "cash": "Efectivo al mes"
     },
     "stop": {
       "headline": "Esta calculadora no cubre Medicare, SSI, SSDI ni la jubilación del Seguro Social",

@@ -70,3 +70,15 @@ it("round trips the six public filters with states, profile, raise and language"
     expect(buildPlacesHref({ ...view, benefit: "childcare" })).not.toContain("benefit");
   }
 });
+
+it("keeps the submitted spouse, insurance and bill separate from a tested schedule in shared links", () => {
+  const saved = parseCalcUrl("?married=1&hours=40&pay=17&spouse-pay=17&spouse-hours=25&childcare=1596&compare-hours=32" +
+    "&compare-spouse-hours=35&compare-spouse-pay=18.5&compare-plan=1&compare-childcare=0&compare-enrolled=0&compare-overtime=0");
+  expect(saved.flags).toMatchObject({ hours: "40", "spouse-pay": "17", "spouse-hours": "25", childcare: "1596" });
+  expect(saved.household).toEqual({ spouseHours: 35, spousePay: 18.5, plan: true, childcare: 0, ccdfEnrolled: false, overtime: false });
+  expect(saved.compare).toEqual({ kind: "schedule", hours: 32 });
+  for (const surface of ["citizen", "helper"] as const) {
+    expect(parseCalcUrl(buildCalcHref(surface, saved).split("?")[1])).toEqual(saved);
+  }
+  expect(parseCalcUrl("?compare-spouse-hours=81&compare-plan=no&compare-childcare=-1").household).toEqual({});
+});

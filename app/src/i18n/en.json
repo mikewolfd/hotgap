@@ -223,8 +223,8 @@
       "kidAgePlaceholder": "0 to 17",
       "kidsHint": "Ages set child care and school meals. Enter each child's age.",
       "q3Title": "Is anyone in the home on Medicare, SSI, SSDI, or Social Security retirement?",
-      "q3Hint": "Include only people in your benefits household (people on the same application or tax return, or who buy and prepare food together, not roommates or separate relatives). Medicare, SSI, SSDI, and Social Security retirement follow different rules we don't cover.",
-      "q3HintHelper": "Include only people in the benefits household (people on the same application or tax return, or who buy and prepare food together, not roommates or separate relatives). Medicare, SSI, SSDI, and Social Security retirement follow different rules we don't cover.",
+      "q3Hint": "Include only people in your benefits household (people on the same application or tax return, or who buy and prepare food together, not roommates or separate relatives). Those programs follow different rules we don't cover.",
+      "q3HintHelper": "Include only people in the benefits household (people on the same application or tax return, or who buy and prepare food together, not roommates or separate relatives). Those programs follow different rules we don't cover.",
       "medicareInlineNote": "Free counseling for these programs is below. Or choose \"See the answer\" to find your local office and an optional working-family-only estimate:",
       "yes": "Yes",
       "no": "No",
@@ -234,12 +234,11 @@
       "payAmountLabelMarriedHelper": "Changing job's pay before taxes ($)",
       "spousePayLabel": "Spouse's pay before taxes ($)",
       "spousePayLabelHelper": "Spouse's pay before taxes ($)",
-      "spousePayHint": "Leave pay blank for $0. You can try different schedules for both of you on the next screen.",
-      "spousePayHintHelper": "Leave pay blank for $0. On the next screen you can adjust both earners’ pay and hours.",
+      "spousePayHint": "Leave pay blank for $0.",
+      "spousePayHintHelper": "Leave pay blank for $0.",
       "spouseUnitLabel": "Spouse's pay period",
-      "spouseHoursLabel": "Spouse's hours per week",
+      "spouseHoursLabel": "Spouse's hours a week",
       "spouseSummary": "spouse {amount}/yr",
-      "payRaiseHint": "You'll test raises on the next screen.",
       "payUnitLabel": "Per",
       "units": {
         "hour": "hour",
@@ -258,8 +257,8 @@
       "q5HintHelper": "Check what the household already gets today.",
       "q5ChildcareHint": "Checking child care help uses the higher continuing-enrollment limit for families already receiving assistance (except in NC and WV, where only entry limits are modeled).",
       "q5ChildcareGapHint": "In {state}, only the entry limit for new applicants is modeled here; families already receiving child care help can often earn more.",
-      "helpSnap": "Food money ({name})",
-      "helpSnapGeneric": "Food money (SNAP)",
+      "helpSnap": "Food help ({name})",
+      "helpSnapGeneric": "Food help (SNAP)",
       "helpChildcare": "Child care help ({name})",
       "helpChildcareGeneric": "Child care help (Child Care Assistance)",
       "helpMedicaid": "Health coverage ({name})",
@@ -287,7 +286,7 @@
         "unemployment": "Unemployment pay (dollars a month)",
         "savings": "Savings (bank balance)",
         "selfEmployed": "Self-employed",
-        "employerCoverage": "Health plan offered through work",
+        "employerCoverage": "Job health plan",
         "headStart": "Child in Head Start",
         "energyAssistance": "Heating bill help (LIHEAP)",
         "heatInRent": "Heat is included in rent",
@@ -316,7 +315,8 @@
         "period": "Choose a pay period.",
         "age": "Enter your age from 16 to 110.",
         "spouseAge": "Enter your spouse's age from 16 to 110.",
-        "years": "Enter the number of years in the US, from 0 to 100."
+        "years": "Enter the number of years in the US, from 0 to 100.",
+        "carePositive": "Enter the full price before help, or choose No for free care."
       },
       "county": "County",
       "status": {
@@ -333,10 +333,12 @@
         "undocumented": "Undocumented"
       },
       "moreDetailsStep": "Optional step 2 · More details",
-      "moreDetailsList": "Job health plan, rent, child care bill, savings, other income and immigration status.",
-      "updateRent": "Review rent",
-      "updateChildcare": "Review child care bill",
-      "spouseHoursField": "Spouse's hours a week"
+      "moreDetailsList": "County, ages, savings, other income and immigration status.",
+      "washington": "Washington, DC",
+      "careQuestion": "Do you pay for child care?",
+      "careQuestionHelper": "Do they pay for child care?",
+      "noCare": "No ($0)",
+      "noCareHint": "Choosing $0 also removes child care help."
     },
     "compare": {
       "label": "Compare",
@@ -354,8 +356,8 @@
       "nowBracketHeadline": "At {pay}, {who, select, self {you keep} other {they keep}} about {near} or about {far} a month",
       "nowAverage": "All-in monthly average: {average}.",
       "nowAverageCare": "All-in monthly average: {average} (after {care}/mo {careCap, select, yes {modeled child care; copay may be less} other {child care}}).",
-      "nowAverageSplit": "{cash} cash + {food} food aid ({average}/mo all-in).",
-      "nowAverageSplitCare": "{cash} cash (after {care} {careCap, select, yes {modeled child care; copay may be less} other {child care}}) + {food} food aid ({average}/mo all-in).",
+      "nowAverageSplit": "{cash} cash + {food} food help ({average}/mo all-in).",
+      "nowAverageSplitCare": "{cash} cash (after {care} {careCap, select, yes {modeled child care; copay may be less} other {child care}}) + {food} food help ({average}/mo all-in).",
       "nowPlateauHint": "Raises up to +$5/hr add little all-in; tap +$2 or +$5/hr.",
       "nextDropAhead": "Next drop: {from}–{to} ({cause}).",
       "nextDropAheadGap": "Next drop (entry limit): {from}–{to} ({cause}).",
@@ -381,8 +383,8 @@
       "gapStillDropsSnap": "Enrolled families can earn more; if continuing child care covers this pay, {who, select, self {you avoid} other {they avoid}} that sudden cutoff, though copays and {snap} still shift here.",
       "gapStillDropsCredits": "Enrolled families can earn more; if continuing child care covers this pay, {who, select, self {you avoid} other {they avoid}} that sudden cutoff, though copays and yearly refundable tax credits still shift here.",
       "gapStillDropsCare": "Enrolled families can earn more; if continuing child care covers this pay, {who, select, self {you avoid} other {they avoid}} that sudden cutoff, though copays can still rise with pay.",
-      "cashVsFood": "Monthly cash for rent and bills goes {cashDir, select, up {up} other {down}} {cash} while food aid goes {foodDir, select, up {up} other {down}} {food}.",
-      "cashVsFoodSnapDeduction": "Monthly cash for rent and bills goes down {cash} while food aid goes up {food} (higher out-of-pocket child care counts as a SNAP deduction).",
+      "cashVsFood": "Monthly cash for rent and bills goes {cashDir, select, up {up} other {down}} {cash} while food help goes {foodDir, select, up {up} other {down}} {food}.",
+      "cashVsFoodSnapDeduction": "Monthly cash for rent and bills goes down {cash} while food help goes up {food} (higher out-of-pocket child care counts as a SNAP deduction).",
       "heavyWithOvertime": "Counts hours over 40 at 1.5× overtime pay.",
       "heavyStraightTime": "Counts all hours at straight-time pay (no 1.5× overtime).",
       "heavyFixedCare": "Assumes {who, select, self {your} other {their}} child care bill stays fixed for extra hours; occasional heavy weeks reduce yearly tax credits less, though one heavy month can still cross a monthly reporting limit.",
@@ -406,7 +408,14 @@
       "sameSide": "{lead} keep about the same each month as {than}{diff, select, yes { or about {change}} other {}}",
       "atHours": "at {hours} hours",
       "atPay": "at {pay}",
-      "delta": "{amount} a month {dir, select, up {more} other {less}}"
+      "delta": "{amount} a month {dir, select, up {more} other {less}}",
+      "coupleSchedule": "{who, select, self {You} other {First earner}} {worker} + spouse {spouse}: about {monthly} a month{hasRefund, select, yes {, plus {refund} in yearly tax credits} other {}}",
+      "householdDelta": "{amount}/mo {dir, select, ahead {ahead} behind {behind} other {change}} all-in · {cash}/mo cash · {gross}/mo gross pay.",
+      "nearby": "At {hours} hrs/wk, avoiding a drop adds {amount}/mo all-in.",
+      "enroll": "Health premiums drop to $0 if you enroll in {name}",
+      "planOn": "With a job health plan.",
+      "planOff": "Without a job health plan.",
+      "handoff": "Child coverage changes from {from} to {to}."
     },
     "receipt": {
       "titleSelf": "Where the money goes",
@@ -420,8 +429,8 @@
       "roundingNote": "Rows are rounded to the nearest dollar, so totals may differ by $1.",
       "monthlyCashRow": "Monthly cash (for rent and bills)",
       "monthlyCashNote": "pay plus cash and child care help, minus taxes, premiums, and child care",
-      "monthlyFoodRow": "Monthly food aid (groceries and meals)",
-      "ofThatEachMonth": "Each month total (cash and food aid)",
+      "monthlyFoodRow": "Food help (groceries and meals)",
+      "ofThatEachMonth": "Each month total (cash and food help)",
       "onceAtTaxTime": "Refundable tax credits, at tax time",
       "onceAtTaxTimeNote": "federal and state credits, paid once a year",
       "snapJumpNote": "Rises briefly because higher out-of-pocket child care lowers countable income.",
@@ -439,7 +448,7 @@
         "taxesNote": "payroll, federal, state",
         "credits": "Tax credits",
         "creditsNote": "federal and state credits, paid once a year",
-        "snap": "Food money ({name})",
+        "snap": "Food help ({name})",
         "schoolmeals": "School meals",
         "childcare": "Child care help ({name})",
         "housing": "Housing help",
@@ -455,8 +464,8 @@
         "medicalOopAdultMarketplaceNoJobPlan": "Estimated Marketplace premium for adults above the Medicaid limit. We use the local benchmark price and assume no health plan through work. Kids stay covered.",
         "medicalOopNoJobPlan": "Estimated Marketplace premium. We use the local benchmark price and assume no health plan through work.",
         "childcareBill": "Child care bill",
-        "childcareBillEstimate": "County estimate before assistance (change in Edit answers)",
-        "childcareBillEstimatePlain": "County estimate (change in Edit answers)",
+        "childcareBillEstimate": "Local estimate before assistance",
+        "childcareBillEstimatePlain": "Local estimate",
         "childcareBillEntered": "Full provider rate entered",
         "childcareBillEnteredPlain": "Entered monthly amount",
         "medicalOopEmployer": "Estimated premium for coverage through work.",
@@ -477,12 +486,13 @@
         "starts": "{name} of {amount} a month {plural, select, yes {start} other {starts}}",
         "moves": "{name} {plural, select, yes {go} other {goes}} {dir, select, up {up} other {down}} {amount} a month"
       },
-      "unchanged": "no change"
+      "unchanged": "no change",
+      "fixedCare": "Child care cost held steady."
     },
     "programs": {
       "title": "Where each program ends",
-      "scaleNote": "Bars show $0 to {axisTop} a year. Line = pay now. Right = monthly now (tax credits are 1/12 of yearly refund). Red = sudden drop.",
-      "scaleNoteCompared": "Bars show $0 to {axisTop} a year. Solid line = pay now, dashed = compared pay. Right = monthly now (tax credits are 1/12 of yearly refund). Red = sudden drop.",
+      "scaleNote": "Bars show {floor} to {axisTop} a year. Line = pay now. Right = monthly amounts.",
+      "scaleNoteCompared": "Bars show {floor} to {axisTop} a year. Solid line = pay now, dashed = compared pay. Right = compared amounts per month.",
       "covered": "covered",
       "notCovered": "Not covered now.",
       "nothingNow": "Nothing now.",
@@ -507,7 +517,13 @@
       "ccdfModelGapMulti": "Shown at entry limits for new applicants in {state}; enrolled families can earn more (not modeled yet).",
       "ccdfModelGapQuestion": "What is my family's continuing-enrollment child care income limit?",
       "gapStarts": "The gap in adult coverage starts at {pay} a year.",
-      "firstEarner": "The scale shows the first earner’s yearly pay, with spouse pay held steady."
+      "firstEarner": "The scale shows the first earner’s yearly pay, with spouse pay held steady.",
+      "combined": "Combined household pay.",
+      "off": "off",
+      "was": "was {value}",
+      "childCovered": "child covered",
+      "legendDrop": "Red = sudden drop",
+      "legendSelected": "At this pay"
     },
     "drops": {
       "title": "What happens at each drop",
@@ -521,7 +537,8 @@
       "itemBody": "{cause}. {who, select, self {You'd} other {They'd}} keep about {loss} a month less at {to} a year than at {from}.",
       "newFamilyNote": "New families are cut off sooner, at {limit} a year.",
       "deferredBadge": "Wait: {until}",
-      "immediateBadge": "Starts with the raise"
+      "immediateBadge": "Starts with the raise",
+      "household": "{cause}. The household loses {loss}/mo when combined pay rises from {from} to {to} a year ({workerFrom} to {workerTo} for the first job, plus {spouse}/yr for the spouse)."
     },
     "reports": {
       "title": "Who to tell about the raise",
@@ -562,6 +579,7 @@
       "stateWebsite": "State benefits website ({agency})",
       "pay": "My pay will be {pay}.",
       "payHours": "My pay will be {pay} for {hours} hours a week.",
+      "combined": "Together, my spouse and I will earn {amount} a year.",
       "rules": {
         "snap": {
           "summary": "Under simplified reporting, report when monthly income before deductions first exceeds 130% of the federal poverty line for your household. Report by the 10th of the next month. If the payment came with fewer than 10 days left in the month, report within 10 days of receipt. Keep filing periodic reports and renewals.",
@@ -695,7 +713,6 @@
       "schedule": "{hours} hrs/wk at {pay}",
       "plan": "Job offers a health plan",
       "updatePlan": "Have a job health plan? Update it",
-      "useBest": "Use best hours: {hours} hrs/wk",
       "reset": "Reset to my answers",
       "monthlyFoodAid": "Food help",
       "credits": "Includes 1/12 of yearly tax credits.",
@@ -703,14 +720,28 @@
       "context": "{who, select, self {Your hours (with your spouse at {spouse})} other {First earner’s hours (with their spouse at {spouse})}}",
       "annualContext": "Spouse’s pay: {spouse}",
       "offline": "Offline estimates use a sample household. A change in job coverage may leave these costs unchanged.",
-      "planPending": "Updating health costs. Figures still use the previous plan choice.",
+      "planPending": "Updating costs. Figures still use the previous answers.",
       "failed": "Couldn’t update these estimates. Showing the last confirmed answers.",
       "limit": "That schedule is above the chart’s pay range. Try fewer hours or a lower rate.",
       "selected": "selected hours",
       "bracket": "Near a benefit cutoff. These figures use the lower monthly amount.",
       "same": "This schedule gives the same yearly pay as the original answers.",
       "provisional": "These figures were still updating when this page was printed. Check the updated estimate before making a decision.",
-      "offlineSpouse": "Offline estimates use {amount}/yr in sample spouse pay. Benefits may stay the same when you change spouse pay or job coverage."
+      "offlineSpouse": "Offline estimates use {amount}/yr in sample spouse pay. Benefits may stay the same when you change spouse pay or job coverage.",
+      "custom": "Custom",
+      "eitherPlan": "Either job offers a health plan",
+      "careSummary": "Edit child care · {amount}/mo",
+      "editCare": "Edit child care",
+      "applyCare": "Apply amount",
+      "zeroCare": "Set child care to $0",
+      "cashHelper": "Cash they can spend or send home",
+      "resetHelper": "Reset to starting answers",
+      "foodMeals": "Food help (SNAP + school meals)",
+      "foodSnap": "Food help (SNAP)",
+      "tryHours": "Try {hours} hrs/wk (avoids drop, +{amount}/mo)",
+      "chartContext": "Combined household pay ({who, select, self {your pay} other {first earner’s pay}} added to spouse’s {spouse})",
+      "axis": "Combined yearly pay (starts at spouse's {amount}/yr)",
+      "estimating": "Estimating exact household numbers..."
     },
     "hours": {
       "title": "Which hours keep the most",
@@ -736,7 +767,10 @@
       "footnoteOvertime": "Counts hours over 40 at 1.5× overtime pay, with every week the same and a fixed child care bill. Some programs also have their own rules about hours.",
       "ccdfModeContinuing": "Uses continuing-enrollment child care limits.",
       "ccdfModeNew": "Uses new-applicant child care limits.",
-      "ccdfModeEntryGap": "Uses new-applicant entry child care limits (continuing limits not modeled yet)."
+      "ccdfModeEntryGap": "Uses new-applicant entry child care limits (continuing limits not modeled yet).",
+      "yourHours": "Your hours a week",
+      "firstHours": "First earner’s hours a week",
+      "cash": "Cash each month"
     },
     "stop": {
       "headline": "This calculator doesn't cover Medicare, SSI, SSDI, or Social Security retirement",

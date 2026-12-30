@@ -25,13 +25,13 @@ export interface RenderSetupOptions {
   t?: BmTranslator;
 }
 
-const placeName = (s: SetupState) => [s.countyName && countyWords(s.countyName), stateName(s.state)].filter(Boolean).join(", ");
+const placeName = (s: SetupState, t: BmTranslator) => s.state === "DC" ? t("setup.washington") : [s.countyName && countyWords(s.countyName), stateName(s.state)].filter(Boolean).join(", ");
 
 /** Escaped inline text for the header and the identified printout. */
 export function renderHouseholdSummary(s: SetupState, t = bmT): string {
   const ages = s.childAges.filter(age => age !== null).map(String);
   return esc([
-    placeName(s), t(s.married ? "setup.twoAdults" : "setup.oneAdult"),
+    placeName(s, t), t(s.married ? "setup.twoAdults" : "setup.oneAdult"),
     ages.length && t("places.children", { n: ages.length, ages: shortList(ages) }),
     s.payAmount && payInUnit(Number(s.payAmount), s.payUnit),
     s.payUnit === "hour" && `${s.hoursPerWeek ?? DEFAULT_HOURS}h`,
@@ -118,7 +118,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const place = question(helper ? "q1TitleHelper" : "q1Title", row(
     input("zip", "zip", copy("zipLabel"), s.zip, 'inputmode="numeric" autocomplete="postal-code" maxlength="5"'),
     select("state", "state", copy("stateLabel"), [{ code: "", name: copy("statePlaceholder") }, ...stateOptions]),
-  ) + placeError.html + when(s.state, basis("place", placeName(s))));
+  ) + placeError.html + when(s.state, basis("place", placeName(s, t))));
   const medicareError = fieldError("medicareStop", "medicare");
   const medicareInline = when(s.medicareStop === true, `<div class="bm-notice calc-medicare-inline" id="medicare-inline-help" role="note">
     <p>${esc(copy("medicareInlineNote"))}</p>
@@ -150,16 +150,17 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const spousePayBlock = when(s.married, `<div class="calc-spouse-pay">${row(
     input("spouse-earnings", "spousePayAmount", copy(helper ? "spousePayLabelHelper" : "spousePayLabel"), spousePayValue, decimal + ' placeholder="0"'),
     select("spouse-unit", "spousePayUnit", copy("payUnitLabel"), PAY_UNITS.map(code => ({ code, name: copy("units." + code) }))),
-    when(s.spousePayUnit === "hour", input("spouse-hours", "spouseHoursPerWeek", copy("spouseHoursField"), s.spouseHoursPerWeek)),
-  )}${caption(copy(helper ? "spousePayHintHelper" : "spousePayHint"))}</div>`);
+    when(s.spousePayUnit === "hour", input("spouse-hours", "spouseHoursPerWeek", copy("spouseHoursLabel"), s.spouseHoursPerWeek)),
+  )}${when(s.spousePayUnit === "hour" && !s.userEnteredSpouseHours, `<span id="basis-spouse-hours" class="bm-chip bm-chip--estimate">${esc(t("provenance.estimate"))}</span>`)}${caption(copy(helper ? "spousePayHintHelper" : "spousePayHint"))}</div>`);
   const pay = question("q4Title", row(
     input("pay", "payAmount", copy(payLabelKey), s.payAmount, decimal),
     select("unit", "payUnit", copy("payUnitLabel"), PAY_UNITS.map(code => ({ code, name: copy("units." + code) }))),
-  ) + when(blankLanding, caption(copy("payRaiseHint"))) + (hourly || s.hoursPerWeek !== null ? row(
+  ) + (hourly || s.hoursPerWeek !== null ? row(
     input("hours", "hoursPerWeek", copy("hoursLabel"), s.hoursPerWeek ?? DEFAULT_HOURS, decimal),
     when(hourly, input("heavy-hours", "heavyHours", copy("heavyHoursLabel"), s.heavyHours)),
   ) + when(showsOvertime, check("overtime", "overtime", copy("overtimeLabel")))
-    + basis("hours") + when(hourly, caption(copy(helper ? "heavyHoursHintHelper" : "heavyHoursHint"))) : "") + spousePayBlock);
+    + basis("hours") + when(hourly, caption(copy(helper ? "heavyHoursHintHelper" : "heavyHoursHint"))) : "") + spousePayBlock
+    + check("employer-coverage", "hasEmployerCoverage", t(s.married ? "levers.eitherPlan" : "levers.plan")));
   const local = (key: string, program: string) => s.state
     ? t("setup." + key, { name: localProgramName(s.state, program, lang) })
     : copy(key + "Generic");
@@ -175,9 +176,16 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     check("gets-medicaid", "getsMedicaid", local("helpMedicaid", "medicaid")) +
     check("gets-wic", "getsWic", copy("helpWic")) + check("gets-housing", "getsHousing", copy("helpHousing")) +
     check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + caption(careHint) + helpError.html, true);
-  const bills = question("q6Title", (s.childCount ? input("childcare", "monthlyChildcare",
-    copy(s.getsChildcareSubsidy ? "childcareBillSubsidizedLabel" : "childcareBillLabel"),
-    s.monthlyChildcare ?? estimatedCare(s, defaults), decimal) + basis("childcare") : "")
+  const showCare = s.getsChildcareSubsidy || s.paysForCare || s.childAges.some(age => age === null || age < 13);
+  const careGate = `<fieldset class="calc-care-gate">
+    <legend class="bm-choice-group__legend">${esc(copy(helper ? "careQuestionHelper" : "careQuestion"))}</legend>
+    ${row(...["no", "yes"].map(value =>
+      `<label class="bm-choice"><input class="bm-choice__input" id="setup-care-${value}" type="radio" name="paysForCare" value="${value}"${when((s.paysForCare || s.getsChildcareSubsidy) === (value === "yes"), " checked")}>${esc(copy(value === "yes" ? "yes" : "noCare"))}</label>`))}
+    ${s.getsChildcareSubsidy ? caption(copy("noCareHint")) : ""}
+    </fieldset>`;
+  const bills = question("q6Title", (showCare ? careGate + (s.paysForCare || s.getsChildcareSubsidy
+    ? input("childcare", "monthlyChildcare", copy(s.getsChildcareSubsidy ? "childcareBillSubsidizedLabel" : "childcareBillLabel"),
+      s.monthlyChildcare ?? estimatedCare(s, defaults), decimal) + basis("childcare") : "") : "")
     + input("rent", "monthlyRent", copy("rentBillLabel"), s.monthlyRent ?? defaults?.monthlyRent ?? null, decimal)
     + basis("rent") + caption(copy(s.childCount
       ? (helper ? "rentNotSubtractedHelper" : "rentNotSubtracted")
@@ -201,9 +209,6 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       <span class="bm-caption">${esc(copy("moreDetailsList"))}</span>
     </span></summary>
     <div class="bm-drawer__body">
-      ${check("employer-coverage", "hasEmployerCoverage", more("employerCoverage"))}
-      <div class="bm-row calc-bills-links"><a href="#setup-rent">${esc(copy("updateRent"))}</a>
-        ${when(s.childCount, `<a href="#setup-childcare">${esc(copy("updateChildcare"))}</a>`)}</div>
       <div class="bm-grid">
       ${counties.length ? select("county", "countyFips", t("setup.county"), counties) : ""}
       ${input("age", "age", more(helper ? "ageHelper" : "age"), s.age)}

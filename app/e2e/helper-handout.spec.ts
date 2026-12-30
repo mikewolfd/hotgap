@@ -7,6 +7,10 @@ test("helper layout, two pins, monthly totals, taxes and reporting contacts", as
   await visit(page, helper);
   const columns = () => page.locator(".calc-columns").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
   expect(await columns()).toBe(2);
+  await expect(page.locator("#levers")).toContainText("Cash they can spend or send home");
+  await expect(page.locator("#lever-reset")).toHaveText("Reset to starting answers");
+  const receiptWidth = (await page.locator(".calc-money-card").boundingBox())!.width;
+  expect(receiptWidth).toBeGreaterThan((await page.locator(".calc-columns").boundingBox())!.width * 0.9);
   await page.setViewportSize({ width: 375, height: 667 });
   expect(await columns()).toBe(1);
   for (const id of [1, 2]) {

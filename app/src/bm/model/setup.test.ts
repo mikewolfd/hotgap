@@ -64,7 +64,7 @@ it("shares only entered costs and hours while evaluating the same defaults after
   const childcare = childcareMonthlyFor(defaults, 3) + childcareMonthlyFor(defaults, 7);
   const estimates = { monthlyRent: defaults.monthlyRent, monthlyChildcare: childcare, hoursPerWeek: 40 };
   for (const entered of [false, true]) {
-    const setup = { ...s, ...estimates, userEnteredRent: entered, userEnteredChildcare: entered, userEnteredHours: entered };
+    const setup = { ...s, ...estimates, paysForCare: true, userEnteredRent: entered, userEnteredChildcare: entered, userEnteredHours: entered };
     const v = validateSetup(setup);
     if (!v.ok) throw Error(JSON.stringify(v.errors));
     expect(v.answers).toMatchObject({ state: "CO", countyFips: "08041", monthlyRent: defaults.monthlyRent,
@@ -72,8 +72,9 @@ it("shares only entered costs and hours while evaluating the same defaults after
     expect(validateAnswers(v.answers)).toEqual({ ok: true, value: v.answers });
     for (const flags of [flagsFromSetup(setup), v.flags]) {
       for (const key of ["rent", "childcare", "hours"]) expect(Object.hasOwn(flags, key)).toBe(entered);
-      const href = buildCalcHref("citizen", { ...parseCalcUrl(""), flags });
-      const next = validateSetup(setupFromFlags(parseCalcUrl(href.split("?")[1]).flags));
+      const href = buildCalcHref("citizen", { ...parseCalcUrl(""), flags, careEstimate: !entered });
+      const saved = parseCalcUrl(href.split("?")[1]);
+      const next = validateSetup({ ...setupFromFlags(saved.flags), ...(saved.careEstimate && { paysForCare: true }) });
       if (!next.ok) throw Error(JSON.stringify(next.errors));
       expect(next.answers).toEqual(v.answers);
       expect(buildPEPayload(next.answers)).toEqual(buildPEPayload(v.answers));
@@ -86,7 +87,7 @@ it("shares only entered costs and hours while evaluating the same defaults after
   if (!v.ok) throw Error(JSON.stringify(v.errors));
   expect(v.flags).not.toHaveProperty("rent");
   expect(v.flags).not.toHaveProperty("childcare");
-  expect(v.answers).toMatchObject({ monthlyRent: defaults.monthlyRent, monthlyChildcare: childcare });
+  expect(v.answers).toMatchObject({ monthlyRent: defaults.monthlyRent, monthlyChildcare: 0 });
   expect(validateSetup(setupFromFlags(v.flags)).provenance).toEqual(v.provenance);
 });
 
@@ -146,4 +147,20 @@ it("round-trips each earner's own pay period and hours, including a change that 
     expect(setupFromFlags(flagsFromSetup(s))).toEqual(s);
     expect(s.spouseAnnualEarnings).toBe(700 * (unit === "week" ? 52 : unit === "month" ? 12 : 1));
   }
+});
+
+it("uses zero for free care and never sends a zero bill with child care help", () => {
+  const s = setupFromFlags({ zip: "20011", pay: "17", kids: "3" });
+  const cost = (draft: typeof s) => {
+    const validated = validateSetup(draft);
+    if (!validated.ok) throw Error(JSON.stringify(validated.errors));
+    return validated.answers.monthlyChildcare;
+  };
+  expect(cost(s)).toBe(0);
+  expect(cost({ ...s, paysForCare: true })).toBe(1596);
+  const assisted = withChildcareSubsidy({ ...s, monthlyChildcare: 0, userEnteredChildcare: true }, true);
+  expect(assisted.paysForCare).toBe(true);
+  expect(cost(assisted)).toBe(1596);
+  expect(validateSetup({ ...assisted, monthlyChildcare: 0, userEnteredChildcare: true }).ok).toBe(false);
+  expect(cost(withChildcareSubsidy(assisted, false))).toBe(0);
 });
