@@ -113,6 +113,17 @@ it("exports only yearly pay and coverage indicators for Medicaid, including gaps
   expect(rows[27].adult_coverage_gap).toBe("false");
 });
 
+it("uses the last pay with help in both country downloads, matching the child care map", () => {
+  const vm = story([], "childcare");
+  const combined = records(storyCountryCsv(story([])));
+  const care = records(storyCountryCsv(vm));
+  for (const s of vm.allStates) {
+    const last = String(s.points.filter(p => p.programs.childcare > 0).at(-1)!.earnings);
+    expect(combined.find(row => row.state_code === s.code)?.last_yearly_pay_with_child_care_help).toBe(last);
+    expect(care.find(row => row.state_code === s.code)?.last_pay_with_help).toBe(last);
+  }
+});
+
 it("exports monthly and annual program data with benefit-specific components at every pay", () => {
   for (const benefit of ["snap", "childcare", "aca", "credits"] as const) {
     const vm = story(["CO", "NC"], benefit);
@@ -127,6 +138,12 @@ it("exports monthly and annual program data with benefit-specific components at 
     if (benefit !== "childcare") expect(row).not.toHaveProperty("ccdf_model_status");
     if (benefit === "aca") {
       expect(row.pay_bands_with_help).toBe("38000-67000 | 73000-106000");
+      expect(row.family_premium_a_month).toBe("60");
+      for (const code of ["NY", "DC", "MN", "OR"]) {
+        expect(summary.find(r => r.state_code === code)).toMatchObject({
+          yearly_pay: "40000", aca_monthly_average: "0", basic_health_program: "true", adult_coverage_gap: "false",
+        });
+      }
       expect(+data[40].state_premium_help_a_month).toBeGreaterThan(0);
     }
     if (benefit === "credits") expect(+data[40].federal_refundable_yearly).toBe(Math.round(vm.shown[0].points[40].taxes!.federalRefundableCredits));

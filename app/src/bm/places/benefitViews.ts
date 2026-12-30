@@ -1,10 +1,11 @@
 import { archetypeById, archetypeSpousePay, STATE_PREMIUM_ASSISTANCE } from "@hotgap/core";
 import { listOf, listOfItems, money, tickMoney } from "../../lib/format.js";
 import {
-  benefitAnnual, lastPay, perMonth, type AnchorStateExample, type BmTranslator, type PayBand, type PlacesBenefit,
+  benefitAnnual, inBand, lastPay, perMonth, type AnchorStateExample, type BmTranslator, type PayBand, type PlacesBenefit,
   type StoryStateRecord, type StoryViewModel,
 } from "../model/index.js";
 import { each, esc, onScale, when } from "../shared/html.js";
+import { coverageShape } from "./tiles.js";
 
 export const benefitName = (benefit: PlacesBenefit, t: BmTranslator) => t(`places.${benefit}Label`);
 export const hasKids = (vm: StoryViewModel) => archetypeById(vm.familyId).childAges.length > 0;
@@ -12,8 +13,10 @@ export const shortPay = (n: number) => tickMoney(n, "year");
 
 export function programAssumptions(vm: StoryViewModel, t: BmTranslator) {
   const spousePay = archetypeSpousePay(archetypeById(vm.familyId));
+  const states = vm.shown.length ? vm.shown : vm.allStates;
+  const basic = (vm.benefit === "medicaid" || vm.benefit === "aca") && states.some(s => s.coverage.basic.length);
   return [spousePay && t("places.secondPay", { pay: money(spousePay) }),
-    t(`places.${vm.benefit}Method`)].filter(Boolean).join(" ");
+    t(`places.${vm.benefit}Method`), basic && t("places.bhpMethod")].filter(Boolean).join(" ");
 }
 
 export function bandWords(bands: readonly PayBand[], top: number, t: BmTranslator) {
@@ -53,6 +56,24 @@ export function programDrop(s: StoryStateRecord, t: BmTranslator) {
     : t("places.noMonthlyDrop");
 }
 
+/** A zero Marketplace credit can mean the adult already has public coverage. */
+export function publicPlanAt(s: StoryStateRecord, pay: number, t: BmTranslator) {
+  const { adults, basic } = s.coverage;
+  if (inBand(basic, pay)) return t("profile.bhp." + s.code);
+  return inBand(adults, pay) ? t("places.adultMedicaid") : "";
+}
+
+function premiumAt(s: StoryStateRecord, p: StoryStateRecord["points"][number], t: BmTranslator) {
+  const credit = benefitAnnual(p, "aca");
+  const pay = money(p.earnings);
+  if (credit === 0) {
+    if (inBand(s.coverage.gaps, p.earnings)) return t("places.acaGap", { pay });
+    const plan = publicPlanAt(s, p.earnings, t);
+    if (plan) return t("places.acaCovered", { plan, pay });
+  }
+  return t("places.acaPremium", { pay, credit: money(perMonth(credit)), cost: money(perMonth(p.medicalOOP)) });
+}
+
 export function programFacts(vm: StoryViewModel, s: StoryStateRecord, t: BmTranslator): string[] {
   const { benefit, raise: { range: { from } } } = vm;
   if (benefit === "medicaid") return [coverageSummary(vm, s, t)];
@@ -70,7 +91,7 @@ export function programFacts(vm: StoryViewModel, s: StoryStateRecord, t: BmTrans
     }
     case "snap": return [selected, ranges, ...(s.snapLimit ? [t("places.snapScreen", { pct: s.snapLimit })] : []),
       ...(s.snapBroad ? [t("places.snapBroad")] : []), programDrop(s, t)];
-    case "aca": return [selected, ranges, peak, extraPeakAnnual > 0
+    case "aca": return [premiumAt(s, atPay, t), ranges, peak, extraPeakAnnual > 0
       ? t("places.extraPremium", { amount: money(perMonth(extraPeakAnnual)) }) : t("places.noExtraPremium"),
       ...healthFacts(vm, s, t).filter(r => r.bands.length && (r.kind === "gaps" || r.kind === "basic"))
         .map(r => r.label + " " + r.value)];
@@ -94,20 +115,31 @@ export function exampleWords(vm: StoryViewModel, { role, state: s }: AnchorState
     case "patternMidLimit":
     case "patternHighLimit": return t("places.exampleSnap", { state, pct: s.snapLimit!, pay: money(lastPay(s.series!.bands)!) });
     case "patternStateHelp": return t("places.exampleExtra", { state, amount: money(perMonth(s.series!.extraPeakAnnual)) });
-    case "patternExtraCredits": return t("places.exampleStateTax", { state, amount: money(s.series!.extraPeakAnnual) });
     case "patternRestarts":
     case "patternLast": return t("places.exampleBands", { state, range: range(s.series!.bands) });
     case "patternFederal":
-    case "patternEarlyPeak":
-    case "patternLatePeak": return t("places.exampleTax", { state, amount: money(s.series!.peakAnnual), pay: money(s.series!.peakPay) });
+    case "patternTaxPeak": return t("places.exampleTax", { state, amount: money(s.series!.peakAnnual), pay: money(s.series!.peakPay) });
+    case "patternTaxLast": {
+      const pay = lastPay(s.series!.bands)!;
+      const p = s.points.find(p => p.earnings === pay)!;
+      return t("places.exampleTaxLast", { state, amount: money(benefitAnnual(p, "credits")), pay: money(pay) });
+    }
+    case "patternTaxDrop": {
+      const { from, to } = s.series!.drop!;
+      const annualAt = (pay: number) => benefitAnnual(s.points.find(p => p.earnings === pay)!, "credits");
+      return t("places.exampleTaxDrop", { state, amount: money(annualAt(from) - annualAt(to)), from: money(from), to: money(to) });
+    }
     case "patternLargeDrop":
     case "patternSmallDrop": {
-      if (vm.benefit === "snap") return state + " · " + programDrop(s, t);
+      if (vm.benefit === "snap") {
+        const drop = s.series!.drop!;
+        return t("places.exampleSnapDrop", { state, amount: money(drop.lossMonthly), from: money(drop.from), to: money(drop.to) });
+      }
       const d = s.biggestDrop;
       return d.lossMonthly ? t("places.exampleLoss", { state, amount: money(d.lossMonthly), pay: money(d.toAnnual) })
         : t("places.noDrop", { state });
     }
-    default: return t("places.tileMonthly", { state, amount: money(s.rankValue!), pay: money(vm.raise.range.to) });
+    default: return t("places.exampleMonthly", { state, amount: money(s.rankValue!), pay: money(vm.raise.range.to) });
   }
 }
 
@@ -144,39 +176,54 @@ export function rankDetail(vm: StoryViewModel, s: StoryStateRecord, t: BmTransla
       amount: money(perMonth(p.programs.childcare)), pay: money(pay) });
     case "snap": return t("places.snapEnd", { pay: lastPay(s.series!.bands) === null ? t("places.none") : money(lastPay(s.series!.bands)!),
       loss: money(s.series!.drop?.lossMonthly ?? 0) });
-    case "aca": return t("places.atSelected", { pay: money(pay), amount: money(perMonth(benefitAnnual(p, "aca"))) });
+    case "aca": return premiumAt(s, p, t);
     case "credits": return t("places.average", { amount: money(perMonth(s.series!.peakAnnual)), pay: money(s.series!.peakPay) });
     case "all": return "";
   }
 }
 
-export function rankAmount(vm: StoryViewModel, s: StoryStateRecord, t: BmTranslator) {
-  const value = s.rankValue;
-  return value === null ? t("places.none") : money(value) + (vm.benefit === "childcare" && value === s.axisTop ? "+" : "");
+export function rankAmounts(vm: StoryViewModel, s: StoryStateRecord, t: BmTranslator) {
+  const annual = (n: number | null) => n === null ? t("places.none") :
+    t("places.rankYear", { amount: money(n) + (n === s.axisTop ? "+" : "") });
+  if (vm.benefit === "medicaid") {
+    const { adults, basic, kids } = s.coverage;
+    const amounts = [t("places.adultShort") + " " + annual(lastPay(adults))];
+    if (basic.length) amounts.push(t("places.basicShort") + " " + annual(lastPay(basic)));
+    if (hasKids(vm)) amounts.push(t("places.childShort") + " " + annual(lastPay(kids)));
+    return amounts;
+  }
+  if (vm.benefit === "childcare") return [annual(s.help.lastAnnual)];
+  const key = vm.benefit === "credits" ? "places.rankPeakYear" : vm.benefit === "aca" ? "places.rankPeakMonth" : "places.rankMonth";
+  return [t(key, { amount: money(s.rankValue!) })];
+}
+
+export function rankMax(vm: StoryViewModel) {
+  return Math.max(1, ...vm.ranked.map(s => vm.benefit === "medicaid"
+    ? Math.max(s.rankValue ?? 0, lastPay(s.coverage.kids) ?? 0, lastPay(s.coverage.gaps) ?? 0)
+    : s.rankValue ?? 0));
 }
 
 export function renderRanking(vm: StoryViewModel, t: BmTranslator) {
   const { benefit, raise: { range: { from } } } = vm;
   const kids = benefit === "medicaid" && hasKids(vm);
   const empty = benefit === "snap" && !vm.ranked[0].rankValue;
-  const max = Math.max(1, ...vm.ranked.map(s => Math.max(s.rankValue ?? 0, kids ? lastPay(s.coverage.kids) ?? 0 : 0)));
+  const max = rankMax(vm);
   const pays = Array.from({ length: Math.floor(vm.chartAxisTop / 10000) - 1 }, (_, i) => (i + 1) * 10000);
-  const bar = (value: number | null, tone: string) => `<span class="places-rank-track" aria-hidden="true">
-    <span class="places-rank-fill ${tone}" style="width:${onScale(value ?? 0, max)}%"></span></span>`;
+  const bar = (s: StoryStateRecord) => benefit === "medicaid"
+    ? `<svg class="places-rank-coverage" aria-hidden="true" viewBox="0 0 150 100" preserveAspectRatio="none">${coverageShape(s.coverage, max, kids)}</svg>`
+    : `<span class="places-rank-track" aria-hidden="true"><span class="places-rank-fill" style="width:${onScale(s.rankValue ?? 0, max)}%"></span></span>`;
   const controls = benefit === "medicaid" || benefit === "credits" ? "" :
     `<label class="bm-field">${esc(t("places.yearly"))}<select class="bm-field__input" id="raise-from">
       ${each(pays, pay => `<option value="${pay}"${when(pay === from, " selected")}>${esc(money(pay))}</option>`)}</select></label>`;
   return `<section class="bm-card" id="raise"><header class="bm-card__header"><h2 class="bm-card__title">${esc(rankTitle(vm, t))}</h2>
     ${controls}<p class="bm-card__note">${esc(t(kids ? "places.medicaidRankKids" : `places.${benefit}RankNote`))}</p></header>
-    <div class="bm-card__body">${when(empty, `<p class="bm-notice">${esc(t("places.snapEmpty"))}</p>`)}<div id="raise-bars" class="places-ranks">${each(vm.ranked, s => {
-      const childPay = lastPay(s.coverage.kids);
+    <div class="bm-card__body">${when(empty, `<p class="bm-notice">${esc(t("places.snapEmpty"))}</p>`)}<div class="bm-frame"><div id="raise-bars" class="places-ranks">${each(vm.ranked, s => {
       return `<button type="button" class="places-rank" data-state="${s.code}" data-value="${s.rankValue ?? ""}">
         <span><strong>${esc(s.name)}${when(vm.countsCare && s.ccdfModelStatus === "entry_only_model_gap", "*")}</strong>
         <span class="places-rank-note">${esc(rankDetail(vm, s, t))}</span></span>
-        <span>${bar(s.rankValue, benefit === "medicaid" && !s.coverage.expanded ? "places-non-expansion" : "")}${when(kids, bar(childPay, "places-kids"))}</span>
-        <span class="places-rank-numbers">${when(kids, esc(t("places.adultShort")) + " ")}<strong>${esc(rankAmount(vm, s, t))}</strong>
-        ${when(kids, `<span>${esc(t("places.childShort"))} ${esc(childPay === null ? t("places.none") : money(childPay))}</span>`)}</span>
+        ${bar(s)}
+        <span class="places-rank-numbers">${each(rankAmounts(vm, s, t), value => `<strong>${esc(value)}</strong>`)}</span>
       </button>`;
-    })}</div>${when(vm.nationalCounts.entryGapCount, `<p class="bm-caption">${esc(t("places.entryGapFootnote"))}</p>`)}
+    })}</div></div>${when(vm.nationalCounts.entryGapCount, `<p class="bm-caption">${esc(t("places.entryGapFootnote"))}</p>`)}
     <button class="bm-button" id="save-raise" type="button">${esc(t("places.saveRaise"))}</button></div></section>`;
 }

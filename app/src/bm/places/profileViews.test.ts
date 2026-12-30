@@ -66,7 +66,15 @@ it.each([["AK", "$34,150", "$175k"], ["HI", "$31,420", "$165k"], ["CO", "$27,320
     expect(html.indexOf("Health coverage")).toBeGreaterThan(html.indexOf("places-plot--short"));
     expect(html).toContain("var(--bm-bar-off)");
     expect(html).not.toMatch(/\u2014|hotgap|\bhg\x2d|#[\da-f]{3,8}\b|\brgba?\(|\b(eligibility|portal|verify|compliance|case)\b|\bNaN\b|undefined/i);
-    for (const [, href] of html.matchAll(/href="([^"]+)"/g)) expect(href).not.toMatch(/hours=|kids=|rent=|pin=|wage=|secret/);
+    for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
+      expect(href).not.toMatch(/hours=|rent=|pin=|wage=|secret/);
+      const url = new URL(href.replaceAll("&amp;", "&"), "https://example.org");
+      if (url.searchParams.has("kids")) {
+        expect(url.pathname).toBe("/");
+        expect(Object.fromEntries(url.searchParams)).toEqual({ state: code, kids: "3,7" });
+      }
+    }
+    expect(html).toContain(`data-run-state="${code}"`);
     for (const cls of new Set(html.match(/\bbm-[\w-]+/g))) {
       if (!html.includes("var(--" + cls + ")")) expect(css).toMatch(new RegExp("\\." + cls + "(?![\\w-])"));
     }

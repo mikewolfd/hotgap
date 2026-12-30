@@ -142,7 +142,8 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   let summary: SummaryJson, current: PlacesUrlState, story: StoryViewModel | undefined;
   let request: { key: string; controller: AbortController; curves: Promise<EvaluatedStateCurve[]> } | undefined;
   let activeTileCode: string | undefined, timer: number | undefined;
-  const read = (search: string) => parsePlacesUrl(search, { states: STATE_CODES, families: summary.archetypes.map(a => a.id) });
+  let families: { id: string; label: string }[];
+  const read = (search: string) => parsePlacesUrl(search, { states: STATE_CODES, families: families.map(a => a.id) });
 
   function notify(message: string) {
     if (signal.aborted) return;
@@ -162,7 +163,6 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   }
 
   function controls(state: PlacesUrlState, tryItHref: string) {
-    const families = summary.archetypes.map(a => ({ id: a.id, label: familyLabel(a.id) }));
     strip.innerHTML = renderPlacesStrip({ states, families, selectedCodes: state.states, selectedFamily: state.family, benefit: state.benefit, activeView: state.view, tryItHref });
     // The shared language switch mirrors the current address. Rebuild even its English return link from public choices.
     const languages = languageSwitch();
@@ -288,6 +288,13 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
       throw new Error("Required state data unavailable");
     }
     summary = data;
+    // Keep the two versions of the same household next to each other.
+    families = summary.archetypes.map(({ id }) => ({ id, label: familyLabel(id) }));
+    const twin = families.findIndex(a => a.id === "single-2-nosub");
+    if (twin !== -1) {
+      const [withoutHelp] = families.splice(twin, 1);
+      families.splice(families.findIndex(a => a.id === "single-2") + 1, 0, withoutHelp);
+    }
     footer.setSummary(summary);
     await draw(read(opts.initialSearch ?? location.search), "replace");
   }

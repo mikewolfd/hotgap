@@ -4,7 +4,8 @@ import { test, expect, visit, noOverflow, checkLabels, download, downloadCsv, pr
 test("the cartogram has 51 keyboard destinations, four examples and an alphabetical phone grid", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await visit(page, "/places");
-  await expect(page.locator("h1")).toHaveText("All programs combined at $60,000 a year");
+  await expect(page.locator("h1")).toHaveText("All programs combined at $60,000/yr · $2,166 to $4,779 a month before rent");
+  await expect(page.locator("#map [data-state=AL]")).toHaveAccessibleName("Alabama, $2,596 a month before rent at $60,000 a year");
   await expect(page.locator("#raise h2")).toContainText("All programs combined");
   await expect(page.locator(".places-finding")).toContainText("before rent");
   await expect(page.getByRole("group", { name: "Benefit", exact: true })).toBeVisible();
@@ -31,7 +32,7 @@ test("the cartogram has 51 keyboard destinations, four examples and an alphabeti
   await noOverflow(page);
   const grid = await tiles.evaluateAll(items => items.map(el => {
     const { x, y, width, height } = el.getBoundingClientRect();
-    return { name: el.getAttribute("aria-label")!.split(", child care")[0].split(", ").slice(1).join(", "), x, y, width, height };
+    return { name: el.getAttribute("aria-label")!.split(", child care")[0].replace(/^[^,]+, /, ""), x, y, width, height };
   }).sort((a, b) => a.y - b.y || a.x - b.x));
   expect(grid.every(t => t.height >= 44 && t.width >= 44)).toBe(true);
   const names = grid.map(t => t.name);
@@ -123,8 +124,13 @@ test("seven sourced questions print with the profile and distinguish uncollected
 
 const privateKeys = /\b(pay|zip|kids|rent|hours|medicare-stop|pin|compare|childcare-subsidy)=/i;
 async function publicLinks(page: Page) {
-  const hrefs = await page.locator("a[href]").evaluateAll(links => links.map(link => (link as HTMLAnchorElement).href));
+  const hrefs = await page.locator("a[href]:not([data-run-state])").evaluateAll(links => links.map(link => (link as HTMLAnchorElement).href));
   expect(decodeURIComponent([page.url(), ...hrefs].join(" "))).not.toMatch(privateKeys);
+  for (const link of await page.locator("[data-run-state]").all()) {
+    const destination = new URL((await link.getAttribute("href"))!, page.url());
+    expect(destination.pathname).toBe("/");
+    expect(Object.fromEntries(destination.searchParams)).toEqual({ state: await link.getAttribute("data-run-state"), kids: "3,7" });
+  }
 }
 
 test("country downloads preserve all rows, quoted names, local date and suppressed blanks", async ({ page }) => {
@@ -148,7 +154,7 @@ test("country downloads preserve all rows, quoted names, local date and suppress
 
 test("household answers never enter state links, citation, CSV or the SVG rendered to PNG", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-write", "clipboard-read"]);
-  await visit(page, "/places?state=CO&pay=22&zip=94110&kids=3,7&medicare-stop=1&hours=40&pin=25&compare=26&rent=1234");
+  await visit(page, "/places?state=CO&pay=22&zip=94110&kids=2,5,9&medicare-stop=1&hours=40&pin=25&compare=26&rent=1234");
   await publicLinks(page);
   await page.locator("#cite").click();
   await expect(page.locator("#toast")).toHaveText("Citation copied.");
@@ -179,7 +185,7 @@ test("household answers never enter state links, citation, CSV or the SVG render
 
 const filters = [
   ["childcare", "Child care", /child care help ends/i, /child care/i],
-  ["medicaid", "Medicaid & CHIP", /Medicaid & CHIP/, /highest yearly pay with coverage/i],
+  ["medicaid", "Medicaid & CHIP", /Medicaid & CHIP/, /last yearly pay with public coverage/i],
   ["snap", "Food money (SNAP)", /Food money .SNAP./, /monthly SNAP/i],
   ["aca", "Health plans (ACA)", /Health plans .ACA./, /peak monthly premium help/i],
   ["credits", "Tax credits", /Tax credits/, /largest yearly total/i],
@@ -323,4 +329,98 @@ test("narrow screens use the localized benefit menu, including after reload", as
     await page.reload();
     await expect(page.locator("#benefit-select")).toHaveValue("credits");
   }
+});
+
+test("all six maps show a complete first row at 375×667 and the family menu includes the no-help option", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await visit(page, "/places");
+  for (const benefit of ["all", ...filters.map(([id]) => id)]) {
+    await page.locator("#benefit-select").selectOption(benefit);
+    const tile = page.locator("#map button").first();
+    await expect(tile).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".places-finding")).not.toContainText(/1 adult, 2 children|NC\*|WV\*/);
+    await noOverflow(page);
+    if (benefit === "all" || benefit === "childcare") {
+      await expect(page.locator(".places-columns")).toContainText("PolicyEngine counts any difference");
+    }
+    if (benefit === "childcare") {
+      const cutoffs = await page.locator("#map button").evaluateAll(tiles => tiles.map(tile => {
+        const code = tile.getAttribute("data-state");
+        const amount = tile.querySelector(".bm-map__value")!.textContent!;
+        const rank = document.querySelector('#raise-bars [data-state="' + code + '"]')!;
+        return [Number(amount.replace(/[^0-9]/g, "")) * 1000, Number(rank.getAttribute("data-value"))];
+      }));
+      expect(cutoffs).toHaveLength(51);
+      for (const [tile, rank] of cutoffs) expect(tile).toBe(rank);
+    }
+  }
+  const menu = page.locator("#family-select");
+  await expect(menu.locator('[value="single-2-nosub"]')).toHaveText("1 adult, 2 children aged 3 and 7 (no child care help)");
+  await page.locator("#benefit-select").selectOption("childcare");
+  await menu.selectOption("single-2-nosub");
+  await expect(page.locator("#benefit-select")).toHaveValue("all");
+  await expect(page.locator("#benefit-select option[value=childcare]")).toBeDisabled();
+  await expect(page.locator("#map button")).toHaveCount(51);
+  await expect(page.locator("main")).not.toContainText(/NC\*|WV\*|entry limit/);
+  await expect(page).toHaveURL(/family=single-2-nosub/);
+  await page.reload();
+  await expect(menu).toHaveValue("single-2-nosub");
+  await expect(page.locator("#map button").first()).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.locator(".places-summary")).toContainText("pays the full child care bill");
+  await noOverflow(page);
+});
+
+test("every ranking reads down the first column before the second and values carry units", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await visit(page, "/places");
+  for (const [benefit, unit] of [["all", ""], ["childcare", "/yr"], ["medicaid", "/yr"],
+    ["snap", "/mo"], ["aca", "/mo peak"], ["credits", "/yr peak"]]) {
+    await page.locator("#benefit-" + benefit).click();
+    const rows = await page.locator("#raise-bars > [data-state]").evaluateAll(elements => elements.map(el => {
+      const { x, y } = el.getBoundingClientRect();
+      return { x, y, amounts: [...el.querySelectorAll(".places-rank-numbers strong")].map(n => n.textContent) };
+    }));
+    expect(rows).toHaveLength(51);
+    expect(new Set(rows.map(row => row.x)).size).toBe(2);
+    expect(rows).toEqual([...rows].sort((a, b) => a.x - b.x || a.y - b.y));
+    if (unit) for (const row of rows) {
+      expect(row.amounts.length).toBeGreaterThan(0);
+      for (const amount of row.amounts) expect(amount).toContain(unit);
+    }
+    if (benefit === "medicaid") {
+      await expect(page.locator(".places-summary")).toContainText("Tennessee and Wisconsin");
+      for (const code of ["MN", "NY", "OR", "DC"]) {
+        await expect(page.locator('#map [data-state=' + code + ']')).toContainText("BHP $54k");
+        await expect(page.locator('#raise-bars [data-state=' + code + ']')).toContainText("BHP $54,000/yr");
+      }
+    }
+    if (benefit === "aca") {
+      for (const code of ["NY", "DC"]) {
+        await expect(page.locator('#raise-bars [data-state=' + code + ']')).toContainText(/Covered by .*Basic Health Program/);
+      }
+    }
+  }
+});
+
+test("the calculator bridge carries just the selected state, preset family and language", async ({ page }) => {
+  await visit(page, "/places?state=CO&family=married-1&pay=78000&hours=40&kids=6,12&rent=1200&lang=es-US");
+  const check = async (code: string) => {
+    const link = page.locator('[data-run-state="' + code + '"]');
+    await expect(link).toHaveText(/Haz tus propios cálculos en/);
+    const url = new URL((await link.getAttribute("href"))!, page.url());
+    expect(url.pathname).toBe("/");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ state: code, kids: "3", married: "1", lang: "es-US" });
+  };
+  await check("CO");
+  await page.locator('[data-places-view="profile"]').click();
+  await expect(page.locator(".bm-profile-card")).toHaveCount(7);
+  await check("CO");
+  await page.locator('[data-places-view="overview"]').click();
+  await page.locator("#second-state").selectOption("TX");
+  await check("CO");
+  await check("TX");
+  await page.locator('[data-run-state="TX"]').click();
+  await expect(page.locator("#setup")).toBeVisible();
+  await expect(page).not.toHaveURL(/pay=|hours=|rent=/);
 });

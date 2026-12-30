@@ -138,15 +138,19 @@
   }
 }
 
-.places-ranks {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
-  column-gap: var(--bm-space-5);
+/* Match the reading order and breakpoint of the combined-income chart. */
+@container (min-width: 50em) {
+  .places-ranks {
+    columns: 2;
+    column-gap: var(--bm-space-6);
+  }
 }
 
 .places-rank {
   display: grid;
-  grid-template-columns: 40% minmax(0, 1fr) 8rem;
+  width: 100%;
+  break-inside: avoid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 24%) minmax(0, 10rem);
   align-items: center;
   gap: var(--bm-space-3);
   padding: var(--bm-space-2) var(--bm-space-1);
@@ -163,11 +167,15 @@
   background: var(--bm-paper);
 }
 
-.places-rank-note,
-.places-rank-numbers span {
+.places-rank-note {
   display: block;
   font-size: var(--bm-size-figure);
   color: var(--bm-text-soft);
+}
+
+.places-rank-numbers strong {
+  display: block;
+  font-size: var(--bm-size-figure);
 }
 
 .places-rank-numbers {
@@ -187,12 +195,15 @@
   background: var(--bm-bar);
 }
 
-.places-rank-fill.places-kids {
-  background: var(--bm-compare);
+.places-rank-coverage {
+  display: block;
+  width: 100%;
+  height: 1.5em;
+  background: var(--bm-fill);
 }
 
-.places-rank-fill.places-non-expansion {
-  background: var(--bm-warn);
+.places-bhp {
+  color: var(--bm-accent);
 }
 
 .places-root .bm-table .places-table-facts {
@@ -203,7 +214,7 @@
 
 @media (max-width: 36rem) {
   .places-rank {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 36%);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
     gap: var(--bm-space-1);
   }
 
@@ -259,6 +270,10 @@
   color: var(--bm-ink);
   font-family: var(--font-bm-sans);
   cursor: pointer;
+}
+
+.places-postal::before {
+  content: attr(data-code);
 }
 
 .places-columns .bm-map__tile:focus-visible {
@@ -678,6 +693,29 @@
 }
 
 @media (max-width: 700px) {
+  .places-national {
+    gap: var(--bm-space-1);
+  }
+
+  .places-national .bm-page-title {
+    font-size: var(--bm-size-brand);
+    line-height: 1.2;
+  }
+
+  .places-national .places-summary,
+  .places-states .places-family select {
+    font-size: var(--bm-size-figure);
+  }
+
+  .places-states .places-family select:has(option[value="single-2-nosub"]:checked) {
+    font-size: var(--bm-size-small);
+  }
+
+  .places-columns--map figure .bm-card__header,
+  .places-columns--map figure .bm-card__body {
+    padding-block: var(--bm-space-2);
+  }
+
   .places-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

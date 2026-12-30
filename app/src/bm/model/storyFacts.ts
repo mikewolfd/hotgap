@@ -1,6 +1,6 @@
 import {
   answersFor, archetypeById, archetypeSpousePay, childCoverageAt, ccdfContinuingSupport, countyName, evaluateCurve,
-  heldByAdults, loadStateFile, NON_EXPANSION_STATES, PROGRAM_END_MIN, readData, STATE_NAMES, stateDefaults, stateDefaultsProvenance,
+  heldByAdults, loadStateFile, NON_EXPANSION_STATES, PROGRAM_END_MIN, readData, STATE_NAMES, stateDefaultsProvenance,
   type StateUnclaimedRules,
   type StateFileJson, type TaxBreakdown,
 } from "@hotgap/core";
@@ -35,7 +35,7 @@ export interface EvaluatedStateCurve {
 
 export interface StateHelpSummary {
   covered: readonly number[];
-  endsAnnual: number | null;
+  lastAnnual: number | null;
   ending: CareHelpEnding;
   sharpDropAnnual: number | null;
   coveredAtComparePay: number;
@@ -263,6 +263,15 @@ export function payBands(points: readonly CurvePoint[], present: (p: CurvePoint,
 
 export const lastPay = (bands: readonly PayBand[]) => bands.at(-1)?.through ?? null;
 
+/** Rank adults by the last observed pay with either kind of public coverage. */
+export function adultCoverageLimit(coverage: HealthCoverage): number | null {
+  const medicaid = lastPay(coverage.adults), basic = lastPay(coverage.basic);
+  return medicaid === null ? basic : basic === null ? medicaid : Math.max(medicaid, basic);
+}
+
+export const inBand = (bands: readonly PayBand[], pay: number) =>
+  bands.some(b => b.from <= pay && pay <= b.through);
+
 function coverageFor({ code, points }: EvaluatedStateCurve): HealthCoverage {
   const adult = (p: CurvePoint) => heldByAdults(p, "medicaid") > PROGRAM_END_MIN;
   // Match the full brief's inferred Basic Health Program band. Zero premium
@@ -306,7 +315,7 @@ function record(curve: EvaluatedStateCurve, drops: StateBiggestDrop[], benefit: 
   const { code, name, countyName, axisTop, ccdfModelStatus, points, newFamilyLimitAnnual: limit } = curve;
   const covered = points.map(p => p.childcareBill ? Math.max(0, Math.min(1, (p.programs.childcare ?? 0) / p.childcareBill)) : 0);
   const last = lastIndexMatching(covered, share => share > 0);
-  const endsAnnual = points[last + 1]?.earnings ?? null;
+  const lastAnnual = last < 0 ? null : points[last].earnings;
   let maxDropShare = 0, maxDropAnnual = 0;
   for (let i = 1; i < points.length; i++) {
     const prevCc = points[i - 1].programs.childcare ?? 0;
@@ -316,8 +325,8 @@ function record(curve: EvaluatedStateCurve, drops: StateBiggestDrop[], benefit: 
       if (d > maxDropShare) { maxDropShare = d; maxDropAnnual = points[i].earnings; }
     }
   }
-  const ending: CareHelpEnding = endsAnnual === null ? "lasts" : last < 0 || maxDropShare < 0.1 ? "fades" : "stops";
-  const sharpDropAnnual = ending === "stops" && maxDropAnnual > 0 && maxDropAnnual < endsAnnual! ? maxDropAnnual : null;
+  const ending: CareHelpEnding = lastAnnual === axisTop ? "lasts" : last < 0 || maxDropShare < 0.1 ? "fades" : "stops";
+  const sharpDropAnnual = ending === "stops" && maxDropAnnual > 0 && maxDropAnnual <= lastAnnual! ? maxDropAnnual : null;
   const coveredAtComparePay = covered[points.indexOf(pointAt(curve, STORY_COMPARE_PAY))];
   const biggestDrop = drops.reduce<StateBiggestDrop>((best, d) => d.lossMonthly > best.lossMonthly ? d : best,
     { fromAnnual: 0, toAnnual: 0, lossMonthly: 0, causeLabel: "", isChildcare: false });
@@ -325,22 +334,22 @@ function record(curve: EvaluatedStateCurve, drops: StateBiggestDrop[], benefit: 
   const series = benefit === "medicaid" ? null : seriesFor(points, benefit);
   const snapLimit = snapRules ? Math.max(snapRules.snapGrossLimitPctFpl, snapRules.snapEarnedLimitPctFpl ?? 0,
     points.some(p => p.childcareBill) ? snapRules.snapCareLimitPctFpl ?? 0 : 0) : null;
-  const rankValue = benefit === "medicaid" ? lastPay(coverage.adults)
-    : benefit === "childcare" ? lastPay(series!.bands)
+  const rankValue = benefit === "medicaid" ? adultCoverageLimit(coverage)
+    : benefit === "childcare" ? lastAnnual
     : benefit === "credits" ? Math.round(series!.peakAnnual)
     : benefit === "aca" ? perMonth(series!.peakAnnual)
     : perMonth(benefitAnnual(pointAt(curve, benefit === "all" ? range.to : range.from), benefit));
   return { code, name, countyName, axisTop, points, ccdfModelStatus, biggestDrop, coverage, series, snapLimit, snapBroad: !!snapRules?.snapBbce, rankValue,
     where: code === "DC" ? name : `${countyName}, ${name}`,
-    help: { covered, endsAnnual, ending, sharpDropAnnual, coveredAtComparePay,
-      cutOffSoonerAnnual: limit !== null && limit < (endsAnnual ?? Infinity) ? limit : null } };
+    help: { covered, lastAnnual, ending, sharpDropAnnual, coveredAtComparePay,
+      cutOffSoonerAnnual: limit !== null && lastAnnual !== null && limit <= lastAnnual ? limit : null } };
 }
 
 function careExamples(states: StoryStateRecord[]): AnchorStateExample[] {
   const anchors: AnchorStateExample[] = [];
   const total = (s: StoryStateRecord) => s.help.covered.reduce((sum, v) => sum + v, 0);
   const most = (a: StoryStateRecord, b: StoryStateRecord) => total(b) - total(a);
-  const earliest = (a: StoryStateRecord, b: StoryStateRecord) => (a.help.endsAnnual ?? Infinity) - (b.help.endsAnnual ?? Infinity);
+  const earliest = (a: StoryStateRecord, b: StoryStateRecord) => (a.help.lastAnnual ?? Infinity) - (b.help.lastAnnual ?? Infinity);
   function pick(role: AnchorStateExample["role"], key: keyof typeof en.bm.places.anchorRoles,
     preferred: CareHelpEnding, compare: typeof most, alternate: (s: StoryStateRecord) => boolean) {
     const available = states.filter(s => !anchors.some(a => a.state.code === s.code));
@@ -390,10 +399,10 @@ function examples(states: StoryStateRecord[], benefit: PlacesBenefit): AnchorSta
     pick("patternBasic", s => lastPay(s.coverage.basic));
     pick("patternRestarts", s => s.series!.bands.length > 1 ? s.series!.peakAnnual : null);
   } else {
-    pick("patternExtraCredits", s => s.series!.extraPeakAnnual || null);
-    pick("patternFederal", s => s.series!.extraPeakAnnual ? null : s.series!.peakAnnual);
-    pick("patternEarlyPeak", s => -s.series!.peakPay);
-    pick("patternLatePeak", s => s.series!.peakPay);
+    pick("patternTaxPeak", s => s.series!.peakAnnual);
+    pick("patternFederal", s => s.series!.extraPeakAnnual ? null : -s.series!.peakAnnual);
+    pick("patternTaxDrop", s => s.series!.drop?.lossMonthly ?? null);
+    pick("patternTaxLast", final);
   }
   if (benefit !== "medicaid" && result.length < 4) pick("patternLast", final);
   return result;
@@ -407,18 +416,14 @@ function raisePlot(states: StoryStateRecord[], range: PlacesRaiseRange): StoryVi
     return { code: s.code, name: s.name, beforeMonthly, afterMonthly, isLoss: afterMonthly < beforeMonthly,
       shareOfExtraDollar: (b.netIncome - a.netIncome) / (to - from) };
   }).sort((a, b) => b.afterMonthly - a.afterMonthly || b.beforeMonthly - a.beforeMonthly);
-  const noCare = states.every(s => s.help.endsAnnual === 0);
+  const noCare = states.every(s => s.help.lastAnnual === null);
   const gapCodes = noCare ? new Set<string>() : new Set(states.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code));
   const modeledRows = gapCodes.size > 0 && rows.length > gapCodes.size ? rows.filter(r => !gapCodes.has(r.code)) : rows;
   const shares = modeledRows.map(r => r.shareOfExtraDollar).sort((a, b) => a - b);
   const typicalShare = shares[Math.floor(shares.length / 2)];
   const steepest = modeledRows.reduce((x, y) => x.shareOfExtraDollar >= y.shareOfExtraDollar ? x : y);
-  const rentOf = (code: string) => { try { return stateDefaults(code).monthlyRent; } catch { return 0; } };
-  const steepRent = rentOf(steepest.code);
   const better = modeledRows.filter(r => r.shareOfExtraDollar < steepest.shareOfExtraDollar &&
-    r.beforeMonthly > steepest.beforeMonthly && r.afterMonthly > steepest.afterMonthly &&
-    r.beforeMonthly - rentOf(r.code) > steepest.beforeMonthly - steepRent &&
-    r.afterMonthly - rentOf(r.code) > steepest.afterMonthly - steepRent)
+    r.beforeMonthly > steepest.beforeMonthly && r.afterMonthly > steepest.afterMonthly)
     .sort((a, b) => a.shareOfExtraDollar - b.shareOfExtraDollar)[0];
   const lessCount = rows.filter(r => r.isLoss).length;
   const modeledCount = modeledRows.length;
@@ -432,12 +437,12 @@ function raisePlot(states: StoryStateRecord[], range: PlacesRaiseRange): StoryVi
 }
 
 export function endingWords(s: StoryStateRecord): BmMessage {
-  const { ending, endsAnnual, sharpDropAnnual } = s.help;
-  if (endsAnnual === 0) return message("noneCounted");
+  const { ending, lastAnnual, sharpDropAnnual } = s.help;
+  if (lastAnnual === null) return message("noneCounted");
   const words = (key: keyof typeof en.bm.places.endingWords, params: Record<string, string>) =>
     formatted("endingWords." + key, en.bm.places.endingWords[key], params);
-  if (endsAnnual === null) return words("lasts", { axisTop: money(s.axisTop) });
-  const ends = money(endsAnnual);
+  if (ending === "lasts") return words("lasts", { axisTop: money(s.axisTop) });
+  const ends = money(lastAnnual);
   return ending === "stops" && sharpDropAnnual !== null
     ? words("dropsThenEnds", { ends, drop: money(sharpDropAnnual) }) : words(ending, { ends });
 }
@@ -457,7 +462,7 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, pay: number,
   const changesOverAt = lead && fromAnnual ? {
     fromAnnual, leaderName: b.name, message: message("crossing", { state: b.name, from: money(fromAnnual), to: money(chartAxisTop) }),
   } : null;
-  const noCarePair = shown.some(s => s.help.endsAnnual === 0);
+  const noCarePair = shown.some(s => s.help.lastAnnual === null);
   const pointA = pointAt(a, pay), pointB = pointAt(b, pay);
   const billA = perMonth(pointA.childcareBill ?? 0), billB = perMonth(pointB.childcareBill ?? 0);
   const careA = perMonth(pointA.programs.childcare ?? 0), careB = perMonth(pointB.programs.childcare ?? 0);
@@ -497,25 +502,42 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, pay: number,
 
 function programFinding(benefit: Exclude<PlacesBenefit, "all">, shown: StoryStateRecord[],
   counts: StoryViewModel["nationalCounts"], states: StoryStateRecord[], from: number, t?: BmTranslator): StoryViewModel["finding"] {
-  const name = message(`${benefit}Label`);
   const [first, second] = shown;
-  const title = benefit === "childcare" && !first
-    ? message("childcareTitle", { stops: counts.stopsAllAtOnce, total: counts.modeledJurisdictions })
-    : message("programTitle", { program: name.fallback, count: shown.length, first: first?.name ?? "", second: second?.name ?? "" });
-  if (title.params && "program" in title.params) title.params.program = renderMessage(name, t);
-  function amount(s?: StoryStateRecord) {
-    if (!s) return "";
-    const n = benefit === "snap" ? lastPay(s.series!.bands)
-      : benefit === "childcare" ? perMonth(pointAt(s, from).programs.childcare) : s.rankValue;
-    return n === null ? renderMessage(message("none"), t) : money(n);
+  const name = message(`${benefit}Label`);
+  let title: BmMessage, detail: BmMessage;
+  if (first) {
+    const pair = { count: shown.length, first: first.name, second: second?.name ?? "" };
+    title = message("programTitle", { ...pair, program: name.fallback });
+    title.params!.program = renderMessage(name, t);
+    const amount = (s?: StoryStateRecord) => {
+      if (!s) return "";
+      const n = benefit === "snap" ? lastPay(s.series!.bands)
+        : benefit === "medicaid" ? lastPay(s.coverage.adults)
+        : benefit === "childcare" ? perMonth(pointAt(s, from).programs.childcare) : s.rankValue;
+      return n === null ? renderMessage(message("none"), t) : money(n);
+    };
+    detail = message(`${benefit}Local`, { ...pair, a: amount(first), b: amount(second),
+      ...(benefit === "childcare" ? { pay: money(from) } : {}) });
+  } else if (benefit === "medicaid") {
+    const other = states.filter(s => !s.coverage.expanded);
+    const noGap = other.filter(s => !s.coverage.gaps.length).map(s => s.name);
+    const gaps = other.length - noGap.length;
+    const names = noGap.length === 2 ? message("twoStates", { first: noGap[0], second: noGap[1] }) : null;
+    title = message("medicaidTitle", { gaps });
+    detail = message("medicaidNational", { expanded: states.length - other.length, total: states.length,
+      other: other.length, gaps, count: noGap.length, names: names?.fallback ?? noGap.join(", ") });
+    if (names) detail.params!.names = renderMessage(names, t);
+  } else {
+    const values = states.map(s => s.rankValue ?? 0);
+    if (benefit === "childcare") {
+      title = message("childcareTitle", { stops: counts.stopsAllAtOnce, total: counts.modeledJurisdictions });
+    } else if (benefit === "snap") {
+      title = message("snapTitle", { pay: money(from), count: values.filter(n => n > 0).length, total: states.length });
+    } else {
+      title = message(`${benefit}Title`, { low: money(Math.min(...values)), high: money(Math.max(...values)) });
+    }
+    detail = message(`${benefit}Detail`);
   }
-  const detail = first ? message(`${benefit}Local`, {
-    count: shown.length, first: first.name, second: second?.name ?? "", a: amount(first), b: amount(second),
-    ...(benefit === "childcare" ? { pay: money(from) } : {}),
-  }) : benefit === "medicaid" ? message("medicaidNational", {
-    expanded: states.filter(s => s.coverage.expanded).length, total: states.length,
-    gaps: states.filter(s => s.coverage.gaps.length).length,
-  }) : message(`${benefit}Detail`);
   return { title, detail, leadMonthly: 0, aheadCode: null, behindCode: null };
 }
 
@@ -549,7 +571,7 @@ export function buildStoryViewModel(input: {
     entryGapCount,
     mostlyCoveredAtComparePay: count(s => s.help.coveredAtComparePay > 0.5),
     partlyCoveredAtComparePay: count(s => s.help.coveredAtComparePay > 0 && s.help.coveredAtComparePay <= 0.5),
-    endedByComparePay: count(s => s.help.endsAnnual !== null && s.help.endsAnnual > 0 && s.help.endsAnnual <= STORY_COMPARE_PAY),
+    endedByComparePay: count(s => s.help.lastAnnual !== null && s.help.lastAnnual < STORY_COMPARE_PAY),
     stopsAllAtOnce: count(s => s.help.ending === "stops"),
     biggestDropFromCare: count(s => s.biggestDrop.isChildcare), cutOffSoonerCount: countsCare ? allStates.filter(s => s.help.cutOffSoonerAnnual !== null).length : 0,
     over1000DropCount: count(s => s.biggestDrop.lossMonthly > 1000),
@@ -562,7 +584,8 @@ export function buildStoryViewModel(input: {
       : drops.get(s.code)!.filter(d => pointAt(s, d.fromAnnual).netIncome - pointAt(s, d.toAnnual).netIncome >= 1000);
     return selected.map(d => ({ ...d, stateCode: s.code, stateName: s.name }));
   });
-  const spousePay = archetypeSpousePay(archetypeById(familyId));
+  const shape = archetypeById(familyId);
+  const spousePay = archetypeSpousePay(shape);
   const pair = mode === "pair" && benefit === "all" ? pairFacts(shown, chartAxisTop, range.to, spousePay, t) : null;
   const s = shown[0], pay = money(range.to);
   const singleCost = s && countsCare ? (() => {
@@ -572,10 +595,11 @@ export function buildStoryViewModel(input: {
   })() : 0;
   const finding: StoryViewModel["finding"] = program ?? pair?.finding ?? {
     leadMonthly: 0, aheadCode: null, behindCode: null,
-    title: s ? message("singleTitle", { state: s.name }) : message("countryTitle", { pay }),
+    title: s ? message("singleTitle", { state: s.name }) : message("countryTitle", { pay,
+      low: money(ranked.at(-1)!.rankValue!), high: money(ranked[0].rankValue!) }),
     detail: s ? message(singleCost ? "singleDetailCareCap" : "singleDetail", {
       pay, amount: money(monthly(s, range.to)), place: s.where, ...(singleCost ? { care: money(singleCost) } : {}),
-    }) : message("countryDetail", { low: money(ranked.at(-1)!.rankValue!), high: money(ranked[0].rankValue!),
+    }) : shape.subsidy === false ? message("countryWithoutCare") : message("countryDetail", {
       count: nationalCounts.biggestDropFromCare, total: nationalCounts.modeledJurisdictions }),
   };
   // Standalone English model summaries include the care finding after the combined result.
@@ -587,11 +611,11 @@ export function buildStoryViewModel(input: {
   const supplied = new URL(input.canonicalHref, "https://example.invalid");
   const path = buildPlacesHref({ states: shown.map(s => s.code), family: familyId, benefit: input.benefit ?? "all", raise: range, view: input.view ?? "overview" }, supplied.searchParams);
   const canonicalHref = /^https?:\/\//.test(input.canonicalHref) ? supplied.origin + path : path;
-  const shape = archetypeById(familyId);
   const adults = shape.married ? message(shape.spouseWorks ? "bothWork" : "oneWorks").fallback : en.bm.setup.oneAdult;
   const children = message("children", { n: shape.childAges.length, ages: shape.childAges.join(", ") }).fallback;
   const rules = message("modelCitation", { year: summaryMeta.year, date: rulesDate, version: modelVersion ? " " + modelVersion : "" });
-  const citationText = [en.bm.brand.name + ".", finding.title.fallback, adults + ", " + children + ".",
+  const family = adults + ", " + children;
+  const citationText = [en.bm.brand.name + ".", finding.title.fallback, (shape.subsidy === false ? message("withoutCare", { family }).fallback : family) + ".",
     countsCare && message("careAssumption").fallback, rules.fallback, canonicalHref].filter(Boolean).join(" ");
   return { mode, familyId, benefit, countsCare, shown, chartAxisTop, allStates, ranked, anchors: mode === "country" ? examples(modeledStates, benefit) : [], nationalCounts, raise,
     steps, finding, pairNotes: pair?.pairNotes ?? null, provenance: { rulesDate, modelVersion, canonicalHref, citationText } };
