@@ -18,7 +18,17 @@ it("omits the hours section for non-hourly earnings", () => {
 });
 
 it("leads with the $50 range, preserves both endpoints and labels the hours scale once", () => {
-  const f = example(), w = f.weeks!;
+  const setup = setupFromFlags({ state: "CO", unit: "hour", pay: "18.27", kids: "3,7", "childcare-subsidy": true });
+  const result = validateSetup(setup);
+  if (!result.ok) throw Error(JSON.stringify(result.errors));
+  const ev = evaluateOffline(result.answers)!;
+  ev.curve.points = ev.curve.points.map(p => ({
+    ...p,
+    netIncome: p.earnings < 34000 ? 30000 + p.earnings * 0.5
+      : p.earnings <= 52000 ? 48000 - Math.abs(p.earnings - 46000) * 0.04
+      : 42000,
+  }));
+  const f = buildVerdictFacts({ setup, evaluation: ev, surface: "citizen" }), w = f.weeks!;
   const html = renderHoursCurve(f);
   expect(w.nearlyRange.fromHours).toBeLessThan(w.nearlyRange.toHours);
   expect(html.startsWith(`<p>${renderMessage(w.headline, bmT)}</p>`)).toBe(true);

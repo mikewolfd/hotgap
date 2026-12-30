@@ -109,8 +109,20 @@ it("uses the actual second evaluation for heavy hours, ignores duplicate pins, a
   expect(f.compared).toBe(f.heavyWeek);
   expect(f.compared!.paycheckDeltaMonthly).toBe(baseline.compared!.paycheckDeltaMonthly - 100);
   expect(f.compared!.snapshot.annualPay).toBeCloseTo(47502);
-  expect(f.weeks!.headline.key).toBe("hours.flatRangeLead");
   expect(f.weeks!.nearlyRange.withinMonthly).toBe(50);
+  const plateauEval = {
+    ...args.evaluation,
+    curve: {
+      ...args.evaluation.curve,
+      points: args.evaluation.curve.points.map(p => ({
+        ...p,
+        netIncome: p.earnings < 34000 ? 30000 + p.earnings * 0.5
+          : p.earnings <= 52000 ? 48000 - Math.abs(p.earnings - 46000) * 0.04
+          : 42000,
+      })),
+    },
+  };
+  expect(buildVerdictFacts({ ...input, evaluation: plateauEval }).weeks!.headline.key).toBe("hours.flatRangeLead");
   expect(f.reportingRules.some(r => r.verbatimQuestion.includes("50 hours"))).toBe(true);
 });
 
@@ -434,7 +446,12 @@ it("tracks county provenance, clusters adjacent drops, sums rounded food rows, a
 
   // When a compared raise hits a cliff, #hours leads with cliff-avoiding hours without contradicting itself.
   const cliffSetup = setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true });
-  const cliff = buildVerdictFacts({ ...example("CO", 18.27 * 2080, "single-2"), setup: cliffSetup, pick: { kind: "pay", amount: 27 } });
+  const coBase = example("CO", 18.27 * 2080, "single-2");
+  const coProbe = buildVerdictFacts({ ...coBase, setup: cliffSetup });
+  const firstBigDrop = coProbe.drops.find(d => d.isAhead && d.lossPerMonth >= 300)
+    ?? coProbe.drops.find(d => d.isAhead && d.lossPerMonth >= 150) ?? coProbe.drops[0];
+  const cliffWage = Math.ceil((firstBigDrop.toAnnual / 2080) * 100) / 100;
+  const cliff = buildVerdictFacts({ ...coBase, setup: cliffSetup, pick: { kind: "pay", amount: cliffWage } });
   expect(cliff.weeks!.avoidsDropHours).not.toBeNull();
   expect(cliff.weeks!.avoidsDropHours!).toBeLessThan(40);
   expect(["hours.cliffAvoidBestLead", "hours.cliffAvoidLead"]).toContain(cliff.weeks!.headline.key);

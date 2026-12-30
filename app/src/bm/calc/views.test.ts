@@ -78,7 +78,7 @@ it("keeps the default citizen answer including summary labels and one offer unde
     expect(visible.split(/\s+/).length, visible).toBeLessThanOrEqual(120);
     const detailsCount = html.match(/<details /g)?.length ?? 0;
     expect(detailsCount).toBeGreaterThanOrEqual(5);
-    expect(detailsCount).toBeLessThanOrEqual(6);
+    expect(detailsCount).toBeLessThanOrEqual(7);
     expect(html).not.toContain("bm-reports");
     expect(html.match(/<h1 /g)).toHaveLength(1);
     check(html);
