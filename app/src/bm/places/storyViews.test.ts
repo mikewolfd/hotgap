@@ -5,7 +5,7 @@ import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
 import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, PLACES_BENEFITS, type PlacesBenefit, type PlacesRaiseRange } from "../model/index.js";
 import {
-  familyLabel, publicStory, renderPlacesStrip, renderRaiseDotPlot, renderStateChart, renderStateMap, renderStoryMain,
+  familyLabel, mapSeries, publicStory, renderAnchorWays, renderPayTable, renderPlacesStrip, renderRaiseDotPlot, renderStateChart, renderStateMap, renderStoryMain,
 } from "./storyViews.js";
 
 const summaryMeta = loadSummary();
@@ -39,7 +39,7 @@ function guard(html: string, requireLinks = true) {
   for (const [, href] of links) {
     const url = new URL(href.replaceAll("&amp;", "&"), "https://example.org");
     expect(url.hash).toBe("");
-    const allowed = url.pathname === "/" ? ["state", "lang"] : ["state", "with", "family", "benefit", "raise", "view", "lang"];
+    const allowed = url.pathname === "/" ? ["state", "lang", "kids", "married"] : ["state", "with", "family", "benefit", "raise", "view", "lang"];
     expect([...url.searchParams.keys()].every(key => allowed.includes(key))).toBe(true);
   }
 }
@@ -54,7 +54,7 @@ it("opens with 51 alphabetical buttons, one roving tab stop, four examples and a
   const ak = country.allStates.find(s => s.code === "AK")!;
   const akExpected = money(perMonth(ak.points[60].netIncome));
   expect(buttons.find(b => b.includes('"AK"'))).toContain(akExpected);
-  expect(html).toContain("on the same $0 to $150,000 yearly pay scale");
+  expect(html).toContain("Shapes show pay from $0 to $150,000");
   expect(html.match(/class="bm-help-shapes__item"/g)).toHaveLength(4);
   expect(html.match(/class="bm-small-curve"/g)).toHaveLength(51);
   expect(html.match(/<th scope="row"/g)).toHaveLength(51);
@@ -106,10 +106,10 @@ it("uses the selected pay range, one second line, permanent endpoints, and disti
   expect(coSingleHtml).toContain("(after $1,662/mo modeled child care, though the copay may be less)");
   // National H1 drops the double-meaning * and places * only on NC* and WV*, plus * legend in #raise key.
   const countryHtml = renderStoryMain(country, opts);
-  expect(countryHtml).toContain("All programs combined at $60,000 a year");
+  expect(countryHtml).toContain("All programs combined at $60,000/yr");
   expect(countryHtml).toContain("42 of 49 comparable places");
   expect(renderStoryMain(story([], "single-2", undefined, "childcare"), opts)).toContain("In 45 of 49 places, child care help ends in a sharp drop as pay rises.");
-  for (const code of ["NC", "WV"]) expect(countryHtml).toContain(">" + code + "*");
+  for (const code of ["NC", "WV"]) expect(countryHtml).toContain(`data-code="${code}*"`);
   expect(countryHtml).toContain("* Entry limit only (NC, WV)");
   expect(countryHtml).toContain("of 49 at continuing limits");
   expect(countryHtml).toContain("Each state is modeled in its largest county.");
@@ -228,5 +228,98 @@ it("switches the whole scope and disables child care when the family has no mode
     expect(html).toMatch(/data-benefit="all" aria-pressed="true"/);
     expect(html).toMatch(/data-benefit="childcare" aria-pressed="false" disabled/);
     expect(html).toContain('<option value="childcare" disabled>');
+  }
+});
+
+it("prints one amount in each income tile's accessible name and one entry-limit explanation at the map", () => {
+  const map = renderStateMap(country);
+  expect(map).toContain('aria-label="Alabama, $2,596 a month before rent at $60,000 a year"');
+  expect(map).not.toContain("596, Alabama");
+  expect(map.match(/NC, WV/g)).toHaveLength(1);
+  const intro = renderStoryMain(country, opts).split("<figure")[0];
+  expect(intro).not.toMatch(/NC\*|WV\*|1 adult, 2 children/);
+  expect(renderRaiseDotPlot(country)).not.toContain("even after typical rent");
+});
+
+it("prints the same child care cutoff on every tile, in each example and on each ranking row", () => {
+  const vm = story([], "single-2", undefined, "childcare");
+  const map = mapSeries(vm), ranking = renderRaiseDotPlot(vm);
+  const examples = renderAnchorWays(vm);
+  const rows = [...ranking.matchAll(/<button [^>]*data-state="(\w+)"[^>]*>([\s\S]*?)<\/button>/g)];
+  expect(rows).toHaveLength(51);
+  for (const [, code, row] of rows) {
+    const state = vm.allStates.find(s => s.code === code)!;
+    const pay = state.points.filter(p => p.programs.childcare > 0).at(-1)!.earnings;
+    const plus = pay === state.axisTop ? "+" : "";
+    expect(map.get(code)!.value).toBe("$" + pay / 1000 + "k" + plus);
+    expect(row).toContain(money(pay) + plus + "/yr");
+    if (vm.anchors.some(a => a.state.code === code)) {
+      const item = examples.split("</li>").find(item => item.includes(state.name));
+      expect(item).toContain(money(pay));
+    }
+  }
+});
+
+it("shows adult Medicaid and BHP limits separately and scopes health and SNAP notes", () => {
+  const vm = story([], "single-2", undefined, "medicaid");
+  const map = mapSeries(vm), rank = renderRaiseDotPlot(vm);
+  for (const code of ["MN", "OR", "DC", "NY"]) {
+    expect(map.get(code)).toMatchObject({ value: "$37k", basic: "BHP $54k" });
+    const row = rank.split('data-state="' + code + '"')[1].split("</button>")[0];
+    expect(row).toContain("Adults $37,000/yr");
+    expect(row).toContain("BHP $54,000/yr");
+    expect(row).toContain('fill="var(--bm-accent)"');
+  }
+  const comparison = (benefit: PlacesBenefit, codes = ["CO", "TX"]) =>
+    renderStoryMain(story(codes, "single-2", undefined, benefit), opts);
+  expect(comparison("medicaid")).not.toContain("Basic Health Program ranges");
+  expect(comparison("medicaid", ["OR", "TX"])).toContain("Basic Health Program ranges");
+  const snap = comparison("snap");
+  expect(snap).toContain("200% of the federal poverty line");
+  expect(snap).toContain("165% of the federal poverty line");
+  expect(snap).not.toContain("The percentage shows");
+  for (const benefit of ["all", "childcare"] as const) {
+    for (const codes of [[], ["CO"], ["CO", "VA"]]) {
+      const html = renderStoryMain(story(codes, "single-2", undefined, benefit), opts);
+      expect(html.split("What to know")[1].split("</section>")[0]).toMatch(/PolicyEngine counts.*balance-billing/);
+      if (benefit === "childcare" && codes.length) {
+        expect(html).toContain("the subsidy pays each month");
+        expect(html).not.toContain("Each number shows the last yearly pay");
+      }
+    }
+  }
+});
+
+it("explains zero Marketplace help at the selected pay and shows what the family pays", () => {
+  const vm = story([], "single-2", undefined, "aca");
+  const rank = renderRaiseDotPlot(vm);
+  const map = renderStateMap(vm);
+  for (const code of ["NY", "DC", "MN", "OR"]) {
+    const row = rank.split('data-state="' + code + '"')[1].split("</button>")[0];
+    expect(row).toMatch(/Covered by .*Basic Health Program.*at \$40,000\/yr/);
+    expect(row).not.toContain("$0 a month at $40,000");
+    expect(map.split('data-state="' + code + '"')[1].split("</button>")[0]).toContain("Covered by");
+  }
+  expect(rank).toContain("At $40,000/yr · $415/mo in help · Family pays $60/mo");
+  expect(rank).toContain("higher local plan prices");
+  const low = renderRaiseDotPlot(story([], "single-2", { from: 20000, to: 60000 }, "aca"));
+  expect(low).toContain("Covered by Medicaid at $20,000/yr");
+  expect(low).toContain("Adult coverage gap at $20,000/yr");
+  const table = renderPayTable(story(["NY", "TX"], "single-2", undefined, "aca"));
+  expect(table).toMatch(/\$20,000<\/th><td>\$0 · Medicaid<\/td>\s*<td>\$0 · Adult coverage gap<\/td>/);
+  expect(table).toContain("$40,000</th><td>$0 · Essential Plan (Basic Health Program)</td>");
+});
+
+it("uses complete examples and four distinct tax credit patterns", () => {
+  for (const benefit of ["all", "snap", "credits"] as const) {
+    const vm = story([], "single-2", undefined, benefit);
+    const examples = renderAnchorWays(vm);
+    expect(examples.match(/\.<\/p><\/li>/g)).toHaveLength(4);
+    if (benefit === "snap") expect(examples).toContain("In Oklahoma, monthly food money drops by $548");
+    if (benefit === "credits") {
+      expect(vm.anchors.map(a => a.role)).toEqual(["patternTaxPeak", "patternFederal", "patternTaxDrop", "patternTaxLast"]);
+      expect(examples).toContain("yearly credits fall by $1,595");
+      expect(examples).toContain("still gets $2,740 in yearly credits");
+    }
   }
 });

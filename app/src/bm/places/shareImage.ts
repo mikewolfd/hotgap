@@ -1,13 +1,13 @@
 import { bmT } from "../../lib/copy.js";
 import { listOf, money } from "../../lib/format.js";
-import { formatOfADollar, lastPay, renderMessage, type BmTranslator, type StoryViewModel } from "../model/index.js";
+import { formatOfADollar, renderMessage, type BmTranslator, type StoryViewModel } from "../model/index.js";
 import { each, esc, onScale, payTickValues, when } from "../shared/html.js";
 import {
   centsExample, chartTitle, cleanPlaces, dropSummary, familyLabel, helpPath, keptMethodKey, layOut, scopeAssumptions,
   mapNote, mapSeries, raiseScale, rulesLine, thousands,
 } from "./storyViews.js";
 import { coverageShape, TILES } from "./tiles.js";
-import { coverageStatus, hasKids, healthFacts, programDrop, programFacts, rankAmount, rankDetail, rankTitle } from "./benefitViews.js";
+import { coverageStatus, hasKids, healthFacts, programDrop, programFacts, rankAmounts, rankDetail, rankMax, rankTitle } from "./benefitViews.js";
 
 export interface ShareSvgResult { svg: string; width: number; height: number }
 export interface BuildShareSvgOptions { site?: string; raiseOnly?: boolean; t?: BmTranslator }
@@ -46,19 +46,20 @@ function mapPicture(vm: StoryViewModel, top: number, t: BmTranslator) {
   const shapes = each(vm.allStates, s => {
     const [row, col] = TILES[s.code];
     const x = 74 + (col - 1) * 88, y = top + (row - 1) * 112;
-    const { value, second, shares, scaleTop } = series.get(s.code)!;
+    const { value, basic, second, shares, scaleTop } = series.get(s.code)!;
     const limit = vm.benefit === "childcare" ? s.help.cutOffSoonerAnnual : null;
     const mark = limit === null || limit > scaleTop ? "" : `<rect x="${x + 5 + onScale(limit, scaleTop) * 0.72}" y="${y + 34}" width="2" height="40" fill="var(--bm-card)"/>`;
     const codeLabel = gapCodes.has(s.code) ? s.code + "*" : s.code;
     const color = (vm.benefit === "aca" || vm.benefit === "credits") && s.series!.extraPeakAnnual > 0 ? "compare" : "bar";
-    const height = second ? 30 : 40;
+    const values = [value, basic, second].filter(Boolean);
+    const height = values.length === 3 ? 18 : values.length === 2 ? 30 : 40;
     const shape = vm.benefit === "medicaid" ? coverageShape(s.coverage, scaleTop, hasKids(vm), x + 6, y + 33, 72, height)
       : `<path d="${helpPath(shares, x + 6, y + 33, 72, height)}" fill="var(--bm-${color})"/>`;
-    const size = Math.min(second ? 17 : 20, 120 / Math.max(value.length, second.length));
+    const size = Math.min(values.length === 3 ? 15 : values.length === 2 ? 17 : 20, 120 / Math.max(...values.map(v => v.length)));
     return `<rect x="${x}" y="${y}" width="84" height="108" rx="6" fill="var(--bm-card)" stroke="var(--bm-line)" stroke-width="2"/>
       <rect x="${x + 6}" y="${y + 33}" width="72" height="${height}" fill="var(--bm-fill)"/>
       ${shape}${mark}
-      ${text(x + 42, y + 27, 25, codeLabel, "middle", "ink", 700)}${text(x + 42, y + (second ? 82 : 99), size, value, "middle")}${second ? text(x + 42, y + 102, size, second, "middle") : ""}`;
+      ${text(x + 42, y + 27, 25, codeLabel, "middle", "ink", 700)}${each(values, (v, i) => text(x + 42, y + 102 - (values.length - 1 - i) * (values.length === 3 ? 17 : 20), size, v, "middle"))}`;
   });
   return { shapes, bottom: top + 8 * 112 };
 }
@@ -66,23 +67,22 @@ function mapPicture(vm: StoryViewModel, top: number, t: BmTranslator) {
 function programRanks(vm: StoryViewModel, top: number, t: BmTranslator) {
   const kids = vm.benefit === "medicaid" && hasKids(vm);
   const count = Math.ceil(vm.ranked.length / 2);
-  const max = Math.max(1, ...vm.ranked.map(s => Math.max(s.rankValue ?? 0, kids ? lastPay(s.coverage.kids) ?? 0 : 0)));
+  const max = rankMax(vm);
   const key = wrap(t(kids ? "places.medicaidRankKids" : `places.${vm.benefit}RankNote`), 76);
   const start = top + key.length * 32 + 48;
   const details = vm.ranked.map(s => wrap(rankDetail(vm, s, t), 51));
-  const rowHeight = 44 + 22 * Math.max(...details.map(lines => lines.length));
+  const amounts = vm.ranked.map(s => rankAmounts(vm, s, t));
+  const rowHeight = 44 + 22 * Math.max(...details.map((lines, i) => lines.length + amounts[i].length - 1));
   const lines = each(vm.ranked, (s, i) => {
     const x = i < count ? 66 : 620, y = start + i % count * rowHeight;
     const name = s.name + (vm.countsCare && s.ccdfModelStatus === "entry_only_model_gap" ? "*" : "");
-    const child = lastPay(s.coverage.kids);
-    const value = rankAmount(vm, s, t) + (kids ? " / " + (child === null ? t("places.none") : money(child)) : "");
-    const tone = vm.benefit === "medicaid" && !s.coverage.expanded ? "warn" : "bar";
-    const bar = (n: number | null, line: number, color: string) =>
-      `<rect x="${x + 200}" y="${line}" width="${onScale(n ?? 0, max)}" height="7" fill="var(--bm-${color})"/>`;
-    return text(x, y, Math.min(21, 285 / name.length), name) +
-      bar(s.rankValue, y - 15, tone) + (kids ? bar(child, y - 5, "compare") : "") +
-      text(x + 510, y, Math.min(20, 300 / value.length), value, "end", "ink", 600, true) +
-      each(details[i], (line, j) => text(x, y + 24 + 22 * j, 16, line, "start", "text-soft", 500));
+    const graphic = vm.benefit === "medicaid"
+      ? coverageShape(s.coverage, max, kids, x + 192, y - 16, 95, 18)
+      : `<rect x="${x + 192}" y="${y - 12}" width="${onScale(s.rankValue ?? 0, max) * 0.95}" height="8" fill="var(--bm-bar)"/>`;
+    const detailY = y + 22 * amounts[i].length;
+    return text(x, y, Math.min(21, 285 / name.length), name) + graphic +
+      each(amounts[i], (v, j) => text(x + 510, y + 22 * j, Math.min(18, 345 / v.length), v, "end", "ink", 600, true)) +
+      each(details[i], (line, j) => text(x, detailY + 22 * j, 16, line, "start", "text-soft", 500));
   });
   return { shapes: each(key, (words, i) => text(66, top + 24 + i * 32, 23, words)) + lines, bottom: start + count * rowHeight };
 }

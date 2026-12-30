@@ -2,7 +2,7 @@ import { archetypeById, archetypeSpousePay } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
 import { dateWords, dayWords, listOf, listOfItems, money, signedMoney, tickMoney } from "../../lib/format.js";
 import {
-  buildPlacesHref, buildTryItHref, endingWords, formatOfADollar, lastIndexMatching, lastPay, perMonth, placesBenefit, PLACES_BENEFITS,
+  buildPlacesHref, buildTryItHref, endingWords, formatOfADollar, inBand, lastIndexMatching, lastPay, perMonth, placesBenefit, PLACES_BENEFITS,
   renderMessage, STORY_COMPARE_PAY, type PlacesBenefit, type BmTranslator, type StoryStateRecord, type StoryViewModel,
 } from "../model/index.js";
 import {
@@ -11,7 +11,7 @@ import {
 } from "../shared/html.js";
 import {
   benefitName, coverageStatus, coverageSummary, exampleWords, hasKids, healthFacts, programAssumptions, programDrop, programFacts, programNote,
-  renderCoverage, renderRanking, shortPay,
+  publicPlanAt, renderCoverage, renderRanking, shortPay,
 } from "./benefitViews.js";
 import { coverageShape, TILES, TILE_ORDER } from "./tiles.js";
 
@@ -35,8 +35,8 @@ export function familyLabel(familyId: string, t: BmTranslator = bmT): string {
   const a = archetypeById(familyId);
   const couple = t(a.spouseWorks ? "places.bothWork" : "places.oneWorks");
   const children = t("places.children", { n: a.childAges.length, ages: listOf(a.childAges.map(String)) });
-  const extras = a.subsidy === false ? [t("places.noCare")] : [];
-  return [a.married ? couple : t("setup.oneAdult"), children, ...extras].join(", ");
+  const family = [a.married ? couple : t("setup.oneAdult"), children].join(", ");
+  return a.subsidy === false ? t("places.withoutCare", { family }) : family;
 }
 
 export function assumptions(familyId: string, status?: StoryStateRecord["ccdfModelStatus"], t: BmTranslator = bmT, code?: string): string {
@@ -163,12 +163,13 @@ export function mapSeries(vm: StoryViewModel, t: BmTranslator = bmT) {
     n === null ? t("places.none") : thousands(n) + (n === s.axisTop ? "+" : "");
   return new Map(vm.allStates.map((s, i) => {
     const shares = values[i].map(v => (v - low) / (high - low));
-    let value: string, second = "";
+    let value: string, basic = "", second = "";
     switch (benefit) {
       case "all": value = money(s.rankValue!); break;
-      case "childcare": value = s.help.endsAnnual === null ? thousands(s.axisTop) + "+" : thousands(s.help.endsAnnual); break;
+      case "childcare": value = cutoff(s.help.lastAnnual, s); break;
       case "medicaid":
         value = cutoff(lastPay(s.coverage.adults), s);
+        if (s.coverage.basic.length) basic = t("places.basicShort") + " " + cutoff(lastPay(s.coverage.basic), s);
         if (hasKids(vm)) second = cutoff(lastPay(s.coverage.kids), s);
         break;
       case "snap":
@@ -183,7 +184,7 @@ export function mapSeries(vm: StoryViewModel, t: BmTranslator = bmT) {
       }
       case "credits": value = money(s.series!.peakAnnual); second = money(perMonth(s.series!.peakAnnual)); break;
     }
-    return [s.code, { value, second, shares, scaleTop }];
+    return [s.code, { value, basic, second, shares, scaleTop }];
   }));
 }
 
@@ -225,19 +226,29 @@ export function renderStateMap(vm: StoryViewModel, opts: { activeTileCode?: stri
   const active = series.has(activeTileCode) ? activeTileCode : vm.allStates[0].code;
   const title = t(`places.${vm.benefit}MapTitle`);
   const tiles = each(vm.allStates, s => {
-    const [row, col] = TILES[s.code], { shares, value, second, scaleTop } = series.get(s.code)!;
+    const [row, col] = TILES[s.code], { shares, value, basic, second, scaleTop } = series.get(s.code)!;
     const code = vm.countsCare && s.ccdfModelStatus === "entry_only_model_gap" ? s.code + "*" : s.code;
-    const label = [code, value, second].filter(Boolean).join(" ") + ", " + tileWords(vm, s, t);
-    return `<button class="bm-map__tile" type="button" data-state="${esc(s.code)}" aria-label="${esc(label)}" tabindex="${s.code === active ? 0 : -1}" style="--row:${row};--column:${col}">${esc(code)} ${helpShape(s, shares, scaleTop, vm)}<span class="bm-map__value">${esc(value)}</span> ${when(second, `<span class="bm-map__value">${esc(second)}</span>`)}</button>`;
+    const facts = tileWords(vm, s, t);
+    // The income sentence already contains the exact amount. Other maps use
+    // abbreviated cutoffs as well as the full ranges in the spoken description.
+    const label = vm.benefit === "all" ? facts : [code, value, basic, second].filter(Boolean).join(" ") + ", " + facts;
+    const marker = vm.benefit === "all"
+      ? `<span class="places-postal" aria-hidden="true" data-code="${esc(code)}"></span>` : esc(code);
+    return `<button class="bm-map__tile" type="button" data-state="${esc(s.code)}" aria-label="${esc(label)}" tabindex="${s.code === active ? 0 : -1}" style="--row:${row};--column:${col}">${marker} ${helpShape(s, shares, scaleTop, vm)}<span class="bm-map__value">${esc(value)}</span> ${when(basic, `<span class="bm-map__value places-bhp">${esc(basic)}</span>`)} ${when(second, `<span class="bm-map__value">${esc(second)}</span>`)}</button>`;
   });
   const howToRead = vm.benefit === "childcare" ? t("places.howToRead") + (vm.nationalCounts.cutOffSoonerCount ? " " + t("places.howToReadNewLimit") : "")
     : vm.benefit === "medicaid" ? t(hasKids(vm) ? "places.healthKey" : "places.adultKey") : "";
-  const gapNote = vm.nationalCounts.entryGapCount ? " " + t("places.entryGapFootnote") : "";
+  const gapNote = vm.nationalCounts.entryGapCount ? t("places.careFooting", {
+    total: vm.nationalCounts.modeledJurisdictions,
+    states: listOfItems(vm.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code)),
+  }) : "";
   return `<figure class="bm-card"><figcaption class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>
     <p class="bm-card__note">${esc(mapNote(vm, t))}</p></figcaption>
-    <div class="bm-card__body">${when(howToRead, `<p class="places-map-key">${esc(howToRead)}</p>`)}
+    <div class="bm-card__body">
     <div class="bm-frame"><div class="bm-map" id="map" role="group" aria-label="${esc(title)}">${tiles}</div></div>
-    <p class="bm-caption">${esc(t("places.mapCaption"))}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p></div></figure>`;
+    ${when(howToRead, `<p class="places-map-key">${esc(howToRead)}</p>`)}
+    ${when(gapNote, `<p class="bm-caption">${esc(gapNote)}</p>`)}
+    <p class="bm-caption">${esc(t("places.mapCaption"))} ${esc(rulesLine(vm.provenance, t))}</p></div></figure>`;
 }
 
 export function renderAnchorWays(vm: StoryViewModel, t: BmTranslator = bmT): string {
@@ -255,6 +266,12 @@ export function renderAnchorWays(vm: StoryViewModel, t: BmTranslator = bmT): str
 }
 
 export function renderWhatToKnow(vm: StoryViewModel, t: BmTranslator = bmT): string {
+  if (vm.mode !== "country") {
+    if (!vm.countsCare) return "";
+    const dc = vm.mode === "single" && vm.shown[0].code === "DC";
+    const notes = dc ? [t("method.assumesDc")] : [t("places.careModel"), t("places.careAccess")];
+    return card(t("places.whatToKnowTitle"), `<div class="bm-card__body">${each(notes, note => `<p>${esc(note)}</p>`)}</div>`);
+  }
   const n = vm.nationalCounts;
   const care = vm.benefit === "childcare";
   const firstNote = care
@@ -264,8 +281,9 @@ export function renderWhatToKnow(vm: StoryViewModel, t: BmTranslator = bmT): str
     : programNote(vm, t);
   return card(t("places.whatToKnowTitle"), `<div class="bm-card__body">
     <p>${esc(firstNote)}</p>
-    <p>${when(care || vm.benefit === "all", esc(scopeAssumptions(vm, t)))} ${esc(t("places.largestCountyNote"))}</p>
-    ${when(vm.countsCare, modelGap(vm.allStates, t))}
+    ${when(vm.countsCare, `<p>${esc(t("places.careModel"))}</p>`)}
+    ${when(vm.benefit === "all", `<p>${esc(t(keptMethodKey(vm.familyId)))}</p>`)}
+    <p>${when(vm.benefit === "all" && !vm.countsCare, esc(scopeAssumptions(vm, t)) + " ")}${esc(t("places.largestCountyNote"))}</p>
   </div>`);
 }
 
@@ -395,9 +413,14 @@ export function renderPayTable(vm: StoryViewModel, t: BmTranslator = bmT): strin
   const value = (s: StoryStateRecord, i: number) => {
     if (coverage) {
       const pay = s.points[i].earnings;
-      return listOf(healthFacts(vm, s, t).filter(r => r.bands.some(b => pay >= b.from && pay <= b.through)).map(r => r.label)) || t("places.none");
+      return listOf(healthFacts(vm, s, t).filter(r => inBand(r.bands, pay)).map(r => r.label)) || t("places.none");
     }
     const amount = s.series!.annual[i];
+    if (vm.benefit === "aca" && amount === 0) {
+      const pay = s.points[i].earnings;
+      const reason = inBand(s.coverage.gaps, pay) ? t("places.gapLabel") : publicPlanAt(s, pay, t);
+      if (reason) return money(0) + " · " + reason;
+    }
     return vm.benefit === "credits" ? t("places.bothAmounts", { annual: money(amount), monthly: money(perMonth(amount)) }) : money(perMonth(amount));
   };
   return table(caption, [t("places.yearly"), ...vm.shown.map(s => s.name), ...(withDiff ? [t("places.difference")] : [])],
@@ -518,7 +541,8 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
   const behindPin = behind ? `<span class="bm-chart__dot ${lineColor(behind.position)}" style="--x:${behind.x};--y:${behind.y}"></span>` : "";
   const pin = lead ? `${behindPin}<span class="bm-chart__dot ${lineColor(lead.position)}" style="--x:${lead.x};--y:${lead.y}"></span>
     <span class="bm-chart__tag${when(lead.below, " bm-chart__tag--below")}" style="--x:${lead.x};--y:${lead.at}">${esc(lead.said)}</span>` : "";
-  const key = vm.benefit === "all" ? t(keptMethodKey(vm.familyId)) : t(`places.${vm.benefit}Detail`);
+  const key = vm.benefit === "all" ? t(keptMethodKey(vm.familyId))
+    : vm.benefit === "childcare" ? t("places.careChartKey") : t(`places.${vm.benefit}Detail`);
   return `<figure class="bm-card bm-chart bm-chart--scaled bm-chart--tall">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2>
     <p class="bm-chart__key">${esc(key)} ${pair ? esc(t("places.lines", { first: shown[0].name, second: shown[1].name })) : ""}</p></figcaption>
@@ -531,7 +555,7 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
         return `<span class="bm-chart__name${cls} ${lineColor(n.position)}" style="--x:${n.x};--y:${n.y}${when(n.pos.endsWith("left"), `;max-width:${n.x}%`)}">${esc(n.name)}</span>`;
       })}${pin}</div>
     </div>${payAxis(top, t)}
-    <p class="bm-caption">${esc(shown.map(s => s.where).join(" · "))}. ${esc(scopeAssumptions(vm, t, pair ? undefined : shown[0]))} ${esc(rulesLine(vm.provenance, t))}</p>
+    <p class="bm-caption">${esc(shown.map(s => s.where).join(" · "))}. ${vm.countsCare ? "" : esc(scopeAssumptions(vm, t, pair ? undefined : shown[0])) + " "}${esc(rulesLine(vm.provenance, t))}</p>
     ${when(vm.countsCare, modelGap(shown, t))}</figure>`;
 }
 
@@ -583,10 +607,16 @@ function stateDetails(vm: StoryViewModel, href: string, t: BmTranslator) {
     `<div class="bm-card__body">${renderStateDrops(vm, t)}</div>`)}</div>${actions}`;
 }
 
-export function tryItBand(href: string, t: BmTranslator) {
+export function tryItBand(href: string, t: BmTranslator, family: string, states: readonly { code: string; name: string }[]) {
+  const langParams = new URL(href, "https://example.invalid").searchParams;
+  // Only the selected public preset supplies household details. Never copy incoming calculator answers.
+  const links = states.length ? each(states, ({ code, name }, i) => {
+    const target = buildTryItHref({ state: code, family, langParams });
+    return `<a class="bm-button" id="to-calculator${i ? "-" + code : ""}" data-run-state="${esc(code)}" href="${esc(target)}">${esc(t("places.runState", { state: name }))}</a>`;
+  }) : `<a class="bm-button" id="to-calculator" href="${esc(cleanTryIt(href))}">${esc(t("nav.tryWithYourPay"))}</a>`;
   return `<section class="bm-band bm-band--good bm-band--offer places-no-print"><div class="bm-band__body">
-    <h2 class="bm-band__title">${esc(t("places.tryTitle"))}</h2><p>${esc(t("places.trySubline"))}</p></div>
-    <a class="bm-button" id="to-calculator" href="${esc(cleanTryIt(href))}">${esc(t("nav.tryWithYourPay"))}</a></section>`;
+    <h2 class="bm-band__title">${esc(t("places.tryTitle"))}</h2><p>${esc(t(states.length ? "places.runSetup" : "places.trySubline"))}</p></div>
+    <div class="bm-row">${links}</div></section>`;
 }
 
 export function renderTakeAway(country: boolean, t: BmTranslator, includePrint = false, isDc = false, benefit: PlacesBenefit = "all"): string {
@@ -605,7 +635,8 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
   const country = vm.mode === "country";
   const pages = country ? `<div class="places-columns places-columns--map">${renderStateMap(vm, { activeTileCode, t })}
     <div class="bm-stack">${renderAnchorWays(vm, t)}${renderWhatToKnow(vm, t)}</div></div>${renderRaiseDotPlot(vm, t)}` :
-    renderStateChart(vm, t) + stateDetails(vm, cleanPlaces(hrefForStates([]), [], vm.familyId, vm.raise.range, vm.benefit), t);
+    renderStateChart(vm, t) + renderWhatToKnow(vm, t) +
+    stateDetails(vm, cleanPlaces(hrefForStates([]), [], vm.familyId, vm.raise.range, vm.benefit), t);
   const take = renderTakeAway(country, t, false, false, vm.benefit);
   const tables = country ? disclosure("every-state", t("places.everyStateTableTitle"), renderEveryStateTable(vm, t)) +
     (vm.benefit === "medicaid" ? "" : disclosure("every-curve", t("places.everyCurveTitle"), renderSmallCurves(vm, hrefForStates, t))) :
@@ -618,19 +649,17 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
   const titleText = renderMessage(vm.finding.title, t);
   const detailText = vm.benefit === "all" && vm.mode === "pair" ? t(keptKey) : renderMessage(vm.finding.detail, t);
   const secondPay = archetypeSpousePay(archetypeById(vm.familyId));
-  const entryNote = country && vm.nationalCounts.entryGapCount ? t("places.careFooting", {
-    total: vm.nationalCounts.modeledJurisdictions,
-    states: listOfItems(vm.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code + "*")),
-  }) : "";
   const showSingleCounty = vm.mode === "single" && !!vm.shown[0]?.where &&
     !titleText.includes(vm.shown[0].where) && !detailText.includes(vm.shown[0].where);
   return `<div class="bm-page__main">
     ${vm.mode === "single" ? renderViewTabs(opts.activeView ?? "overview", t) : ""}
-    <div class="places-finding"><h1 class="bm-page-title">${esc(titleText)}</h1>
+    <div class="places-finding${when(country, " places-national")}"><h1 class="bm-page-title">${esc(titleText)}</h1>
       <p class="places-summary">${esc(detailText)}</p>
-      ${when(vm.benefit === "all" && vm.mode !== "pair", `<p>${esc(t(keptKey))}</p>`)}
-      ${when(entryNote, `<p class="bm-caption">${esc(entryNote)}</p>`)}
-      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(secondPay, " · " + esc(t("places.secondPay", { pay: money(secondPay) })))}${when(showSingleCounty, ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p>
+      ${when(vm.benefit === "all" && vm.mode === "single", `<p>${esc(t(keptKey))}</p>`)}
+      ${when(secondPay || showSingleCounty, `<p class="bm-caption">${esc([
+        secondPay && t("places.secondPay", { pay: money(secondPay) }),
+        showSingleCounty && t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }),
+      ].filter(Boolean).join(" · "))}</p>`)}
       ${when(vm.mode === "single" && vm.shown[0], `<p class="places-no-print places-brief-bar"><button type="button" class="bm-button bm-button--text places-brief-link places-brief-top-link" data-open-profile="1">${esc(opts.briefTeaser || t(vm.shown[0]?.code === "DC" ? "places.seeFullBriefActionDc" : "places.seeFullBriefAction", { state: vm.shown[0]?.name ?? "" }))}</button>${when(opts.briefTeaserMeta, `<span class="places-brief-meta">${esc(opts.briefTeaserMeta ?? "")}</span>`)}</p>`)}${lag}</div>
-    ${pages}${take}<div>${tables}${method}</div>${tryItBand(opts.tryItHref, t)}</div>`;
+    ${pages}${tryItBand(opts.tryItHref, t, vm.familyId, vm.shown)}${take}<div>${tables}${method}</div></div>`;
 }

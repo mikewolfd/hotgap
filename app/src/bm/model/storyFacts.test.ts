@@ -55,9 +55,9 @@ it("chooses four distinct examples by shape, independently of input order and st
   expect(new Set(vm.anchors.map(a => a.state.code)).size).toBe(4);
   expect(vm.anchors.map(a => a.role)).toEqual(["most_lasts", "most_stops", "soonest_stops", "fades"]);
   const [lasting, stops, early, gradual] = vm.anchors.map(a => a.state.help);
-  expect(lasting.endsAnnual).toBeNull();
+  expect(lasting.lastAnnual).toBe(vm.anchors[0].state.axisTop);
   expect(stops.ending).toBe("stops");
-  expect(early.endsAnnual).toBe(Math.min(...vm.allStates.filter(s => s.help.ending === "stops").map(s => s.help.endsAnnual!)));
+  expect(early.lastAnnual).toBe(Math.min(...vm.allStates.filter(s => s.help.ending === "stops").map(s => s.help.lastAnnual!)));
   expect(gradual.ending).not.toBe("stops");
   const coverage = (s: typeof vm.allStates[number]) => s.help.covered.reduce((n, share) => n + share, 0);
   expect(coverage(vm.anchors[0].state)).toBeGreaterThan(coverage(vm.anchors[2].state));
@@ -101,7 +101,7 @@ it("ranks all 51 places by the selected measure and limits entry-only flags to c
     for (const s of vm.allStates) {
       const fields = s.points.map(p => p.taxes);
       const expected = benefit === "all" ? perMonth(s.points[60].netIncome)
-        : benefit === "medicaid" ? lastPay(s.coverage.adults)
+        : benefit === "medicaid" ? lastPay(s.coverage.basic) ?? lastPay(s.coverage.adults)
         : benefit === "snap" ? perMonth(s.points[40].programs.snap)
         : benefit === "childcare" ? s.points.filter(p => p.programs.childcare > 0).at(-1)?.earnings ?? null
         : benefit === "credits" ? Math.round(Math.max(...fields.map(t => t!.federalRefundableCredits + t!.stateRefundableCredits + t!.localRefundableCredits)))
@@ -137,4 +137,48 @@ it("preserves multiple premium bands, extra state help and the exact and legacy 
   expect(benefitAnnual({ ...p, taxes: undefined }, "credits")).toBe(p.programs.eitc + p.programs.ctc + p.stateCredits);
   const snap = buildStoryViewModel({ ...input, benefit: "snap" });
   expect(["GA", "IA", "CO"].map(c => snap.allStates.find(s => s.code === c)!.snapLimit)).toEqual([130, 160, 200]);
+});
+
+it("uses the last observed pay with child care, including help at the highest pay tested", () => {
+  const vm = buildStoryViewModel({ ...input, benefit: "childcare" });
+  const limits = Object.fromEntries(vm.allStates.map(s => [s.code, s.help.lastAnnual]));
+  expect(limits).toMatchObject({ CA: 91000, IL: 91000, PA: 89000, DE: 88000, IN: 72000, CO: 103000 });
+  for (const s of vm.allStates) {
+    const last = s.points.filter(p => p.programs.childcare > 0).at(-1)!;
+    expect(s.help.lastAnnual, s.code).toBe(last.earnings);
+    expect(s.help.ending === "lasts", s.code).toBe(last.earnings === s.axisTop);
+  }
+});
+
+it("ranks through Basic Health Programs and names the non-expansion exceptions for this family", () => {
+  const vm = buildStoryViewModel({ ...input, benefit: "medicaid" });
+  expect(vm.ranked.slice(0, 4).map(s => s.code).sort()).toEqual(["DC", "MN", "NY", "OR"]);
+  for (const s of vm.ranked.slice(0, 4)) {
+    expect(lastPay(s.coverage.adults)).toBe(37000);
+    expect(s.rankValue).toBe(54000);
+  }
+  expect(vm.finding.detail.fallback).toContain("41 of 51 places expanded Medicaid. In 8 of the other 10");
+  expect(vm.finding.detail.fallback).toContain("Tennessee and Wisconsin");
+  const adults = buildStoryViewModel({ ...input, familyId: "single-0", benefit: "medicaid",
+    curves: STATE_CODES.map(s => evaluatedStateCurve(s, "single-0")) });
+  expect(adults.finding.detail.fallback).toContain("In 9 of the other 10");
+  expect(adults.finding.detail.fallback).toContain("Wisconsin");
+  expect(adults.finding.detail.fallback).not.toContain("Tennessee");
+});
+
+it("uses the precomputed no-subsidy twin with the same care bill and no subsidy filter", () => {
+  const familyId = "single-2-nosub";
+  const vm = buildStoryViewModel({ ...input, familyId, benefit: "childcare",
+    curves: STATE_CODES.map(s => evaluatedStateCurve(s, familyId)) });
+  expect(vm.benefit).toBe("all");
+  expect(vm.nationalCounts.modeledJurisdictions).toBe(51);
+  expect(vm.provenance.canonicalHref).toContain("family=single-2-nosub");
+  expect(vm.finding.detail.fallback).toContain("pays the full child care bill");
+  expect(vm.provenance.citationText).toContain("no child care help");
+  expect(vm.provenance.canonicalHref).not.toContain("benefit=");
+  expect(vm.allStates.every(s => s.help.lastAnnual === null)).toBe(true);
+  const point = vm.allStates.find(s => s.code === "CO")!.points[40];
+  expect(point.childcareBill).toBe(curves.find(s => s.code === "CO")!.points[40].childcareBill);
+  expect(point.childcareBill).toBeGreaterThan(0);
+  expect(benefitAnnual(point, "childcare")).toBe(0);
 });

@@ -6,7 +6,7 @@ import { correctionRows, sourceWord } from "../../lib/corrections.js";
 import { careHousehold, incompleteFor, unmodeledName } from "../../lib/coverage.js";
 import { listOf, modelLine } from "../../lib/format.js";
 import { programName, stateName } from "../../lib/names.js";
-import { buildReceipt, creditsOf, lastPay, perMonth, STORY_COMPARE_PAY, type PayBand, type StoryStateRecord, type StoryViewModel } from "../model/index.js";
+import { buildReceipt, creditsOf, inBand, lastPay, perMonth, STORY_COMPARE_PAY, type PayBand, type StoryStateRecord, type StoryViewModel } from "../model/index.js";
 import { familyLabel, scopeAssumptions } from "./storyViews.js";
 import { benefitName } from "./benefitViews.js";
 
@@ -71,8 +71,8 @@ function creditColumns(p: Parameters<typeof creditsOf>[0]) {
   return [federal, state, local].map(Math.round);
 }
 
-// Keep existing all-program columns stable. Filtered downloads carry only
-// the selected measure, its pay basis and the assumptions for that measure.
+// Filtered downloads carry the selected measure, its pay basis and the
+// assumptions for that measure.
 function benefitCsv(vm: StoryViewModel, country: boolean) {
   const { benefit, raise: { range: { from } } } = vm;
   if (benefit === "all") throw new RangeError("Use the full receipt for combined income");
@@ -83,7 +83,7 @@ function benefitCsv(vm: StoryViewModel, country: boolean) {
   const componentFields = {
     childcare: ["child_care_bill_a_month", "share_of_bill_covered"],
     snap: ["gross_screen_pct_federal_poverty_line", "broad_based_categorical_rules"],
-    aca: ["federal_premium_help_a_month", "state_premium_help_a_month", "adult_coverage_gap"],
+    aca: ["federal_premium_help_a_month", "state_premium_help_a_month", "adult_coverage_gap", "family_premium_a_month", "adult_medicaid", "basic_health_program"],
     credits: ["federal_refundable_yearly", "state_refundable_yearly", "local_refundable_yearly"],
   };
   const summaryFields = ["first_pay_with_help", "last_pay_with_help", "pay_bands_with_help", "highest_pay_tested",
@@ -91,7 +91,7 @@ function benefitCsv(vm: StoryViewModel, country: boolean) {
   const measures = benefit === "medicaid"
     ? ["medicaid_expansion", ...health.map(id => country ? id + "_pay_bands" : id)]
     : [benefit + "_yearly", benefit + "_monthly_average", ...componentFields[benefit],
-      ...(country ? [...summaryFields, ...(benefit === "childcare" ? ["help_ends_at", "how_help_ends"] : []),
+      ...(country ? [...summaryFields, ...(benefit === "childcare" ? ["how_help_ends"] : []),
         ...(benefit === "aca" ? ["state_premium_help_peak_monthly", "adult_gap_pay_bands"] : [])] : [])];
   const header = [...fields, ...(!country || benefit !== "medicaid" ? ["yearly_pay"] : []), ...measures, ...metadata];
   const rows = (country ? vm.allStates : vm.shown).flatMap(s => {
@@ -102,16 +102,17 @@ function benefitCsv(vm: StoryViewModel, country: boolean) {
     if (country && benefit === "medicaid") return [[...prefix, expanded, ...groups.map(ranges), ...source]];
     return s.points.flatMap((p, i) => {
       if (country && p.earnings !== from) return [];
-      const within = (bands: PayBand[]) => bands.some(b => b.from <= p.earnings && p.earnings <= b.through);
+      const within = (bands: PayBand[]) => inBand(bands, p.earnings);
       if (benefit === "medicaid") return [[...prefix, p.earnings, expanded, ...groups.map(within), ...source]];
       const { annual, bands, peakAnnual, peakPay, drop, extraPeakAnnual } = s.series!;
       const parts = benefit === "childcare" ? [perMonth(p.childcareBill ?? 0), p.childcareBill ? s.help.covered[i] : null]
         : benefit === "snap" ? [s.snapLimit, s.snapLimit === null ? null : s.snapBroad]
-        : benefit === "aca" ? [perMonth(p.programs.aca), perMonth(p.statePremiumAssistance ?? 0), p.coverageGap]
+        : benefit === "aca" ? [perMonth(p.programs.aca), perMonth(p.statePremiumAssistance ?? 0), within(gaps),
+          perMonth(p.medicalOOP), within(adults), within(basic)]
         : creditColumns(p);
       const summary = country ? [bands[0]?.from, lastPay(bands), ranges(bands), s.axisTop, Math.round(peakAnnual),
         perMonth(peakAnnual), peakAnnual ? peakPay : null, drop?.lossMonthly, drop?.from, drop?.to,
-        ...(benefit === "childcare" ? [s.help.endsAnnual, s.help.ending] : []),
+        ...(benefit === "childcare" ? [s.help.ending] : []),
         ...(benefit === "aca" ? [perMonth(extraPeakAnnual), ranges(gaps)] : [])] : [];
       return [[...prefix, p.earnings, Math.round(annual[i]), perMonth(annual[i]), ...parts, ...summary, ...source]];
     });
@@ -125,16 +126,15 @@ export function storyCountryCsv(vm: StoryViewModel): string {
   const raised = new Map(rows.map(r => [r.code, r]));
   return csv([
     "state", "county", "state_code", "child_care_bill_a_month", `share_of_bill_covered_at_${STORY_COMPARE_PAY}`,
-    "help_ends_at_yearly_pay", "help_ends_for_a_new_family_at", "how_help_ends", "highest_yearly_pay",
+    "last_yearly_pay_with_child_care_help", "help_ends_for_a_new_family_at", "how_help_ends", "highest_yearly_pay",
     `kept_a_month_at_${from}`, `kept_a_month_at_${to}`, `share_kept_of_each_extra_dollar_from_${from}_to_${to}`,
     "biggest_drop_a_month", "from_yearly_pay", "to_yearly_pay", "what_happens", ...provenance,
   ], vm.allStates.map(state => {
     const { help, biggestDrop: drop } = state;
     const raise = raised.get(state.code)!;
     const bill = state.points.find(p => p.earnings === STORY_COMPARE_PAY)?.childcareBill;
-    const noCare = help.endsAnnual === 0;
     return [state.name, state.countyName, state.code, bill == null ? null : perMonth(bill), bill ? help.coveredAtComparePay : null,
-      noCare ? null : help.endsAnnual, help.cutOffSoonerAnnual, noCare ? "none" : help.ending, state.axisTop,
+      help.lastAnnual, help.cutOffSoonerAnnual, help.lastAnnual === null ? "none" : help.ending, state.axisTop,
       raise.beforeMonthly, raise.afterMonthly, raise.shareOfExtraDollar,
       drop.lossMonthly || null, drop.lossMonthly ? drop.fromAnnual : null, drop.toAnnual || null, drop.causeLabel, ...stamp(vm, state)];
   }));

@@ -91,6 +91,13 @@ it("shares program-specific maps, rankings, state details and clean return links
           expect(svg).toContain("Medicaid");
           expect(svg).not.toMatch(/monthly|a month|\/mo\b|refund|net income/i);
           if (codes.length === 2) expect(svg).toContain("$5,000–$26,000");
+          if (!codes.length) expect(svg.split(raiseOnly ? ">BHP $54,000/yr<" : ">BHP $54k<")).toHaveLength(5);
+        }
+        if (!codes.length && raiseOnly && benefit === "aca") {
+          expect(svg).toContain("Covered by Essential Plan");
+          expect(svg).toContain("Covered by Healthy DC Plan");
+          const labels = [...svg.matchAll(/<text [^>]*>([^<]+)<\/text>/g)].map(m => m[1]).join(" ");
+          expect(labels).toContain("Family pays $60/mo");
         }
         if (raiseOnly) for (const s of vm.ranked) expect(svg).toContain(esc(s.name));
       }

@@ -235,5 +235,5 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
     <div class="bm-profile-grid">${each(vm.questions, q => renderProfileCard(q, t, vm))}</div>
     <p class="places-no-print"><a class="bm-button" id="see-all" href="${esc(all)}">${esc(t("places.seeEveryState"))}</a></p>
     ${renderTakeAway(false, t, true, vm.code === "DC")}
-    ${tryItBand(opts.tryItHref, t)}</div>`;
+    ${tryItBand(opts.tryItHref, t, vm.familyId, [{ code: vm.code, name: vm.stateName }])}</div>`;
 }
