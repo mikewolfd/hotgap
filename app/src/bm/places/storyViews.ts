@@ -27,6 +27,8 @@ export const hasCare = (familyId: string) => {
   const a = archetypeById(familyId);
   return a.childAges.length > 0 && (!a.married || a.spouseWorks) && a.subsidy !== false;
 };
+export const keptMethodKey = (familyId: string) =>
+  archetypeById(familyId).childAges.length > 0 ? "method.kept" : "method.keptNoKids";
 
 export function familyLabel(familyId: string, t: BmTranslator = bmT): string {
   const a = archetypeById(familyId);
@@ -305,7 +307,7 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
     </p><div class="places-gains-axes" aria-hidden="true">${tickRow()}${tickRow(" places-gains-axis--second")}</div>
     <div class="bm-gains" id="raise-bars" role="img" aria-label="${esc(label)}">${each(rows, r =>
       `<span class="bm-gains__row${when(r.isLoss, " bm-gains__row--loss")}" data-state="${esc(r.code)}" style="--from:${pos(r.beforeMonthly)};--to:${pos(r.afterMonthly)}"><span>${esc(r.name)}${when(gapCodes.has(r.code), "*")}</span><span class="bm-gains__track">${trackGuides}<span class="bm-gains__span"></span><span class="bm-gains__dot"></span><span class="bm-gains__dot bm-gains__dot--after"></span></span><span class="bm-gains__amount">${esc(money(r.afterMonthly))}</span><span class="bm-gains__value">${esc(formatOfADollar(r.shareOfExtraDollar))}</span></span>`)}
-    </div></div><p class="bm-caption">${esc(t("places.order"))} ${esc(familyLabel(vm.familyId, t))}. ${esc(t("places.largestCountyNote"))} ${esc(t("method.kept"))} ${esc(assumptions(vm.familyId, undefined, t))}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p>
+    </div></div><p class="bm-caption">${esc(t("places.order"))} ${esc(familyLabel(vm.familyId, t))}. ${esc(t("places.largestCountyNote"))} ${esc(t(keptMethodKey(vm.familyId)))} ${esc(assumptions(vm.familyId, undefined, t))}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p>
     <p><button class="bm-button" id="save-raise" type="button">${esc(t("places.saveRaise"))}</button></p></div></section>`;
 }
 
@@ -462,9 +464,10 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
   const behindPin = behind ? `<span class="bm-chart__dot ${lineColor(behind.position)}" style="--x:${behind.x};--y:${behind.y}"></span>` : "";
   const pin = lead ? `${behindPin}<span class="bm-chart__dot ${lineColor(lead.position)}" style="--x:${lead.x};--y:${lead.y}"></span>
     <span class="bm-chart__tag${when(lead.below, " bm-chart__tag--below")}" style="--x:${lead.x};--y:${lead.at}">${esc(lead.said)}</span>` : "";
+  const keptKey = keptMethodKey(vm.familyId);
   return `<figure class="bm-card bm-chart bm-chart--scaled bm-chart--tall">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2>
-    <p class="bm-chart__key">${esc(t("method.kept"))} ${pair ? esc(t("places.lines", { first: shown[0].name, second: shown[1].name })) : ""}</p></figcaption>
+    <p class="bm-chart__key">${esc(t(keptKey))} ${pair ? esc(t("places.lines", { first: shown[0].name, second: shown[1].name })) : ""}</p></figcaption>
     <div class="bm-chart__drop-labels${when(stacked, " bm-chart__drop-labels--stacked")}" aria-hidden="true">${labels}</div>
     <div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(label, shapes)}
       <div aria-hidden="true">${each(names, n => {
@@ -546,8 +549,9 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
   const tables = country ? disclosure("every-state", t("places.everyStateTableTitle"), renderEveryStateTable(vm, t)) +
     disclosure("every-curve", t("places.everyCurveTitle"), renderSmallCurves(vm, hrefForStates, t)) :
     disclosure("by-pay", t("places.byPay"), `<div class="places-figures">${renderPayTable(vm, t)}</div>`);
+  const keptKey = keptMethodKey(vm.familyId);
   const method = disclosure("story-method", t("method.title"), `<p>${esc(rulesLine(vm.provenance, t))} ${esc(t("method.gridStep"))}</p>
-    <p>${esc(t("method.kept"))} ${esc(t("method.taxCredits"))}</p>${when(hasCare(vm.familyId), `<p>${esc(t("method.careLimit"))}</p>`)}
+    <p>${esc(t(keptKey))} ${esc(t("method.taxCredits"))}</p>${when(hasCare(vm.familyId), `<p>${esc(t("method.careLimit"))}</p>`)}
     ${when(country, `<button class="bm-button" type="button" id="download-sweep">${esc(t("places.sweep"))}</button>`)}`);
   const lag = versionLagNote ? `<p class="bm-caption places-lag-note" role="note">${esc(versionLagNote)}</p>` : "";
   const titleText = renderMessage(vm.finding.title, t);

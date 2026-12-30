@@ -97,7 +97,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   ].filter(Boolean).join(" ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept", { who: vm.hasKids ? "family" : "household" }))}</h2>
-      <p class="bm-chart__key">${esc(t("method.kept"))} ${esc(bandCaption)}</p></figcaption>
+      <p class="bm-chart__key">${esc(t(vm.hasKids ? "method.kept" : "method.keptNoKids"))} ${esc(bandCaption)}</p></figcaption>
     ${when(items, `<ol class="places-marks">${items}</ol>`)}
     <div class="bm-chart__plot">${gridlines(kept, money)}
       ${plotSvg(keptLabel, band + each(marks, m => dropLine(m.toAnnual, axisTop)) + `<path class="bm-chart__line" d="${path}"></path>`)}${pins}</div>

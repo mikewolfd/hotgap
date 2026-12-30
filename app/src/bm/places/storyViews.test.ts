@@ -98,7 +98,11 @@ it("uses the selected pay range, one second line, permanent endpoints, and disti
   expect(cmpHtml).toContain("places-compare-gap");
   expect(cmpHtml).toContain("$4,052/mo in Texas vs. $2,922/mo in Colorado.");
   expect(cmpHtml).toContain("Texas has an adult health-coverage gap ($5k–$26k), while Colorado covers adults on Medicaid to $37k.");
-  expect(cmpHtml.match(/bar balance-billing/g)).toHaveLength(1);
+  expect(cmpHtml).toContain("participating providers cannot bill where rules bar balance-billing");
+  expect(cmpHtml.match(/bar balance-billing/g)).toHaveLength(2);
+  // Single-state CO Quick summary surfaces the modeled child care copay caveat upfront.
+  const coSingleHtml = renderStoryMain(story(["CO"]), opts);
+  expect(coSingleHtml).toContain("(after $1,662/mo modeled child care; copay may be less)");
   // National H1 drops the double-meaning * and places * only on NC* and WV*, plus * legend in #raise key.
   const countryHtml = renderStoryMain(country, opts);
   expect(countryHtml).toContain("In 45 of 49 places, child care help ends in a sharp drop as pay rises.");

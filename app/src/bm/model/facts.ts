@@ -570,21 +570,21 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
       fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours keeps the most without hitting the drop: about ${money(avoidsDrop.keepsMonthly)} a month.`,
     } : !recoverPoint ? {
       key: "hours.cliffAvoidNoRecoverLead",
-      params: { wage: params.wage, avoidHours: avoidsDrop.hours, avoidKept: money(avoidsDrop.keepsMonthly), fromHours: nowPoint.hours, last: lastHours, hasRange: nowPoint.hours < lastHours ? "yes" : "no", best: params.best, bestHours: best.hours, hasCare },
-      fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours averages about ${money(avoidsDrop.keepsMonthly)} a month all-in without hitting the drop (${nowPoint.hours < lastHours ? `more than ${nowPoint.hours} to ${lastHours} hours` : `more than ${nowPoint.hours} hours`}; the highest shown is ${params.best} at ${best.hours} hours${hasCareBill ? ", assuming fixed child care costs" : ""}).`,
+      params: { wage: params.wage, avoidHours: avoidsDrop.hours, avoidKept: money(avoidsDrop.keepsMonthly), fromHours: nowPoint.hours, last: lastHours, hasRange: nowPoint.hours < lastHours ? "yes" : "no", best: params.best, bestHours: best.hours },
+      fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours averages about ${money(avoidsDrop.keepsMonthly)} a month all-in without hitting the drop (${nowPoint.hours < lastHours ? `more than ${nowPoint.hours} to ${lastHours} hours` : `more than ${nowPoint.hours} hours`}; the highest shown is ${params.best} at ${best.hours} hours).`,
     } : recoverPoint.hours > nowPoint.hours + 1 ? {
       key: "hours.cliffAvoidLead",
-      params: { wage: params.wage, avoidHours: avoidsDrop.hours, avoidKept: money(avoidsDrop.keepsMonthly), fromHours: nowPoint.hours, toHours: recoverPoint.hours - 1, recoverHours: recoverPoint.hours, straight: overtime ? "no" : "yes", hasCare },
-      fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours averages about ${money(avoidsDrop.keepsMonthly)} a month all-in without hitting the drop (more than ${nowPoint.hours} to ${recoverPoint.hours - 1} hours; reaching higher takes ${recoverPoint.hours}+ hours${overtime ? "" : " at straight-time pay"}${hasCareBill ? ", assuming fixed child care costs" : ""}).`,
+      params: { wage: params.wage, avoidHours: avoidsDrop.hours, avoidKept: money(avoidsDrop.keepsMonthly), fromHours: nowPoint.hours, toHours: recoverPoint.hours - 1, recoverHours: recoverPoint.hours, straight: overtime ? "no" : "yes" },
+      fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours averages about ${money(avoidsDrop.keepsMonthly)} a month all-in without hitting the drop (more than ${nowPoint.hours} to ${recoverPoint.hours - 1} hours; reaching higher takes ${recoverPoint.hours}+ hours${overtime ? "" : " at straight-time pay"}).`,
     } : {
       key: "hours.cliffAvoidNoCareLead",
-      params: { wage: params.wage, avoidHours: avoidsDrop.hours, avoidKept: money(avoidsDrop.keepsMonthly), recoverHours: recoverPoint.hours, straight: overtime ? "no" : "yes", hasCare },
-      fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours averages about ${money(avoidsDrop.keepsMonthly)} a month all-in without hitting the drop (reaching higher takes ${recoverPoint.hours}+ hours${overtime ? "" : " at straight-time pay"}${hasCareBill ? ", assuming fixed child care costs" : ""}).`,
+      params: { wage: params.wage, avoidHours: avoidsDrop.hours, avoidKept: money(avoidsDrop.keepsMonthly), recoverHours: recoverPoint.hours, straight: overtime ? "no" : "yes" },
+      fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours averages about ${money(avoidsDrop.keepsMonthly)} a month all-in without hitting the drop (reaching higher takes ${recoverPoint.hours}+ hours${overtime ? "" : " at straight-time pay"}).`,
     }
     : (lo === hi || risingToEdge) && atCap === "over40" && internalDropHours !== null ? {
       key: "hours.singleBestDropLead",
-      params: { ...params, dropHours: internalDropHours, atTop, hasCare },
-      fallback: `At ${params.wage}/hr, a drop hits right past ${internalDropHours} hours; all-in reaches about ${params.best} at ${best.hours} hours${best.hours === lastHours ? ` (the top of this chart${hasCareBill ? ", assuming fixed child care costs" : ""})` : hasCareBill ? " (assuming fixed child care costs)" : ""}.`,
+      params: { ...params, dropHours: internalDropHours, atTop },
+      fallback: `At ${params.wage}/hr, a drop hits right past ${internalDropHours} hours; all-in reaches about ${params.best} at ${best.hours} hours${best.hours === lastHours ? " (the top of this chart)" : ""}.`,
     }
     : lo === hi || risingToEdge ? {
     key: "hours.singleBestLead", params: { ...params, first: firstHours, last: lastHours, atCap },
@@ -663,7 +663,7 @@ function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
         : { key: "unclaimed.title", params: { who, program: name, amount: money(monthlyAmount) },
           fallback: `Help ${who === "self" ? "you" : "they"} may not be getting: ${name} (about ${money(monthlyAmount)}/mo)` },
       detail: program === "wic" && surface === "helper"
-        ? { key: "unclaimed.detailNowWicHelper", fallback: "At today's pay; SNAP, Medicaid, or TANF may show income is within the limit." }
+        ? { key: "unclaimed.detailNowWicHelper", fallback: "At today's pay; getting SNAP, Medicaid, or TANF can already meet WIC's income limit." }
         : { key: "unclaimed.detailNow", fallback: "At today's pay; check before or after a raise." },
     });
   }
@@ -955,7 +955,7 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
         paycheckDir, paycheck: money(Math.abs(compared.paycheckDeltaMonthly)),
         refundDir, refund: money(Math.abs(compared.refundDeltaAnnual)),
       },
-      fallback: `This model only has ${STATE_NAMES[stateCode] ?? stateCode}'s entry limit for new applicants. Under that lower limit, losing ${careNameEn} (${money(careLoss)}/mo) leaves ${subject} ${gain < 0 ? `about ${money(Math.abs(gain))}/mo behind all-in` : gain > 0 ? `about ${money(gain)}/mo ahead all-in` : "about even all-in"} (${compared.paycheckDeltaMonthly < 0 ? `${money(Math.abs(compared.paycheckDeltaMonthly))} less each month` : compared.paycheckDeltaMonthly > 0 ? `${money(compared.paycheckDeltaMonthly)} more each month` : "about the same each month"}${compared.refundDeltaAnnual !== 0 ? `, ${money(Math.abs(compared.refundDeltaAnnual))} ${compared.refundDeltaAnnual < 0 ? "less" : "more"} in yearly refundable tax credits` : ""}).`,
+      fallback: `This model only has ${STATE_NAMES[stateCode] ?? stateCode}'s entry limit for new applicants. Under that lower limit, losing today's ${careNameEn} (${money(careLoss)}/mo) along with other benefit shifts leaves ${subject} ${gain < 0 ? `about ${money(Math.abs(gain))}/mo behind all-in` : gain > 0 ? `about ${money(gain)}/mo ahead all-in` : "about even all-in"} (${compared.paycheckDeltaMonthly < 0 ? `${money(Math.abs(compared.paycheckDeltaMonthly))} less each month` : compared.paycheckDeltaMonthly > 0 ? `${money(compared.paycheckDeltaMonthly)} more each month` : "about the same each month"}${compared.refundDeltaAnnual !== 0 ? `, ${money(Math.abs(compared.refundDeltaAnnual))} ${compared.refundDeltaAnnual < 0 ? "less" : "more"} in yearly refundable tax credits` : ""}).`,
     };
     const snapStillDrops = snapDelta <= -100;
     const creditsStillDrop = compared.refundDeltaAnnual <= -500;
@@ -963,25 +963,25 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       additionalDetails.push({
         key: "verdict.gapStillDropsBoth",
         params: { who, snap: snapName },
-        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop, though ${snapNameEn} and yearly refundable tax credits still drop here.`,
+        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that sudden cutoff, though copays, ${snapNameEn}, and yearly refundable tax credits still shift here.`,
       });
     } else if (snapStillDrops) {
       additionalDetails.push({
         key: "verdict.gapStillDropsSnap",
         params: { who, snap: snapName },
-        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop, though ${snapNameEn} still drops here.`,
+        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that sudden cutoff, though copays and ${snapNameEn} still shift here.`,
       });
     } else if (creditsStillDrop) {
       additionalDetails.push({
         key: "verdict.gapStillDropsCredits",
         params: { who },
-        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop, though yearly refundable tax credits still drop here.`,
+        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that sudden cutoff, though copays and yearly refundable tax credits still shift here.`,
       });
     } else {
       additionalDetails.push({
         key: "verdict.gapStillDropsCare",
         params: { who },
-        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop.`,
+        fallback: `Enrolled families can earn more; if continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that sudden cutoff, though copays can still rise with pay.`,
       });
     }
     if (compared.isHeavy && target.hoursPerWeek > 40) {
@@ -1065,7 +1065,7 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
     const grossMonthlyNow = (a.lines.find(l => l.id === "pay")?.monthly ?? 0) + (a.lines.find(l => l.id === "spousePay")?.monthly ?? 0);
     const careCap = !opts.enrolledGap && !setup.userEnteredChildcare && careBillNow > 0 && careHelpNow > 0 && grossMonthlyNow > 0 && netCareNow > grossMonthlyNow * 0.1;
     const careCapFlag = careCap ? "yes" : "no";
-    const careNoteEn = careCap ? "modeled care; copay may be less" : "child care";
+    const careNoteEn = careCap ? "modeled child care; copay may be less" : "child care";
     detail = a.foodAidMonthly > 0
       ? netCareNow > 0
         ? { key: "verdict.nowAverageSplitCare",

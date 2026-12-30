@@ -137,7 +137,8 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(dcSingle3).toContain("$46k–$66k");
   expect(dcSingle3).toContain("<th>WIC</th>".replace("<th>", '<th scope="row">'));
   expect(dcSingle3).toContain("net of the child care help change");
-  expect(dcSingle3).toContain("at fixed full-time child care, the monthly change would be");
+  expect(dcSingle3).toContain("Once at 40 hours ($38,000 to $67,000, with full-time child care fixed), the monthly change is −$341.");
+  expect(dcSingle3).not.toContain("monthly change would be −$9");
   expect(dcSingle3).toContain("Print District brief");
   expect(dcSingle3).toContain("working-age single-adult households with 3 children under 18 (any ages) in Washington, DC (2024 ACS)");
   const single0 = renderProfileMain(profile("CO", "single-0"), opts);
@@ -145,6 +146,8 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(single0).toContain("ABAWD");
   expect(single0).toContain("age 30");
   expect(single0).toContain("400% poverty-line");
+  expect(single0).toContain("minus taxes and health premiums.");
+  expect(single0).not.toContain("minus taxes, health premiums, and child care");
   expect(single0).not.toContain("No child care help");
   expect(single0).toContain("Rent, groceries beyond food aid");
   expect(single0).not.toContain("is bundled");
@@ -159,7 +162,8 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(coProfile).toContain("Net drop/mo");
   expect(coProfile).toContain("places-profile-answer-detail");
   expect(coProfile).toContain("/mo averaged from yearly tax credits");
-  expect(coProfile).toContain("modeled child care above the provider cap");
+  expect(coProfile).toContain("modeled child care, mostly above the provider cap");
+  expect(coProfile).toContain("Once at 40 hours ($32,000 to $56,000, with full-time child care fixed), the monthly change is");
   expect(coProfile).toContain("places-bar-mark");
   expect(coProfile).toContain("bar balance-billing");
   const figHtml = coProfile.split("<div class=\"bm-profile-grid\">")[0];
@@ -173,7 +177,7 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(coProfile).toContain("Working-age single-adult households with 2 children under 18 (any ages)");
   expect(coProfile).toContain("Congress and state law");
   expect(coProfile).toContain("(2× poverty line)");
-  expect(coProfile).toContain("5-percentage-point Census earnings bands");
+  expect(coProfile).toContain("Conservative survey-margin bound (from Census percentiles):");
   expect(coProfile).toContain("Statewide participation across all qualifying households");
   expect(coProfile).toContain("34 to 40 hours/week at Colorado's $15.16/hr minimum wage (to $31,533/yr, adding $399/mo in prorated child care costs)");
   expect(coProfile).not.toContain("from part-time to full-time");

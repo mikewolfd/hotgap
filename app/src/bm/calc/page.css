@@ -63,6 +63,7 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 .calc-setup__cards, .calc-setup__drawer { margin-bottom: var(--bm-space-4); }
 .calc-setup__cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24em), 1fr)); align-items: start; }
 .calc-setup .bm-row:has(.bm-field) { align-items: start; }
+.calc-setup .bm-row:has(.bm-field):not(:has(.bm-error:not(:empty))) { align-items: end; }
 .calc-setup__checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr)); gap: var(--bm-space-2); align-items: start; }
 .calc-medicare-gate,
 .calc-spouse-pay {

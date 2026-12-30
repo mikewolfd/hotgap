@@ -483,7 +483,7 @@ export function renderCcdfGapNotice(facts: VerdictFacts, t = bmT, print = false,
 }
 
 export function renderHowItsMade(facts: VerdictFacts, t = bmT): string {
-  const keys = ["method.kept", "method.monthly", "method.taxCredits"];
+  const keys = [facts.stopScreen.hasChildren ? "method.kept" : "method.keptNoKids", "method.monthly", "method.taxCredits"];
   if (facts.meta.ccdfMode === "continuing" && !facts.ccdfModelGap) keys.push("method.careLimit");
   keys.push("method.gridStep", "footer.estimate");
   return each(keys, key => `<p>${esc(t(key))}</p>`);

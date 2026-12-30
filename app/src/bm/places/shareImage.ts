@@ -3,7 +3,7 @@ import { listOf, money } from "../../lib/format.js";
 import { formatOfADollar, renderMessage, type BmTranslator, type StoryViewModel } from "../model/index.js";
 import { each, esc, onScale, payTickValues, when } from "../shared/html.js";
 import {
-  assumptions, centsExample, cleanPlaces, dropSummary, familyLabel, hasCare, helpPath, layOut,
+  assumptions, centsExample, cleanPlaces, dropSummary, familyLabel, hasCare, helpPath, keptMethodKey, layOut,
   mapNote, mapSeries, raiseScale, rulesLine, thousands,
 } from "./storyViews.js";
 import { TILES } from "./tiles.js";
@@ -121,8 +121,8 @@ export function buildShareSvg(vm: StoryViewModel, opts: BuildShareSvgOptions = {
   const about = [family, country ? t("places.counties") : listOf(states.map(s => s.where)),
     map ? mapNote(vm, t) : vm.mode === "pair" ? t("places.lines", { first: states[0].name, second: states[1].name }) : ""].filter(Boolean).join(" · ");
   const howToRead = t("places.howToRead") + (vm.nationalCounts.cutOffSoonerCount > 0 ? " " + t("places.howToReadNewLimit") : "");
-  const notes = [map && hasCare(vm.familyId) ? howToRead : t("method.kept"),
-    assumptions(vm.familyId, country || states.length > 1 ? undefined : states[0].ccdfModelStatus, t),
+  const notes = [map && hasCare(vm.familyId) ? howToRead : t(keptMethodKey(vm.familyId)),
+    assumptions(vm.familyId, country || states.length > 1 ? undefined : states[0].ccdfModelStatus, t, country || states.length > 1 ? undefined : states[0].code),
     hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && (map || raise ? "*" : "") + t(gaps.length > 1 ? "programs.ccdfModelGapMulti" : "programs.ccdfModelGap", { state: listOf(gaps) }),
     raise && centsExample(vm.raise, t), t("places.imageEstimate"), rules].filter(Boolean).join(" ");
   const titles = wrap(title, 40), context = wrap(about, 64), footnotes = wrap(notes, 74);

@@ -394,7 +394,7 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, spousePay = 
           taxNote, gapNote,
           firstEnd: renderMessage(endingWords(a), t), secondEnd: renderMessage(endingWords(b), t),
         },
-        fallback: `${money(monthly(a, pay))}/mo in ${a.name} vs. ${money(monthly(b, pay))}/mo in ${b.name}. Child care after help is modeled at ${money(expense(a))}/mo in ${a.name} (of ${money(billA)} market rate${capGapA ? ", including any modeled gap above the state payment cap" : ""}) and ${money(expense(b))}/mo in ${b.name} (of ${money(billB)} market rate${capGapB ? ", including any modeled gap above the state payment cap" : ""}). Help ${endingWords(a).fallback} in ${a.name}; it ${endingWords(b).fallback} in ${b.name}.${taxNoteEn}${gapNoteEn}` }
+        fallback: `${money(monthly(a, pay))}/mo in ${a.name} vs. ${money(monthly(b, pay))}/mo in ${b.name}. Child care after help is modeled at ${money(expense(a))}/mo in ${a.name} (of ${money(billA)} market rate${capGapA ? "; includes market-vs-cap gaps that participating providers cannot bill where rules bar balance-billing" : ""}) and ${money(expense(b))}/mo in ${b.name} (of ${money(billB)} market rate${capGapB ? "; includes market-vs-cap gaps that participating providers cannot bill where rules bar balance-billing" : ""}). Help ${endingWords(a).fallback} in ${a.name}; it ${endingWords(b).fallback} in ${b.name}.${taxNoteEn}${gapNoteEn}` }
       : { key: "places.pairEnds", params: { first: a.name, second: b.name, monthlyA: money(monthly(a, pay)), monthlyB: money(monthly(b, pay)), a: renderMessage(endingWords(a), t), b: renderMessage(endingWords(b), t), gapNote },
       fallback: `${money(monthly(a, pay))}/mo in ${a.name} vs. ${money(monthly(b, pay))}/mo in ${b.name}. In ${a.name}, child care help ${endingWords(a).fallback}. In ${b.name}, it ${endingWords(b).fallback}.${gapNoteEn}` },
   };
@@ -438,14 +438,24 @@ export function buildStoryViewModel(input: {
   const spousePay = archetypeSpousePay(archetypeById(familyId));
   const pair = mode === "pair" ? pairFacts(shown, chartAxisTop, spousePay, t) : null;
   const s = shown[0], pay = money(STORY_COMPARE_PAY);
+  const singleCapOop = s && !noCare ? (() => {
+    const pt = pointAt(s, STORY_COMPARE_PAY);
+    const bill = perMonth(pt.childcareBill ?? 0);
+    const care = perMonth(pt.programs.childcare ?? 0);
+    const oop = perMonth((pt.childcareBill ?? 0) - (pt.programs.childcare ?? 0));
+    return bill > 0 && care > 0 && oop > ((STORY_COMPARE_PAY + spousePay) / 12) * 0.1 ? oop : 0;
+  })() : 0;
   const finding: StoryViewModel["finding"] = pair?.finding ?? {
     leadMonthly: 0, aheadCode: null, behindCode: null,
     title: noCare ? raise.title : s ? { key: "places.singleTitle", params: { state: s.name, ending: renderMessage(endingWords(s), t) },
       fallback: `In ${s.name}, child care help ${endingWords(s).fallback}.` }
       : { key: "places.countryTitle", params: { stops: nationalCounts.stopsAllAtOnce, total: nationalCounts.modeledJurisdictions },
       fallback: `In ${nationalCounts.stopsAllAtOnce} of ${nationalCounts.modeledJurisdictions} places, child care help ends in a sharp drop as pay rises.` },
-    detail: s ? { key: "places.singleDetail", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where },
-      fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.` }
+    detail: s ? (singleCapOop > 0
+      ? { key: "places.singleDetailCareCap", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where, care: money(singleCapOop) },
+        fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where} (after ${money(singleCapOop)}/mo modeled child care; copay may be less).` }
+      : { key: "places.singleDetail", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where },
+        fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.` })
       : noCare ? raise.detail : { key: "places.countryDetail", params: { bigDropCount: nationalCounts.over1000DropCount, statesCount: Math.max(0, nationalCounts.modeledJurisdictions - (modeledStates.some(st => st.code === "DC") ? 1 : 0)), total: nationalCounts.modeledJurisdictions, gaps: entryGapCount },
       fallback: `${nationalCounts.over1000DropCount ? `In ${nationalCounts.over1000DropCount} of those ${nationalCounts.modeledJurisdictions}, a $1,000 yearly raise can cost over $1,000 a month. ` : ""}${entryGapCount ? `Covers ${Math.max(0, nationalCounts.modeledJurisdictions - (modeledStates.some(st => st.code === "DC") ? 1 : 0))} states and DC at continuing limits for already-enrolled families; NC* and WV* are shown at lower entry limits for new applicants. ` : ""}Many counties have waiting lists.` },
   };

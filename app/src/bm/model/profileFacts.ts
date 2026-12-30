@@ -271,7 +271,7 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
   if (below?.value != null && below.threshold.value !== null) {
     const span = below.sensitivityRange;
     rows.push(textRow(t?.("profile.shareBelow", { amount: money(below.threshold.value) }) ?? `Share earning below ${money(below.threshold.value)} (2× poverty line)`, percent(below.value),
-      span ? t?.("profile.sensitivity", { low: percent(span[0]), high: percent(span[1]) }) ?? `Rounded to 5-percentage-point Census earnings bands: ${percent(span[0])} to ${percent(span[1])}` : undefined));
+      span ? t?.("profile.sensitivity", { low: percent(span[0]), high: percent(span[1]) }) ?? `Conservative survey-margin bound (from Census percentiles): ${percent(span[0])} to ${percent(span[1])}` : undefined));
   }
   const hasKids = kids > 0;
   notes.push({
@@ -675,14 +675,14 @@ export function buildStateProfileViewModel(input: {
       return foodAtLo > 0 && creditsAtLo > 0
         ? { key: "profile.leftCashShortDetailBoth",
           params: { food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent), hasCareCap, careOop },
-          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care above the provider cap)` : ""}.` }
+          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care, mostly above the provider cap)` : ""}.` }
         : foodAtLo > 0
         ? { key: "profile.leftCashShortDetailFood",
           params: { food: money(foodAtLo), amount: money(afterRent), hasCareCap, careOop },
-          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care above the provider cap)` : ""}.` }
+          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care, mostly above the provider cap)` : ""}.` }
         : { key: "profile.leftCashShortDetailCredits",
           params: { credits: money(creditsAtLo), amount: money(afterRent), hasCareCap, careOop },
-          fallback: `Counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care above the provider cap)` : ""}.` };
+          fallback: `Counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care, mostly above the provider cap)` : ""}.` };
     })()
     : null;
   const enough = card(0, "partial", samples.map(p => {
@@ -733,8 +733,12 @@ export function buildStateProfileViewModel(input: {
   const climbRows = [{ label: t?.("profile.extra") ?? "Extra pay", change: extra }, ...changes.filter(m => m.change).sort((a, b) => a.change - b.change),
     { label: t?.("profile.netChange") ?? "Change in money kept", change: gain }];
   const careChanged = monthlyDelta(hi.childcareBill ?? 0, lo.childcareBill ?? 0) !== 0;
-  const fixedFullTimeGain = gain + netCareIncrease;
-  const showFixedCareGain = gain < 0 && careHelpDelta >= 0 && netCareIncrease > 0 && Math.abs(gain) - netCareIncrease <= 50;
+  const fullTimePoint = careChanged && rampFromHours !== null && careBillIncrease > 0
+    ? points.find(p => p.earnings > lineAnnual && p.earnings < twiceAnnual && (p.childcareBill ?? 0) >= (hi.childcareBill ?? 0) - 12) ?? null
+    : null;
+  const fullTimeGain = fullTimePoint ? monthlyDelta(fullTimePoint.netIncome, hi.netIncome) : null;
+  const fullDir = fullTimeGain === null || fullTimeGain === 0 ? "even" : fullTimeGain > 0 ? "up" : "down";
+  const fullSignedEn = fullTimeGain === null ? "$0" : fullTimeGain === 0 ? "$0" : `${fullTimeGain > 0 ? "+" : "−"}${money(Math.abs(fullTimeGain))}`;
   const climbCareNote: BmMessage | null = careChanged
     ? (rampFromHours !== null && careBillIncrease > 0
       ? {
@@ -744,10 +748,13 @@ export function buildStateProfileViewModel(input: {
           bill: money(careBillIncrease),
           hasNet: careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? "yes" : "no",
           net: money(netCareIncrease),
-          hasFixed: showFixedCareGain ? "yes" : "no",
-          fixed: money(fixedFullTimeGain),
+          hasFullTime: fullTimePoint !== null ? "yes" : "no",
+          fullFrom: fullTimePoint ? money(fullTimePoint.earnings) : "$0",
+          fullTo: money(twiceAnnual),
+          fullDir,
+          fullChange: money(Math.abs(fullTimeGain ?? 0)),
         },
-        fallback: `Modeled work hours rise from about ${rampFromHours} to 40 hours/week here, adding ${money(careBillIncrease)}/mo in prorated child care costs${careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? ` (${money(netCareIncrease)}/mo net of the child care help change${showFixedCareGain ? `; at fixed full-time child care, the monthly change would be ${money(fixedFullTimeGain)}` : ""})` : ""}.`,
+        fallback: `Modeled work hours rise from about ${rampFromHours} to 40 hours/week here, adding ${money(careBillIncrease)}/mo in prorated child care costs${careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? ` (${money(netCareIncrease)}/mo net of the child care help change)` : ""}.${fullTimePoint ? ` Once at 40 hours (${money(fullTimePoint.earnings)} to ${money(twiceAnnual)}, with full-time child care fixed), the monthly change is ${fullSignedEn}.` : ""}`,
       }
       : { key: "profile.partTimeCareNote", fallback: "Child care cost rises as modeled work hours increase toward 40 hours/week." })
     : null;
