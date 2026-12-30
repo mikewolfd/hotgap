@@ -256,7 +256,7 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 }
 .calc-page .bm-footer { gap: var(--bm-space-1) var(--bm-space-4); }
 .calc-result .bm-table thead th { vertical-align: top; }
-@media (min-width: 1001px) and (min-height: 500px) {
+@media (min-width: 640px) and (min-height: 500px) {
   .calc-columns .calc-money-card {
     overflow: visible;
   }

@@ -143,24 +143,26 @@ test("only an explicit share or household navigation carries answers", async ({ 
   expect(new URL(page.url()).search).toBe(search);
 });
 
-test("caseworker side-by-side table headers stay sticky below the compare bar on desktop scroll", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await visit(page, "/caseworker" + citizen.slice(1) + "&compare=23.27");
-  const th = page.locator(".calc-money-card > .bm-table-scroll > .bm-table thead th").first();
-  await expect(th).toBeVisible();
-  await page.evaluate(() => {
-    const compare = document.getElementById("compare")!.getBoundingClientRect();
-    const table = document.querySelector(".calc-money-card > .bm-table-scroll > .bm-table")!.getBoundingClientRect();
-    window.scrollBy(0, table.top - compare.bottom + 240);
-  });
-  const pos = await page.evaluate(() => {
-    const compare = document.getElementById("compare")!.getBoundingClientRect();
-    const header = document.querySelector(".calc-money-card > .bm-table-scroll > .bm-table thead th")!.getBoundingClientRect();
-    const table = document.querySelector(".calc-money-card > .bm-table-scroll > .bm-table")!.getBoundingClientRect();
-    return { compareBottom: compare.bottom, headerTop: header.top, tableTop: table.top, tableBottom: table.bottom };
-  });
-  expect(pos.tableTop).toBeLessThan(pos.compareBottom - 100);
-  expect(pos.tableBottom).toBeGreaterThan(pos.compareBottom + 150);
-  expect(pos.headerTop).toBeGreaterThanOrEqual(pos.compareBottom - 2);
-  expect(pos.headerTop).toBeLessThanOrEqual(pos.compareBottom + 4);
+test("caseworker side-by-side table headers stay sticky below the compare bar on desktop and tablet scroll", async ({ page }) => {
+  for (const size of [{ width: 1280, height: 900 }, { width: 850, height: 900 }]) {
+    await page.setViewportSize(size);
+    await visit(page, "/caseworker" + citizen.slice(1) + "&compare=23.27");
+    const th = page.locator(".calc-money-card > .bm-table-scroll > .bm-table thead th").first();
+    await expect(th).toBeVisible();
+    await page.evaluate(() => {
+      const compare = document.getElementById("compare")!.getBoundingClientRect();
+      const table = document.querySelector(".calc-money-card > .bm-table-scroll > .bm-table")!.getBoundingClientRect();
+      window.scrollBy(0, table.top - compare.bottom + 240);
+    });
+    const pos = await page.evaluate(() => {
+      const compare = document.getElementById("compare")!.getBoundingClientRect();
+      const header = document.querySelector(".calc-money-card > .bm-table-scroll > .bm-table thead th")!.getBoundingClientRect();
+      const table = document.querySelector(".calc-money-card > .bm-table-scroll > .bm-table")!.getBoundingClientRect();
+      return { compareBottom: compare.bottom, headerTop: header.top, tableTop: table.top, tableBottom: table.bottom };
+    });
+    expect(pos.tableTop).toBeLessThan(pos.compareBottom - 100);
+    expect(pos.tableBottom).toBeGreaterThan(pos.compareBottom + 150);
+    expect(pos.headerTop).toBeGreaterThanOrEqual(pos.compareBottom - 2);
+    expect(pos.headerTop).toBeLessThanOrEqual(pos.compareBottom + 4);
+  }
 });
