@@ -215,7 +215,7 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
     if (cell.medianMoe90 !== null && !band) {
       const moe = money(cell.medianMoe90);
       notes.push({ key: "profile.moeBand", params: { moe }, fallback: `90% margin of error: plus or minus ${moe}.` });
-    } else if (cell.seZero) {
+    } else if (cell.medianMoe90 === null && !band && cell.seZero) {
       notes.push({ key: "profile.seZeroNote",
         fallback: "Survey replicate variance is zero in this sample cell, so the margin of error around the median could not be measured." });
     }
