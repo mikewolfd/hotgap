@@ -18,7 +18,8 @@ function clientText(text: string): string {
     .replace(/\bThey keep\b/g, "You keep")
     .replace(/\bshe keeps\b/g, "you keep")
     .replace(/\bShe keeps\b/g, "You keep")
-    .replace(/, le\b/g, ", te");
+    .replace(/, le\b/g, ", te")
+    .replace(/\ble$/g, "te");
 }
 
 function toClientMessage(msg: BmMessage): BmMessage {

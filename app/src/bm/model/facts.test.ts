@@ -350,7 +350,7 @@ it("translates whole messages with the exact catalog keys and arguments", () => 
     expect(vm.raise.title.key).toBe("places.raiseTitle");
     expect(vm.raise.detail.key).toBe("places.raiseDetail");
     expect(vm.provenance.citationText).not.toMatch(/⟦|\(CCDF\)/);
-    if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/child care help covers over half the bill/i);
+    if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/child care help stops all at once as pay rises/i);
   }
   check(buildStateProfileViewModel({ curve: evaluatedStateCurve("DC", "single-3"), familyId: "single-3",
     rulesMeta: { date: "2026", version: null }, monthlyRent: 1800, t }));
@@ -438,7 +438,7 @@ it("tracks county provenance, clusters adjacent drops, sums rounded food rows, a
   expect(stateOnly.compareOptions.some(o => o.label.key === "compare.keepsMoreAgain")).toBe(false);
 
   // NC single-2 at $18.27/hr clusters adjacent FNS + Subsidized Child Care drops into the full plunge.
-  const ncSetup = setupFromFlags({ state: "NC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true });
+  const ncSetup = setupFromFlags({ state: "NC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true, "ccdf-enrolled": true });
   const nc = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncSetup });
   expect(nc.nextDrop).not.toBeNull();
   expect(nc.nextDrop!.isChildcare).toBe(true);
@@ -467,11 +467,17 @@ it("tracks county provenance, clusters adjacent drops, sums rounded food rows, a
   const stateOnlyValid = validateSetup(stateOnlySetup);
   expect(stateOnlyValid.ok && stateOnlyValid.flags.county).toBeUndefined();
 
-  // NC entry-limit child care gap suppresses "Past the drop" compare pill.
+  // NC entry-limit child care gap suppresses "Past the drop" & uses warn tone for enrolled families,
+  // while explicit new applicants (ccdfEnrolled: false) still see the unhedged red entry-limit cliff.
   const ncDropWage = Math.ceil((nc.nextDrop!.toAnnual / 2080) * 100) / 100;
   const ncDrop = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncSetup, pick: { kind: "pay", amount: ncDropWage } });
   expect(ncDrop.ccdfModelGap?.status).toBe("entry_only_model_gap");
+  expect(ncDrop.headline.tone).toBe("warn");
   expect(ncDrop.compareOptions.some(o => o.label.key === "compare.keepsMoreAgain")).toBe(false);
+  const ncNewAppSetup = setupFromFlags({ state: "NC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true });
+  const ncNewAppDrop = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncNewAppSetup, pick: { kind: "pay", amount: ncDropWage } });
+  expect(ncNewAppDrop.headline.tone).toBe("bad");
+  expect(ncNewAppDrop.compareOptions.some(o => o.label.key === "compare.keepsMoreAgain")).toBe(true);
 
   // Heavy weeks with child care bill discloses fixed-care & yearly-credit caveat.
   const heavyCare = buildVerdictFacts({

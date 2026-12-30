@@ -97,13 +97,13 @@ it("exposes every conditional field, including continuing rules, status years an
   expect([...fields].sort()).toEqual([
     "zip", "state", "countyFips", "married", "childCount", "childAges", "medicare-stop", "payAmount", "payUnit",
     "hoursPerWeek", "heavyHours", "getsSnap", "getsChildcareSubsidy", "getsMedicaid", "getsWic", "getsHousing", "getsTanf",
-    "monthlyChildcare", "monthlyRent", "age", "spouseAge", "spouseAnnualEarnings", "ssdiMonthly", "childSupportMonthly",
+    "monthlyChildcare", "monthlyRent", "age", "spouseAge", "spouseAnnualEarnings", "childSupportMonthly",
     "unemploymentMonthly", "savings", "selfEmployed", "hasEmployerCoverage", "getsHeadStart", "getsEnergyAssistance",
     "heatInRent", "ccdfEnrolled", "youDisabled", "spouseDisabled", "childDisabled", "youStatus", "spouseStatus",
     "youYearsInUs", "spouseYearsInUs",
   ].sort());
-  // One extra count selector. Legacy earnings uses pay + year, and continue-anyway lives on the stop card.
-  expect(fields.size + 1).toBe(Object.keys(HOUSEHOLD_FLAGS).length);
+  // One extra count selector. Legacy earnings uses pay + year, continue-anyway lives on the stop card, and SSDI is screened in Card 2.
+  expect(fields.size + 2).toBe(Object.keys(HOUSEHOLD_FLAGS).length);
   expect(html).toContain("Full provider price before assistance");
   expect(render({ ...s, heavyHours: 50 })).toContain('id="setup-overtime"');
   expect(render(emptySetup())).not.toMatch(/setup-(spouse-age|ccdf-enrolled|years-in-us|childcare|overtime)"/);

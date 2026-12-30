@@ -155,12 +155,13 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
   const disabled = f["kids-disabled"]?.split(",");
   const annual = f.pay === undefined && f.earnings !== undefined;
   const hasHelp = complete || ["no-snap", "no-wic", "no-medicaid", "no-tanf"].some(k => Object.hasOwn(f, k));
+  const hasStopBenefit = !!(f["medicare-stop"] || Number(f.ssdi ?? 0) > 0);
   return {
     ...emptySetup(), zip, state, countyFips, countyName: countyFips ? countyName(countyFips) : null,
     married: !!f.married, childCount: childAges.length, childAges,
     childDisabled: childAges.map((_, i) => disabled?.[i]?.trim() === "1"),
-    medicareStop: f["medicare-stop"] || (complete ? false : null),
-    continueAnyway: !!(f["medicare-stop"] && f["continue-anyway"]),
+    medicareStop: hasStopBenefit || (complete ? false : null),
+    continueAnyway: !!(hasStopBenefit && f["continue-anyway"]),
     payAmount: f.pay ?? f.earnings ?? "", payUnit: annual ? "year" : (f.unit ?? "hour") as PayUnit,
     hoursPerWeek: numberOrNull(f.hours), heavyHours: numberOrNull(f["heavy-hours"]),
     getsSnap: hasHelp && !f["no-snap"], getsMedicaid: hasHelp && !f["no-medicaid"],
@@ -285,7 +286,7 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
     if (age == null || !Number.isInteger(age) || age < 0 || age > 17) badAge(i);
   }
   if (s.medicareStop === null) errors.push({ field: "medicareStop", message: {
-    key: "setup.errors.medicare", fallback: "Choose Yes or No for Medicare, SSI or Social Security retirement.",
+    key: "setup.errors.medicare", fallback: "Choose Yes or No for Medicare, SSI, SSDI, or Social Security retirement.",
   } });
   if (!s.confirmedCurrentHelp) errors.push({ field: "confirmedCurrentHelp", message: {
     key: "setup.q5Hint", fallback: "Check what the household already receives today.",

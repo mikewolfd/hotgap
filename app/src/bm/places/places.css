@@ -338,10 +338,18 @@
 
 .places-coverage-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--bm-space-1) var(--bm-space-2);
+}
+
+.places-coverage-head > span:first-child {
+  min-width: 0;
+}
+
+.places-coverage-head .places-bar-amount {
+  flex-shrink: 0;
 }
 
 .places-coverage-head small {
@@ -358,12 +366,27 @@
 }
 
 .places-marks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bm-space-1);
   margin: var(--bm-space-2) 0 var(--bm-space-5);
   padding: 0;
   list-style: none;
   color: var(--bm-drop);
   font-size: var(--bm-size-figure);
   font-weight: var(--bm-weight-semibold);
+}
+
+.places-marks li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--bm-space-2);
+}
+
+.places-brief-link {
+  padding-inline: 0;
+  text-align: left;
 }
 
 .places-mark {
@@ -425,10 +448,6 @@
   .places-root .bm-gains__span {
     min-width: var(--bm-space-1);
   }
-
-  .places-root .bm-chart__optional {
-    display: none;
-  }
 }
 
 @media (max-width: 1200px) {
@@ -476,9 +495,15 @@
 }
 
 @media (max-width: 28rem) {
-  .places-root :is(.bm-help-shapes__item, .bm-drops__item) {
+  .places-root .bm-drops__item {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--bm-space-1);
+  }
+
+  .places-root .bm-help-shapes__item {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    align-items: start;
+    gap: var(--bm-space-2);
   }
 
   .places-root .bm-chart__drop-labels > .bm-chart__drop-label {

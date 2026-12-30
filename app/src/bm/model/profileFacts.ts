@@ -1,6 +1,6 @@
 import {
-  archetypeById, archetypeSpousePay, childCoverageAt, evidenceBadge, fpl2026, heldByAdults, householdSize,
-  povertyRoad, PROGRAM_END_MIN, stateEmpiricalFor,
+  archetypeById, archetypeSpousePay, childCoverageAt, evidenceBadge, fpl2026, fullTimeEarningsAt, heldByAdults,
+  householdSize, hoursPerWeekAt, minWageFor, povertyRoad, PROGRAM_END_MIN, stateEmpiricalFor,
   type CurvePoint, type EmpiricalDatum, type ReachSummaryCell,
 } from "@hotgap/core";
 import { english, lastIndexMatching, money } from "./index.js";
@@ -42,6 +42,8 @@ export interface ProfileCallout {
   label: string;
   amountText: string;
   sublabel?: string;
+  countText?: string;
+  countVintage?: string;
 }
 
 export interface ProfileQuestionCard {
@@ -180,14 +182,19 @@ function participation(code: string, empirical: StateEmpiricalRecord | null, t?:
   rate("childAssistance", "Child care assistance", care, "care", care?.childrenServed && care.incomeEligibleChildren
     ? t?.("profile.served", { served: count(care.childrenServed), eligible: count(care.incomeEligibleChildren) })
       ?? `${count(care.childrenServed)} children served out of ${count(care.incomeEligibleChildren)} meeting the income test` : "");
-  if (co?.ccdfWaitlist.value != null) rows.push(textRow(t?.("profile.waiting") ?? "Children waiting or affected by a freeze",
-    count(co.ccdfWaitlist.value), co.ccdfWaitlist.vintage ?? undefined));
   const cost = co?.ccdfWaitlistCost;
-  const callout: ProfileCallout | null = cost?.value != null ? {
+  const hasWaitlistCost = cost?.value != null;
+  if (co?.ccdfWaitlist.value != null && !hasWaitlistCost) rows.push(textRow(t?.("profile.waiting") ?? "Children waiting or affected by a freeze",
+    count(co.ccdfWaitlist.value), co.ccdfWaitlist.vintage ?? undefined));
+  const callout: ProfileCallout | null = hasWaitlistCost ? {
     title: { key: "profile.waitlistCostTitle", fallback: "Reported cost to clear existing child care waitlist" },
     label: t?.("profile.cost") ?? "Estimated cost to serve children waiting or affected by a freeze",
-    amountText: money(cost.value),
+    amountText: money(cost.value!),
     sublabel: cost.vintage ?? undefined,
+    ...(co?.ccdfWaitlist.value != null ? {
+      countText: count(co.ccdfWaitlist.value),
+      countVintage: co.ccdfWaitlist.vintage ?? undefined,
+    } : {}),
   } : null;
   const notes: BmMessage[] = [];
   if (snap?.value === 100) notes.push({ key: "profile.snapCapNote",
@@ -371,6 +378,11 @@ export function buildStateProfileViewModel(input: {
   const careBillIncrease = monthlyDelta(lo.childcareBill ?? 0, hi.childcareBill ?? 0);
   const careHelpDelta = monthlyDelta(lo.programs.childcare ?? 0, hi.programs.childcare ?? 0);
   const netCareIncrease = Math.max(0, careBillIncrease - Math.max(0, careHelpDelta));
+  const minWage = minWageFor(code);
+  const rampFromHours = minWage && lineAnnual > 0 && lineAnnual < fullTimeEarningsAt(minWage)
+    ? Math.max(1, Math.min(39, Math.round(hoursPerWeekAt(lineAnnual, minWage))))
+    : null;
+  const wageLabel = minWage ? "$" + minWage.toFixed(2).replace(/\.00$/, "") : "";
   const lead: StateProfileViewModel["lead"] = {
     kind,
     title: main ? { key: "profile.dropLead", params: { state: name, pay: money(main.toAnnual), loss: money(main.lossMonthly), who },
@@ -386,33 +398,65 @@ export function buildStateProfileViewModel(input: {
       fallback: `For each extra dollar of pay, ${theWhoWord} ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))}.` }),
     careHoursNote: !main && share !== null && netCareIncrease >= 100
       ? (careHelpDelta < 0
-        ? { key: "profile.heroCareHoursGrossNote", params: { amount: money(careBillIncrease) },
-          fallback: `Includes ${money(careBillIncrease)}/mo more in child care costs as modeled hours rise from part-time to full-time.` }
-        : { key: "profile.heroCareHoursNote", params: { amount: money(netCareIncrease) },
-          fallback: `Includes ${money(netCareIncrease)}/mo more in out-of-pocket child care as modeled hours rise from part-time to full-time.` })
+        ? (rampFromHours !== null
+          ? { key: "profile.heroCareHoursGrossNoteWage", params: { amount: money(careBillIncrease), fromHours: rampFromHours, state: name, wage: wageLabel },
+            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage, adding ${money(careBillIncrease)}/mo in child care costs.` }
+          : { key: "profile.heroCareHoursGrossNote", params: { amount: money(careBillIncrease) },
+            fallback: `Includes ${money(careBillIncrease)}/mo more in child care costs as modeled hours rise from part-time to full-time.` })
+        : (rampFromHours !== null
+          ? { key: "profile.heroCareHoursNoteWage", params: { amount: money(netCareIncrease), fromHours: rampFromHours, state: name, wage: wageLabel },
+            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage, adding ${money(netCareIncrease)}/mo in out-of-pocket child care.` }
+          : { key: "profile.heroCareHoursNote", params: { amount: money(netCareIncrease) },
+            fallback: `Includes ${money(netCareIncrease)}/mo more in out-of-pocket child care as modeled hours rise from part-time to full-time.` }))
       : null,
   };
   const samples = [...new Set([lo, at(Math.max(points[0].earnings, 1.5 * fplAnnual - spousePay)), hi])];
   const high = Math.max(1, monthlyRent, ...samples.map(kept));
   const afterRent = kept(lo) - monthlyRent;
   const foodAtLo = perMonth(help(lo, "food")), creditsAtLo = perMonth(help(lo, "credits"));
+  const cashAfterRent = afterRent - foodAtLo - creditsAtLo;
+  const headlineListsBreakdown = hasKids && afterRent >= 0 && cashAfterRent < 0 && (foodAtLo > 0 || creditsAtLo > 0);
   const enoughNotes: BmMessage[] = [];
-  if (afterRent >= 0 && foodAtLo > 0 && creditsAtLo > 0) {
-    enoughNotes.push({
-      key: "profile.leftBreakdown", params: { food: money(foodAtLo), credits: money(creditsAtLo) },
-      fallback: `Includes ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.`,
-    });
-  } else if (afterRent >= 0 && foodAtLo > 0) {
-    enoughNotes.push({
-      key: "profile.leftBreakdownFood", params: { food: money(foodAtLo) },
-      fallback: `Includes ${money(foodAtLo)}/mo in restricted food aid.`,
-    });
-  } else if (afterRent >= 0 && creditsAtLo > 0) {
-    enoughNotes.push({
-      key: "profile.leftBreakdownCredits", params: { credits: money(creditsAtLo) },
-      fallback: `Includes ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.`,
-    });
+  if (!headlineListsBreakdown) {
+    if (foodAtLo > 0 && creditsAtLo > 0) {
+      enoughNotes.push({
+        key: "profile.leftBreakdown", params: { food: money(foodAtLo), credits: money(creditsAtLo) },
+        fallback: `Counts ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.`,
+      });
+    } else if (foodAtLo > 0) {
+      enoughNotes.push({
+        key: "profile.leftBreakdownFood", params: { food: money(foodAtLo) },
+        fallback: `Counts ${money(foodAtLo)}/mo in restricted food aid.`,
+      });
+    } else if (creditsAtLo > 0) {
+      enoughNotes.push({
+        key: "profile.leftBreakdownCredits", params: { credits: money(creditsAtLo) },
+        fallback: `Counts ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.`,
+      });
+    }
   }
+  const enoughAnswer: BmMessage = !hasKids
+    ? { key: afterRent >= 0 ? "profile.keptOver2Br" : "profile.keptUnder2Br",
+      params: { start, kept: money(kept(lo)), amount: money(Math.abs(afterRent)), rent: money(monthlyRent) },
+      fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(Math.abs(afterRent))} ${afterRent >= 0 ? "over" : "under"} typical 2-bedroom county rent of ${money(monthlyRent)}).` }
+    : headlineListsBreakdown
+    ? (foodAtLo > 0 && creditsAtLo > 0
+      ? { key: "profile.leftCashShort",
+        params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent) },
+        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)} in restricted food aid and ${money(creditsAtLo)} in yearly tax credits leaves ${money(afterRent)} a month.` }
+      : foodAtLo > 0
+      ? { key: "profile.leftCashShortFood",
+        params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), food: money(foodAtLo), amount: money(afterRent) },
+        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)} in restricted food aid leaves ${money(afterRent)} a month.` }
+      : { key: "profile.leftCashShortCredits",
+        params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), credits: money(creditsAtLo), amount: money(afterRent) },
+        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(creditsAtLo)} in yearly tax credits leaves ${money(afterRent)} a month.` })
+    : afterRent >= 0 && (foodAtLo > 0 || creditsAtLo > 0)
+    ? { key: "profile.leftAllIn", params: { start, amount: money(afterRent), who },
+      fallback: `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent (including food aid and 1/12 of yearly tax credits).` }
+    : { key: afterRent >= 0 ? "profile.left" : "profile.short", params: { start, amount: money(Math.abs(afterRent)), who },
+      fallback: afterRent >= 0 ? `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent.`
+      : `${startingPay}, ${theWhoWord} falls ${money(-afterRent)} short of rent each month.` };
   const enough = card(0, "partial", samples.map(p => {
     const keptNow = Math.max(0, kept(p));
     const rent = Math.min(keptNow, monthlyRent);
@@ -421,20 +465,10 @@ export function buildStateProfileViewModel(input: {
     else if (keptNow < monthlyRent) segments.push([100 * keptNow / high, 100 * monthlyRent / high, "drop"]);
     return { label: money(p.earnings), amountText: money(kept(p) - monthlyRent), segments };
   }), {
-    answer: !hasKids
-      ? { key: afterRent >= 0 ? "profile.left2Br" : "profile.short2Br", params: { start, amount: money(Math.abs(afterRent)) },
-        fallback: afterRent >= 0 ? `${startingPay}, this household has ${money(afterRent)} left each month after typical 2-bedroom rent.`
-        : `${startingPay}, this household falls ${money(-afterRent)} short of typical 2-bedroom rent each month.` }
-      : afterRent >= 0 && (foodAtLo > 0 || creditsAtLo > 0)
-      ? { key: "profile.leftAllIn", params: { start, amount: money(afterRent), who },
-        fallback: `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent (including food aid and 1/12 of yearly tax credits).` }
-      : { key: afterRent >= 0 ? "profile.left" : "profile.short", params: { start, amount: money(Math.abs(afterRent)), who },
-        fallback: afterRent >= 0 ? `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent.`
-        : `${startingPay}, ${theWhoWord} falls ${money(-afterRent)} short of rent each month.` },
+    answer: enoughAnswer,
     notes: enoughNotes,
-    missingNotes: [missing(hasKids ? "budget" : "budgetNoCare", hasKids
-      ? "Includes pay, child care help, food aid, cash help, and 1/12 of annual refundable tax credits, minus taxes, premiums, child care, and rent. Groceries beyond food aid, transit, utilities, and other bills come out of what's left."
-      : "Includes pay, food aid, cash help, and 1/12 of annual refundable tax credits, minus taxes, premiums, and rent. Groceries beyond food aid, transit, utilities, and other bills come out of what's left.")],
+    missingNotes: [missing(hasKids ? "budget" : "budgetNoCare",
+      "Groceries beyond food aid, transit, utilities, and other bills come out of what's left.")],
   });
   const breakdown = kinds.map(k => ({ k, amount: perMonth(help(lo, k)) })).filter(h => h.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = breakdown.reduce((n, h) => n + h.amount, 0);

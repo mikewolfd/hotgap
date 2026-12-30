@@ -49,7 +49,8 @@ export function renderNotCountedBanner(facts: VerdictFacts, t = bmT, print = fal
   if (!facts.notCountedBanner) return "";
   const help = print || compact ? "" : `<span class="calc-not-counted__help">${esc(t("verdict.notCountedHelp"))}
     <a href="tel:18669687842">${esc(t("stop.wipaShort"))}</a>,
-    <a href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a></span>`;
+    <a href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a>,
+    <a href="tel:18007721213">${esc(t("stop.ssaShort"))}</a></span>`;
   return `<div class="calc-not-counted" role="note"><p>${esc(t("verdict.notCounted"))}</p>${help}</div>`;
 }
 
@@ -165,7 +166,7 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
   const snapTarget = facts.compared?.snapshot ?? facts.now;
   const spouseAnnual = snapTarget.receipt.lines.find(l => l.id === "spousePay")?.annual ?? 0;
   const modeledMonthlyPay = money(Math.round((snapTarget.annualPay + spouseAnnual) / 12));
-  const list = each(rules, rule => {
+  const renderRuleItem = (rule: ReportingRuleItem) => {
     const deadlineKey = rule.windowDays === 10 && rule.windowStarts === "month_end" ? "reports.deadlines.month10"
       : rule.program === "childcare" && rule.windowDays === 10 ? "reports.deadlines.care10"
       : rule.windowDays === 10 ? "reports.deadlines.days10"
@@ -186,7 +187,16 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
       ? " " + t(helperTone ? "reports.checkedZeroHelper" : "reports.checkedZero") : "";
     const extraAsk = !print ? `<span class="bm-table__note">${esc(t(askKey, { question: question(rule, anon, t) }))}</span>` : "";
     return `<li class="bm-reports__item">${name}<span>${esc(baseText + snapExtra + smiExtra + zeroExtra)}${extraAsk}</span></li>`;
-  });
+  };
+  const isChangeRule = (rule: ReportingRuleItem) =>
+    rule.program === "medicaid" || rule.program === "chip" || rule.program === "aca" || rule.program === "tanf" || rule.program === "ssi" || rule.program === "ssdi";
+  const changeRules = rules.filter(isChangeRule);
+  const thresholdRules = rules.filter(r => !isChangeRule(r));
+  const list = each(rules, renderRuleItem);
+  const groupedList = !print && changeRules.length > 0 && thresholdRules.length > 0
+    ? `<h3 class="calc-report-group">${esc(t("reports.groupChangeRules"))}</h3><ul class="bm-reports" role="list">${each(changeRules, renderRuleItem)}</ul>` +
+      `<h3 class="calc-report-group">${esc(t("reports.groupThresholdRules"))}</h3><ul class="bm-reports" role="list">${each(thresholdRules, renderRuleItem)}</ul>`
+    : when(list, `<ul class="bm-reports" role="list">${list}</ul>`);
   const floorNote = t("reports.federalFloorNote");
   const floor = rules.some(r => r.scope === "federal_floor") ? esc(neutralize ? neutralizeAnon(floorNote) : floorNote) : "";
   const acaRule = rules.find(r => r.program === "aca");
@@ -204,7 +214,7 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
     ${when(list, `<ul class="bm-reports" role="list">${list}</ul>`)}
     <p>${floor}${when(floor && marketplace, " ")}${marketplace}${when(floor || marketplace, " ")}${officeLinks(office, t, true)}. ${ask}</p></section>`;
   return card(title, `<div class="bm-card__body">
-    ${when(list, `<ul class="bm-reports" role="list">${list}</ul>`)}${when(floor, `<p class="bm-caption">${floor}</p>`)}
+    ${groupedList}${when(floor, `<p class="bm-caption">${floor}</p>`)}
     ${when(marketplace, `<p class="bm-caption">${marketplace}</p>`)}
     ${scopeLead}<div class="bm-row">${officeLinks(office, t, false, false, true)}</div></div>`);
 }
@@ -335,10 +345,17 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
     // An offer observed only at today's pay is not a known end point.
     const end = p.lastsPastAxis ? "→" : could || !to ? "" : tickMoney(p.untilAnnual, "year");
     const variant = off ? " bm-programs__bar--off" : could ? " bm-programs__bar--could" : "";
+    const barsHtml = p.segments && p.segments.length > 1
+      ? each(p.segments, seg => {
+        const segTo = onScale(seg.untilAnnual, facts.axisTop);
+        const segFrom = Math.min(segTo, onScale(seg.fromAnnual, facts.axisTop));
+        return `<span class="bm-programs__bar${variant}" style="--to:${segTo};left:${segFrom}%;width:${+(segTo - segFrom).toFixed(2)}%"></span>`;
+      })
+      : `<span class="bm-programs__bar${variant}" style="--to:${to};left:${from}%;width:${+(to - from).toFixed(2)}%"></span>`;
     return `<li class="bm-programs__item">
       <span class="bm-programs__name">${esc(p.displayName)}<span class="bm-programs__note">${esc(note)}</span></span>
       <span class="bm-programs__track" aria-hidden="true">
-        <span class="bm-programs__bar${variant}" style="--to:${to};left:${from}%;width:${+(to - from).toFixed(2)}%"></span>
+        ${barsHtml}
         <span class="bm-programs__end${when(p.endsInDrop, " bm-programs__end--drop")}" style="--to:${to};--after:${after}">${esc(end)}</span>
         <span class="bm-programs__now" style="--x:${now}"></span>${when(cmp !== null && Math.abs(cmp - now) >= 1, `<span class="calc-programs__compare" style="--x:${cmp}"></span>`)}</span>
       <span class="bm-programs__value${when(off, " bm-programs__value--none")}">${twice(value, spoken)}</span></li>`;
@@ -415,13 +432,14 @@ export function renderWaitlistNotices(facts: VerdictFacts, t = bmT, print = fals
   });
 }
 
-export function renderCcdfGapNotice(facts: VerdictFacts, t = bmT, print = false): string {
+export function renderCcdfGapNotice(facts: VerdictFacts, t = bmT, print = false, prominent = false): string {
   const gap = facts.ccdfModelGap;
   if (!gap) return "";
   if (print) return notice(gap.programName, renderMessage(gap.message, t), t, true);
   const askKey = facts.surface === "helper" ? "reports.askEachHelper" : "reports.askEach";
   const ask = facts.compared ? `<p class="bm-caption">${esc(t(askKey, { question: t("programs.ccdfModelGapQuestion") }))}</p>` : "";
-  return `<div class="bm-notice" role="note"><h2 class="bm-card__title">${esc(gap.programName)}</h2>
+  const cls = prominent ? "calc-not-counted calc-gap-banner" : "bm-notice";
+  return `<div class="${cls}" role="note"><h2 class="bm-card__title">${esc(gap.programName)}</h2>
     <p>${esc(renderMessage(gap.message, t))}</p>${ask}<div class="bm-row">${officeLinks(facts.office, t, false, false, true)}</div></div>`;
 }
 
@@ -456,7 +474,6 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
   if (facts.stopped) return `<div class="bm-page__main calc-narrow">${renderStopCard(facts, t)}</div>`;
   const helper = facts.surface === "helper";
   const heavyOvertime = !!(facts.compared?.isHeavy && facts.compared.snapshot.hoursPerWeek > 40);
-  const verdict = renderNotCountedBanner(facts, t) + renderVerdictBand(facts, t, heavyOvertime);
   let chart = renderMoneyCurve(facts, { t });
   const reporting = renderReportingCard(facts, t);
   const offers = renderUnclaimedBands(facts, { t });
@@ -480,15 +497,19 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
   const escapePoint = facts.compared?.isHeavy ? heavySafe : bestUnder40;
   const escapePay = facts.compared?.isHeavy ? facts.compareOptions[0].detail : facts.compared?.label ?? "";
   const compareUpper = facts.compared?.snapshot.besideDrop?.stepToAnnual ?? facts.compared?.snapshot.annualPay ?? 0;
-  const gapHitsChildcare = !!facts.ccdfModelGap && !!facts.compared &&
+  const gapHitsChildcare = !!facts.ccdfModelGap?.enrolled && !!facts.compared &&
     facts.drops.some(d => d.isAhead && d.isChildcare && d.toAnnual <= compareUpper);
+  const prominentGap = gapHitsChildcare ? renderCcdfGapNotice(facts, t, false, true) : "";
+  const verdict = renderNotCountedBanner(facts, t) + prominentGap + renderVerdictBand(facts, t, heavyOvertime);
   const escapeStrip = !gapHitsChildcare && facts.compared && facts.headline.tone === "bad" && escapePoint &&
     (escapePoint.keepsMonthly >= facts.now.receipt.keptMonthly ||
       escapePoint.keepsMonthly - facts.compared.snapshot.receipt.keptMonthly >= 150)
     ? `<div class="calc-escape-strip" role="note"><span>${esc(t("verdict.hoursEscape", {
         who: who(facts), hours: escapePoint.hours, pay: escapePay, kept: money(escapePoint.keepsMonthly),
         nowKept: money(facts.compared.snapshot.receipt.keptMonthly), nowHours: facts.compared.snapshot.hoursPerWeek,
-      }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>` : "";
+      }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>`
+    : !gapHitsChildcare && facts.compared?.isHeavy && facts.compared.combinedDeltaMonthly < 0 && facts.weeks
+    ? `<div class="calc-escape-strip" role="note"><span>${esc(t("verdict.hoursEscapePlateau"))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>` : "";
   const heavyCareCaveat = facts.headline.additionalDetails.find(m => m.key === "verdict.heavyFixedCare");
   const heavyOvertimeBar = heavyOvertime
     ? `<div class="calc-overtime-bar"><label class="bm-choice"><input class="bm-choice__input" id="verdict-overtime" data-overtime-toggle="1" type="checkbox"${when(facts.meta.overtime, " checked")}>${esc(t("setup.overtimeLabel"))}</label>${when(heavyCareCaveat, `<p class="bm-caption">${esc(heavyCareCaveat ? renderMessage(heavyCareCaveat, t) : "")}</p>`)}</div>` : "";
@@ -502,18 +523,21 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     const labels = [moneyTitle, dropsTitle, ...panels.map(p => p[1])].join(" ");
     const words = (html: string) => html.replace(/<[^>]*>/g, " ").match(/\S+/g)?.length ?? 0;
     let verdictBlock = verdict;
-    let warning = gap;
+    let warning = gapHitsChildcare ? "" : gap;
     let used = words(verdictBlock + chart + warning + " " + labels);
     if (!facts.compared && facts.ccdfModelGap && used > 120) {
       // Even at a two-answer step, show the whole warning. Put its local
       // program heading and phone link with the other money notices.
       verdictBlock = renderNotCountedBanner(facts, t, false, true) + renderVerdictBand(facts, t);
       warning = `<div class="bm-notice" role="note"><p>${esc(renderMessage(facts.ccdfModelGap.message, t))}</p></div>`;
-      chart = renderMoneyCurve(facts, { t, compact: true });
       used = words(verdictBlock + chart + warning + " " + labels);
+      if (used > 120) {
+        chart = renderMoneyCurve(facts, { t, compact: true });
+        used = words(verdictBlock + chart + warning + " " + labels);
+      }
     }
     const foldOffers = !facts.compared && used + words(offers) > 120;
-    const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap ? gap : "");
+    const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap && !gapHitsChildcare ? gap : "");
     const dropsBody = drops || `<p>${esc(t("verdict.noDropsAhead", { axisTop: money(facts.axisTop) }))}</p>`;
     const gapAboveChart = !!facts.compared && !!warning;
     return `<div class="bm-page__main calc-narrow">${verdictBlock}${gapAboveChart ? warning : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${chart}${foldOffers ? "" : offers}${gapAboveChart ? "" : warning}
@@ -530,7 +554,7 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
       ${button("print", t("helper.printHandout"), true)}
       <label class="bm-choice"><input class="bm-choice__input" type="checkbox" id="anonymous"${when(facts.handout.anonymous, " checked")}>${esc(t("helper.anonymousToggle"))}</label>
     </section>`;
-  return `<div class="bm-page__main">${verdict}${gapHitsChildcare ? gap : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${printBar}
+  return `<div class="bm-page__main">${verdict}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${printBar}
     <div class="calc-columns">
       <div class="bm-stack">${chart}${card(t("receipt.titleHelper"), table, { actionsHtml })}${reporting}</div>
       <div class="bm-stack">${renderProgramBars(facts, t)}${offers}${gapHitsChildcare ? "" : gap}

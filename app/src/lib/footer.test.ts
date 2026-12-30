@@ -19,7 +19,7 @@ describe("The Benefits Meter footer", () => {
     expect(pkg.license).toBe("AGPL-3.0-only");
     const c = bmFooterContent(null);
     expect(c.label).toBe("About The Benefits Meter");
-    expect(c.scope).toContain("Doesn't cover Medicare, SSI, or Social Security retirement.");
+    expect(c.scope).toContain("Doesn't cover Medicare, SSI, SSDI, or Social Security retirement.");
     expect(c.privacy).toBe("We don't save what you type. No account, no tracking.");
     expect(c.estimate).toBe("These are estimates from public rules, not a decision from any agency.");
     expect(c.openSource).toContain("AGPL-3.0");

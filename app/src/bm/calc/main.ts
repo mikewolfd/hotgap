@@ -71,7 +71,7 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     }
     case "childAges": s.childAges[index] = n; break;
     case "childDisabled": s.childDisabled[index] = checked; break;
-    case "medicare-stop": return { ...s, medicareStop: value === "yes", continueAnyway: false };
+    case "medicare-stop": return { ...s, medicareStop: value === "yes", continueAnyway: false, ...(value === "no" ? { ssdiMonthly: 0 } : {}) };
     case "payAmount": s.payAmount = value; break;
     case "payUnit": return { ...s, payUnit: value as PayUnit, heavyHours: value === "hour" ? s.heavyHours : null, overtime: value === "hour" ? s.overtime : false };
     case "hoursPerWeek": {
@@ -226,7 +226,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     // returns a rules year but no engine version.
     const sweep = evaluation.source === "archetype" ? summary : null;
     facts = buildVerdictFacts({
-      evaluation, heavyEvaluation, setup, surface, locale: locale() === "es-US" ? "es-US" : "en", t,
+      evaluation, heavyEvaluation, setup, surface, locale: locale() === "es-US" ? "es-US" : "en", stateName: stateName(setup.state), t,
       pick: url.compare, pins: url.pins, overtime: url.overtime, anonymousHandout: helper && url.anonymousHandout,
       excludedHandoutUnclaimed: helper ? url.excludedHandoutUnclaimed : [],
       rulesMeta: sweep ? { date: sweep.generated, version: sweep.model?.version ?? null } : undefined,
@@ -308,7 +308,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     syncAddress();
     drawSetup();
     drawHeader();
-    if (setup.medicareStop && !setup.continueAnyway) {
+    if ((setup.medicareStop || setup.ssdiMonthly > 0) && !setup.continueAnyway) {
       const office = localOfficeFor(setup.state, setup.countyFips);
       content.innerHTML = `<div class="bm-page__main calc-narrow">${renderStopCard({ office, hasChildren: setup.childCount > 0 })}</div>`;
       main.focus();
@@ -319,6 +319,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     // Send the bills validated by the model. Leaving these out of url.flags
     // preserves the difference between a default and an explicitly entered zero.
     const flags: HouseholdFlags = { ...validated.flags };
+    if (setup.continueAnyway) delete flags.ssdi;
     const { countyFips, monthlyRent, monthlyChildcare } = validated.answers;
     if (countyFips && !flags.county) flags.county = countyFips;
     if (monthlyRent !== null) flags.rent = String(monthlyRent);
@@ -510,8 +511,12 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       const hoursDrawer = byId("hours");
       if (hoursDrawer instanceof HTMLDetailsElement) {
         hoursDrawer.open = true;
-        hoursDrawer.scrollIntoView({ behavior: "smooth", block: "start" });
-        hoursDrawer.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+        const scrollToHours = () => {
+          hoursDrawer.scrollIntoView({ behavior: "auto", block: "start" });
+          hoursDrawer.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+        };
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(scrollToHours);
+        else scrollToHours();
       }
     } else if (el.id === "copy-answers" || el.id === "copy-blank") {
       void copy(el.id === "copy-answers");

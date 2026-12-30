@@ -123,6 +123,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     <div class="bm-row">
       <a class="bm-button bm-button--text" href="tel:18669687842">${esc(t("stop.wipa"))}</a>
       <a class="bm-button bm-button--text" href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a>
+      <a class="bm-button bm-button--text" href="tel:18007721213">${esc(t("stop.ssaRetirement"))}</a>
     </div></div>`);
   const medicareGate = `<fieldset class="calc-medicare-gate">
     <legend class="bm-choice-group__legend">${esc(copy("q3Title"))}</legend>
@@ -187,7 +188,6 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       ${input("age", "age", more(helper ? "ageHelper" : "age"), s.age)}
       ${s.married ? input("spouse-age", "spouseAge", more("spouseAge"), s.spouseAge ?? 30)
         + input("spouse-earnings", "spouseAnnualEarnings", more("spousePay"), s.spouseAnnualEarnings, decimal) : ""}
-      <div class="bm-field">${input("ssdi", "ssdiMonthly", more("ssdi"), s.ssdiMonthly, decimal)}${caption(more("ssdiHint"))}</div>
       ${input("child-support", "childSupportMonthly", more("childSupport"), s.childSupportMonthly, decimal)}
       ${input("unemployment", "unemploymentMonthly", more("unemployment"), s.unemploymentMonthly, decimal)}
       ${input("savings", "savings", more("savings"), s.savings, decimal)}

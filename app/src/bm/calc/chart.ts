@@ -44,8 +44,7 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     const at = x(next.toAnnual);
     const showNet = next.lossPerMonth > 0;
     const cause = compact && showNet ? "" : capitalize(renderMessage(next.causeText, t)).replace(/ a month$/i, "/mo");
-    const isRange = next.toAnnual - next.fromAnnual > facts.step;
-    const atPay = isRange
+    const atPay = next.fromAnnual < next.toAnnual
       ? `${thousands(next.fromAnnual)}–${thousands(next.toAnnual)}/${t("setup.units.year")}`
       : `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
     const line1 = cause ? `${atPay}: ${cause}` : atPay;
@@ -78,10 +77,11 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     tick = `<span class="bm-chart__tick bm-chart__tick--second-line" style="--x:${x(now.annualPay)}">${esc(thousands(now.annualPay))} = ${esc(t("compare.now"))}</span>`;
   }
 
+  const note = [t("receipt.eachMonthSubtitle"), facts.plateauHint ? renderMessage(facts.plateauHint, t) : ""].filter(Boolean).join(" · ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2></figcaption>
     ${label}<div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(description, shape)}${pins}</div>
     <div class="bm-chart__axis${when(showPins, " bm-chart__axis--two-lines")}" aria-hidden="true">
       ${payTicks(payTickValues(axisTop), axisTop, thousands)}${tick}
-    </div>${when(!compact, `<p class="bm-caption calc-chart__note">${esc(t("receipt.eachMonthSubtitle"))}</p>`)}</figure>`;
+    </div>${when(!compact, `<p class="bm-caption calc-chart__note">${esc(note)}</p>`)}</figure>`;
 }

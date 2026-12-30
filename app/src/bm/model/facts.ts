@@ -70,6 +70,7 @@ export interface ProgramLadderItem {
   monthlyNow: number | null;
   fromAnnual: number;
   untilAnnual: number;
+  segments?: readonly { fromAnnual: number; untilAnnual: number }[];
   lastsPastAxis: boolean;
   endsInDrop: boolean;
   note: BmMessage;
@@ -164,6 +165,7 @@ export interface WeeksModel {
 export interface CcdfModelGapNotice {
   state: string;
   status: "entry_only_model_gap";
+  enrolled?: boolean;
   programName: string;
   message: BmMessage;
 }
@@ -228,6 +230,7 @@ export interface VerdictFacts {
   pinned: readonly ComparedColumn[];
   heavyWeek: ComparedColumn | null;
   headline: VerdictHeadline;
+  plateauHint?: BmMessage | null;
   compareOptions: readonly CompareOption[];
 
   curveSeries: readonly { annualPay: number; keptMonthly: number }[];
@@ -255,6 +258,7 @@ export interface BuildVerdictFactsInput {
   setup: SetupState;
   surface: CalcSurface;
   locale?: "en" | "es-US";
+  stateName?: string;
   pick?: ComparePick | null;
   pins?: readonly ComparePick[];
   overtime?: boolean;
@@ -415,7 +419,8 @@ const effectiveHours = (worked: number, overtime: boolean): number =>
 const hoursAnnual = (wage: number, worked: number, overtime: boolean): number =>
   wage * effectiveHours(worked, overtime) * 52;
 
-function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, recover: number | null) {
+function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot,
+  dropsAhead: readonly DropItem[], suppressChildcareRecover: boolean) {
   const { setup, surface, pick, evaluation, heavyEvaluation, locale, t } = input;
   const overtime = !!(input.overtime ?? setup.overtime);
   const unit = setup.payUnit, hours = now.hoursPerWeek, wage = now.displayPay;
@@ -468,8 +473,16 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
   }
   if (heavyWeek) compareOptions.push({ pick: heavyWeek.pick, label: { key: "compare.heavyWeeks", fallback: "Heavy weeks" },
     detail: heavyWeek.detail, active: pick?.kind === "heavy" });
-  if (recover !== null && recover <= grid.axisTop) {
-    const recoverPay = Math.ceil(fromAnnual(recover, unit, effHours) * 100) / 100;
+  const compareUpper = compared?.snapshot.besideDrop?.stepToAnnual ?? compared?.snapshot.annualPay ?? 0;
+  const crossedDrops = compared ? dropsAhead.filter(d => d.toAnnual <= compareUpper) : [];
+  const crossedDrop = crossedDrops.length
+    ? crossedDrops.reduce((a, b) => b.lossAnnual > a.lossAnnual ? b : a)
+    : null;
+  const crossedRecover = crossedDrop && !(suppressChildcareRecover && crossedDrop.isChildcare)
+    ? recovery(grid.points, crossedDrop)
+    : null;
+  if (crossedRecover !== null && crossedRecover <= grid.axisTop) {
+    const recoverPay = Math.ceil(fromAnnual(crossedRecover, unit, effHours) * 100) / 100;
     const recoverChoice = { kind: "pay", amount: recoverPay } as const;
     if (compared && (compared.combinedDeltaMonthly < 0 || same(recoverChoice, pick))) {
       option(recoverPay, { key: "compare.keepsMoreAgain", fallback: "Past the drop" });
@@ -505,6 +518,8 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
   const nowIdx = Math.max(0, points.indexOf(nowPoint));
   const hasDropAhead = points.slice(nowIdx + 1).some((p, i) => points[nowIdx + i].keepsMonthly - p.keepsMonthly >= 100);
   const atCap = best.hours > 40 ? (best.hours === lastHours && !hasDropAhead ? "capClear" : "over40") : "normal";
+  const internalDropIdx = points.findIndex((p, i) => i > 0 && points[i - 1].keepsMonthly - p.keepsMonthly >= 150);
+  const internalDropHours = internalDropIdx > 0 ? points[internalDropIdx - 1].hours : null;
   const params = { wage: rate(wage), best: money(best.keepsMonthly), bestHours: best.hours };
   const headline: BmMessage = avoidsDrop
     ? best.hours <= avoidsDrop.hours ? {
@@ -520,6 +535,11 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
       params: { ...params, avoidHours: avoidsDrop.hours, avoidKept: money(avoidsDrop.keepsMonthly) },
       fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours keeps about ${money(avoidsDrop.keepsMonthly)} a month without hitting the drop (reaching ${params.best} takes ${best.hours} hours a week).`,
     }
+    : (lo === hi || risingToEdge) && atCap === "over40" && internalDropHours !== null ? {
+      key: "hours.singleBestDropLead",
+      params: { ...params, first: firstHours, last: lastHours, dropHours: internalDropHours },
+      fallback: `At ${params.wage}/hr, a drop hits right past ${internalDropHours} hours; the highest monthly average from ${firstHours} to ${lastHours} hours is about ${params.best} a month at ${best.hours} hours.`,
+    }
     : lo === hi || risingToEdge ? {
     key: "hours.singleBestLead", params: { ...params, first: firstHours, last: lastHours, atCap },
     fallback: atCap === "capClear"
@@ -532,12 +552,20 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
     fallback: `At ${params.wage}/hr, working ${fromHours} to ${toHours} hours leaves about the same, within ${money(withinMonthly)} a month. The most is ${params.best}, at ${best.hours} hours.`,
   };
   const validHeavy = heavyHours && heavyHours >= firstHours && heavyHours <= lastHours ? heavyHours : null;
+  const heavySafePoint = validHeavy ? (() => {
+    const heavyPt = points.find(p => p.hours === validHeavy);
+    const below = points.filter(p => p.hours < validHeavy);
+    if (!heavyPt || !below.length) return null;
+    const peak = below.reduce((a, b) => b.keepsMonthly > a.keepsMonthly ? b : a);
+    return peak.keepsMonthly - heavyPt.keepsMonthly >= 150 ? peak : null;
+  })() : null;
   const fullTimeSafe = avoidsDrop && avoidsDrop.hours < 30
     ? points.filter(p => p.hours >= 30 && p.hours < nowPoint.hours && p.keepsMonthly - nowPoint.keepsMonthly >= 150)
     : [];
   const bestFullTimeSafe = fullTimeSafe.length ? fullTimeSafe[fullTimeSafe.length - 1] : null;
   const landmarks = new Set([firstHours, lastHours, fromHours, toHours, nowPoint.hours, best.hours,
     ...(avoidsDrop ? [avoidsDrop.hours] : []), ...(bestFullTimeSafe ? [bestFullTimeSafe.hours] : []),
+    ...(heavySafePoint ? [heavySafePoint.hours] : []), ...(internalDropHours ? [internalDropHours] : []),
     ...(validHeavy ? [validHeavy] : [])]);
   return { wage, overtime, firstHours, lastHours, points, now: nowPoint, best, bestUnder40,
     avoidsDropHours: avoidsDrop?.hours ?? null, bestFullTimeSafeHours: bestFullTimeSafe?.hours ?? null,
@@ -654,22 +682,47 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
         continue;
       }
     }
-    const first = points.findIndex(p => isOn(p.programs[programId] ?? 0));
-    const last = lastIndexMatching(points, p => isOn(p.programs[programId] ?? 0));
+    const isAca = programId === "aca";
+    const acaOn = (val: number) => val > PROGRAM_END_MIN;
+    const active = (val: number) => isAca ? acaOn(val) : isOn(val);
+    const first = points.findIndex(p => active(p.programs[programId] ?? 0));
+    const last = lastIndexMatching(points, p => active(p.programs[programId] ?? 0));
     const coverageGap = programId === "medicaid" && (now.inCoverageGap || (last < 0 && !offer && !!gap));
     if (last < 0 && !offer && !coverageGap) continue;
+    const segments: { fromAnnual: number; untilAnnual: number }[] = [];
+    if (isAca && !offer) {
+      let start: number | null = null;
+      points.forEach((p, idx) => {
+        if (!acaOn(p.programs.aca ?? 0)) return;
+        start ??= p.earnings;
+        if (idx === points.length - 1 || !acaOn(points[idx + 1].programs.aca ?? 0)) {
+          segments.push({ fromAnnual: start, untilAnnual: p.earnings });
+          start = null;
+        }
+      });
+    }
     const fromAnnual = offer || first < 0 ? 0 : points[first].earnings;
     const untilAnnual = points[last]?.earnings ?? offer?.untilAnnual ?? 0;
     const row = now.receipt.lines.find(l => l.programId === programId);
     const annual = row?.annual ?? current.programs[programId] ?? 0;
-    const status = offer ? "could" : isOn(annual) ? "on" : "off";
+    const status = offer ? "could" : active(annual) ? "on" : "off";
     const lastsPastAxis = last === points.length - 1;
     const displayName = programId === "ctc" ? (t?.("programs.refundableCtc") ?? "Refundable Child Tax Credit") : pair.official;
+    const multiNote: BmMessage | null = segments.length > 1 && !lastsPastAxis
+      ? {
+        key: "programs.splitRangePay",
+        params: {
+          first: t?.("programs.rangePay", { from: money(segments[0].fromAnnual), to: money(segments[0].untilAnnual) }) ?? `${money(segments[0].fromAnnual)} to ${money(segments[0].untilAnnual)}`,
+          second: t?.("programs.rangePay", { from: money(segments[segments.length - 1].fromAnnual), to: money(segments[segments.length - 1].untilAnnual) }) ?? `${money(segments[segments.length - 1].fromAnnual)} to ${money(segments[segments.length - 1].untilAnnual)}`,
+        },
+        fallback: `${money(segments[0].fromAnnual)} to ${money(segments[0].untilAnnual)}, then ${money(segments[segments.length - 1].fromAnnual)} to ${money(segments[segments.length - 1].untilAnnual)}`,
+      }
+      : null;
     programs.push({ programId, displayName, plainName: pair.plain, statutoryRegister: pair.statutory,
-      status, isCoverage, isPremiumCredit: programId === "aca", monthlyNow: isCoverage ? null : offer?.monthlyAmount ?? perMonth(annual),
-      fromAnnual, untilAnnual, lastsPastAxis,
+      status, isCoverage, isPremiumCredit: isAca, monthlyNow: isCoverage ? null : offer?.monthlyAmount ?? perMonth(annual),
+      fromAnnual, untilAnnual, ...(segments.length > 1 ? { segments } : {}), lastsPastAxis,
       endsInDrop: drops.some(d => d.fromAnnual === untilAnnual && d.primaryPrograms.includes(programId)),
-      note: noteFor(fromAnnual, untilAnnual, lastsPastAxis, coverageGap, !!offer) });
+      note: multiNote ?? noteFor(fromAnnual, untilAnnual, lastsPastAxis, coverageGap, !!offer) });
   }
   const stateCreditOf = (p: CurvePoint) => (p.taxes ? p.taxes.stateRefundableCredits + p.taxes.localRefundableCredits : p.stateCredits ?? 0);
   const firstState = points.findIndex(p => perMonth(stateCreditOf(p)) > 0);
@@ -753,7 +806,8 @@ function reports(programs: ProgramLadderItem[], answers: HouseholdAnswers, compa
 }
 
 function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: ComparedColumn | null,
-  drops: DropItem[], axisTop: number, nextDropOverride?: DropItem | null): VerdictHeadline {
+  drops: DropItem[], axisTop: number, nextDropOverride?: DropItem | null,
+  opts: { gapHitsChildcare?: boolean } = {}): VerdictHeadline {
   const { surface, setup, t } = input, unit = setup.payUnit;
   const a = now.receipt;
   const who = surface === "citizen" ? "self" : "other";
@@ -772,7 +826,8 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
   const asPay = (n: number, translate?: BmTranslator) => display(fromAnnual(n, unit, target.hoursPerWeek), unit, translate);
   const next = nextDropOverride ?? drops.find(d => d.isAhead);
   const gain = compared?.combinedDeltaMonthly ?? 0;
-  const tone = bracket ? "warn" : !compared || gain > 50 ? "good" : gain < -50 ? "bad" : "warn";
+  const gapHits = !!opts.gapHitsChildcare;
+  const tone = bracket || (gapHits && gain < -50) ? "warn" : !compared || gain > 50 ? "good" : gain < -50 ? "bad" : "warn";
   const average = money(b.keptMonthly);
   let detail: BmMessage;
   const additionalDetails: BmMessage[] = [];
@@ -786,8 +841,11 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       fallback: `${d?.causeText.fallback ?? "Help changes"} between ${from} and ${to}. This page can't tell which side ${pay} is on.` };
   } else if (compared) {
     const dir = gain === 0 ? "even" : gain > 0 ? "up" : "down", amount = money(Math.abs(gain));
-    detail = { key: "verdict.compareWithRefund", params: { dir, amount, who },
-      fallback: `With yearly tax credits counted in, ${subject} come out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` };
+    const unchangedRefund = compared.refundDeltaAnnual === 0 && Math.abs(gain - compared.paycheckDeltaMonthly) <= 1;
+    detail = unchangedRefund
+      ? { key: "verdict.compareNoRefundChange", fallback: "Yearly tax credits don't change here." }
+      : { key: "verdict.compareWithRefund", params: { dir, amount, who },
+        fallback: `With yearly tax credits counted in, ${subject} come out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` };
     const cashDelta = compared.spendableCashDeltaMonthly, foodDelta = compared.foodAidDeltaMonthly;
     const showCashVsFood = Math.abs(cashDelta) >= 100 && Math.abs(foodDelta) >= 100 && Math.sign(cashDelta) !== Math.sign(foodDelta);
     const careIdx = now.receipt.lines.findIndex(l => l.id === "childcare");
@@ -876,9 +934,20 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
   }
 
   const hours = target.hoursPerWeek;
+  const stateCode = input.evaluation.answers.state;
+  const spanishGapNames: Record<string, string> = { NC: "Carolina del Norte", WV: "Virginia Occidental" };
+  const stateLabel = input.stateName
+    ?? (input.locale === "es-US" ? spanishGapNames[stateCode] : undefined)
+    ?? STATE_NAMES[stateCode] ?? stateCode;
   const lead: BmMessage = compared.isHeavy
-    ? { key: "verdict.compareLeadHeavy", params: { who, hours, pay: payParam }, fallback: `If every week were ${hours} hours at ${pay}, ${subject}'d` }
-    : { key: "verdict.compareLeadPay", params: { who, pay: payParam }, fallback: `At ${pay}, ${subject}'d` };
+    ? gapHits
+      ? { key: "verdict.compareLeadHeavyGap", params: { state: stateLabel, who, hours, pay: payParam },
+        fallback: `Using ${stateLabel}'s new-applicant child care limit, at ${hours} hours a week (${pay}) ${subject}'d` }
+      : { key: "verdict.compareLeadHeavy", params: { who, hours, pay: payParam }, fallback: `If every week were ${hours} hours at ${pay}, ${subject}'d` }
+    : gapHits
+      ? { key: "verdict.compareLeadPayGap", params: { state: stateLabel, who, pay: payParam },
+        fallback: `Using ${stateLabel}'s new-applicant child care limit, at ${pay} ${subject}'d` }
+      : { key: "verdict.compareLeadPay", params: { who, pay: payParam }, fallback: `At ${pay}, ${subject}'d` };
   const baseline = display(now.displayPay, unit);
   const reference = compared.isHeavy ? `at ${now.hoursPerWeek} hours` : `at ${baseline}`;
   const than = !t ? reference : compared.isHeavy
@@ -963,13 +1032,26 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
     };
   })();
   const gap = a.getsChildcareSubsidy && ccdfContinuingSupport(state).status === "entry_only_model_gap";
+  const spanishGapNames: Record<string, string> = { NC: "Carolina del Norte", WV: "Virginia Occidental" };
+  const localizedState = input.stateName
+    ?? (locale === "es-US" ? spanishGapNames[state] : undefined)
+    ?? STATE_NAMES[state] ?? state;
   const ccdfModelGap: CcdfModelGapNotice | null = gap ? {
-    state, status: "entry_only_model_gap", programName: programDisplayName(state, "childcare", locale),
-    message: { key: "programs.ccdfModelGap", params: { state: STATE_NAMES[state] },
+    state, status: "entry_only_model_gap", enrolled: setup.ccdfEnrolled,
+    programName: programDisplayName(state, "childcare", locale),
+    message: { key: "programs.ccdfModelGap", params: { state: localizedState },
       fallback: `Shown at ${STATE_NAMES[state]}'s entry limit for new applicants; enrolled families can earn more (not modeled yet).` },
   } : null;
-  const recoveryPayAnnual = ccdfModelGap && nextDrop?.isChildcare ? null : recovery(points, nextDrop);
-  const columns = comparisons(input, grid, now, recoveryPayAnnual);
+  const enrolledGap = !!ccdfModelGap && setup.ccdfEnrolled;
+  const recoveryPayAnnual = enrolledGap && nextDrop?.isChildcare ? null : recovery(points, nextDrop);
+  const columns = comparisons(input, grid, now, dropsAhead, enrolledGap);
+  const compareUpper = columns.compared?.snapshot.besideDrop?.stepToAnnual ?? columns.compared?.snapshot.annualPay ?? 0;
+  const gapHitsChildcare = enrolledGap && !!columns.compared &&
+    dropsAhead.some(d => d.isChildcare && d.toAnnual <= compareUpper);
+  const plateauHint = !columns.compared && !ccdfModelGap && setup.payUnit === "hour" &&
+    !!nextDrop && nextDrop.fromAnnual - now.annualPay > 15_000 &&
+    now.annualPay + 10_000 <= axisTop &&
+    (grid.sample(now.annualPay + 10_000, hours).receipt.keptMonthly - now.receipt.keptMonthly) / (10_000 / 12) < 0.15;
   const { unclaimed, waitlistedNotices } = offersFor(input, now);
   const programs = programLadder(input, points, now, drops, unclaimed, waitlistedNotices);
   const county = setupCounty(setup, state) ?? a.countyFips;
@@ -980,13 +1062,14 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
   try { smi85Annual = Math.round(smiLimit(state, householdSize(a), 85)); } catch { smi85Annual = null; }
   const smi85Monthly = smi85Annual !== null ? Math.round(smi85Annual / 12) : null;
   const wage = columns.compared?.snapshot.displayPay ?? now.displayPay;
+  const hasStopBenefit = setup.medicareStop === true || a.ssdiMonthly > 0;
   return {
-    surface, locale, state, stopped: setup.medicareStop === true && !setup.continueAnyway,
-    notCountedBanner: setup.medicareStop === true && setup.continueAnyway,
+    surface, locale, state, stopped: hasStopBenefit && !setup.continueAnyway,
+    notCountedBanner: hasStopBenefit && setup.continueAnyway,
     stopScreen: {
-      headline: { key: "stop.headline", fallback: "This calculator doesn't cover Medicare, SSI or Social Security retirement" },
-      body: { key: "stop.body", fallback: "Someone in the home is on Medicare, SSI or Social Security retirement. Those benefits follow different rules, so their part of the picture would be wrong." },
-      kidsNote: { key: "stop.kidsNote", fallback: "Kids in the home may still get help with food, health coverage and school meals." },
+      headline: { key: "stop.headline", fallback: "This calculator doesn't cover Medicare, SSI, SSDI, or Social Security retirement" },
+      body: { key: "stop.body", fallback: "Someone in the home is on Medicare, SSI, SSDI, or Social Security retirement. Those benefits follow different rules, so their part of the picture would be wrong." },
+      kidsNote: { key: "stop.kidsNote", fallback: "Kids in the home may still get help with food, health coverage, and school meals." },
       hasChildren: setup.childCount > 0,
       office, wipaPhone: "1-866-968-7842", wipaUrl: "https://choosework.ssa.gov",
       eldercarePhone: "1-800-677-1116", shipUrl: "https://www.shiphelp.org",
@@ -1001,7 +1084,12 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
       overtime, snap130Monthly, smi85Monthly, smi85Annual,
       receiptMode: now.receipt.mode,
     },
-    now, ...columns, headline: verdict(input, now, columns.compared, drops, axisTop, nextDrop),
+    now, ...columns, headline: verdict(input, now, columns.compared, drops, axisTop, nextDrop, { gapHitsChildcare }),
+    plateauHint: plateauHint ? {
+      key: "verdict.nowPlateauHint",
+      params: { pay: display(now.displayPay, setup.payUnit, input.t) },
+      fallback: `Raises right above ${display(now.displayPay, setup.payUnit)} add little all-in as benefits phase down; try +$2/hr or +$5/hr above.`,
+    } : null,
     curveSeries: points.map(p => ({ annualPay: p.earnings, keptMonthly: perMonth(p.netIncome) })),
     drops, nextDrop, recoveryPayAnnual, programs, unclaimed, waitlistedNotices, ccdfModelGap,
     reportingRules: reports(programs, a, columns.compared, now, state, setup.payUnit, locale, input.t),

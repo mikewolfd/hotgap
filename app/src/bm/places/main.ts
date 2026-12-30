@@ -1,7 +1,7 @@
 import "@hotgap/design-system/styles.css";
 import "./places.css";
 import {
-  STATE_CODES, YEAR, stateDefaults, stateEmpiricalFor, type StateFileJson, type SummaryJson,
+  archetypeById, ccdfContinuingSupport, STATE_CODES, YEAR, stateDefaults, stateEmpiricalFor, type StateFileJson, type SummaryJson,
 } from "@hotgap/core";
 import { hydrateCivicData } from "../../lib/civicData.js";
 import { bmT, withLang } from "../../lib/copy.js";
@@ -70,7 +70,11 @@ async function loadEvaluatedCurves(codes: readonly string[], familyId: string, s
 }
 
 function typicalBenchmarks(summary: SummaryJson, family: string) {
-  const rows = STATE_CODES.map(code => ({ code, m: summary.states[code]?.[family] }));
+  const care = hasCare(family);
+  const codes = care
+    ? STATE_CODES.filter(code => ccdfContinuingSupport(code).status !== "entry_only_model_gap")
+    : STATE_CODES;
+  const rows = codes.map(code => ({ code, m: summary.states[code]?.[family] }));
   if (rows.some(({ m }) => m?.netAtRoadLo == null || m.netAtRoadHi == null || m.childcareAtRoadLo == null)) return null;
   const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
   return {
@@ -94,7 +98,8 @@ function profileFor(curve: EvaluatedStateCurve, familyId: string, summary: Summa
     const gain = Math.round(typical.gainMonthly);
     const change = gain ? bmT(gain < 0 ? "places.less" : "places.more", { amount: money(Math.abs(gain)) })
       : bmT("profile.unchanged");
-    rent.notes = [...rent.notes, english(bmT("profile.medianRent", {
+    const hasKids = archetypeById(familyId).childAges.length > 0;
+    rent.notes = [...rent.notes, english(bmT(hasKids ? "profile.medianRent" : "profile.medianRent2Br", {
       line, amount: money(Math.abs(typical.afterRentMonthly)), dir: typical.afterRentMonthly < 0 ? "short" : "left",
     }))];
     if (hasCare(familyId)) {
@@ -308,6 +313,8 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
       void draw({ ...current, states: [code], view: "overview" }, "push");
     } else if (view === "overview" || view === "profile") {
       if (view !== current.view) void draw({ ...current, view }, "push");
+    } else if (el.closest("[data-open-profile]")) {
+      void draw({ ...current, view: "profile" }, "push");
     } else if (el.closest("#map, #raise-bars")) strip.querySelector("select")?.focus();
     else if (el.closest("#retry")) location.reload();
     else if (button?.id === "print-profile") window.print();

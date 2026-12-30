@@ -52,7 +52,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   const band = `<rect x="${x(lineAnnual)}%" y="0" width="${+(x(twiceAnnual) - x(lineAnnual)).toFixed(2)}%" height="300" fill="var(--bm-warn-fill)"></rect>`;
   const items = each(marks, mark => {
     const cause = mark.causeText.replace(/ a month$/i, "/mo").replace(/ al mes$/i, "/mes");
-    return `<li><span class="places-mark">${mark.index}</span> ${esc(money(mark.toAnnual))} · ${esc(cause)} <span class="places-mark-net">· ${esc(t("drops.netMonthly", { amount: signedMoney(-mark.lossMonthly) }))}</span></li>`;
+    return `<li><span class="places-mark">${mark.index}</span><span>${esc(money(mark.toAnnual))} · ${esc(cause)} <span class="places-mark-net">(${esc(t("drops.netMonthly", { amount: signedMoney(-mark.lossMonthly) }))})</span></span></li>`;
   });
   const tierX = [-Infinity, -Infinity, -Infinity];
   const pins = each(marks, mark => {
@@ -144,12 +144,20 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   const isDc = vm?.code === "DC";
   const missing = card.missingNotes.map(n => renderMessage(n, t))
     .filter(note => !rows.some(r => r.status === "not_yet" && r.label === note));
-  const waitMissing = card.id === "who_actually_gets_it" && !card.callout && card.status !== "not_yet" ? t("profile.waitCost") : "";
+  const waitMissing = card.id === "who_actually_gets_it" && !card.callout && card.status !== "not_yet"
+    ? t("profile.waitCost", { place: vm?.stateName || t("profile.thisPlace") }) : "";
   const missingText = [card.id === "who_actually_gets_it" ? listOf(missing) : missing.join(" "), waitMissing].filter(Boolean).join(" ");
   const gaps = missingText ? `<p class="bm-caption">${esc(missingText)}</p>` : "";
+  const calloutVintage = card.callout?.countVintage ? formatVintage(card.callout.countVintage) : "";
+  const calloutCount = card.callout?.countText
+    ? t("profile.waitlistCountNote", {
+      count: card.callout.countText,
+      hasVintage: calloutVintage ? "yes" : "no",
+      vintage: calloutVintage,
+    }) : "";
   const callout = card.callout ? `<div class="places-callout"><p class="places-callout__title">${esc(renderMessage(card.callout.title, t))}</p>
     <p class="places-callout__figure">${esc(card.callout.amountText)}</p>
-    <p class="bm-caption">${esc(card.callout.label)}${when(card.callout.sublabel, ` (${esc(formatVintage(card.callout.sublabel!))})`)}</p></div>` : "";
+    <p class="bm-caption">${esc(card.callout.label)}${when(card.callout.sublabel, ` (${esc(formatVintage(card.callout.sublabel!))})`)}</p>${when(calloutCount, `<p class="bm-caption">${esc(calloutCount)}</p>`)}</div>` : "";
   const hasShortfall = rows.some(r => r.segments.some(([, , tone]) => tone === "drop"));
   const rentKey = vm && !vm.hasKids
     ? (hasShortfall ? "profile.rentNoteShortfall2Br" : "profile.rentNote2Br")

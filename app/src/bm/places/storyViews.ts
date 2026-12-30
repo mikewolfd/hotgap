@@ -96,11 +96,11 @@ export function renderPlacesStrip(opts: {
   tryItHref: string;
   t?: BmTranslator;
 }): string {
-  const { states, families, selectedCodes: [first, second], selectedFamily, activeView = "overview", t = bmT } = opts;
+  const { states, families, selectedCodes: [first, second], selectedFamily, t = bmT } = opts;
   const compare = t("places.secondStateNone");
   return `<div class="bm-row">
     <label class="bm-field">${forScreenReaders(t("places.findStateTitle"))}<select class="bm-field__input" id="first-state">${renderStateOptions(states, t("places.firstStateNone"), first)}</select></label>
-    <label class="bm-field" id="beside"${when(!first || activeView === "profile", " hidden")}>${forScreenReaders(compare)}<select class="bm-field__input" id="second-state">${renderStateOptions(states.filter(s => s.code !== first), compare, second)}</select></label>
+    <label class="bm-field" id="beside"${when(!first, " hidden")}>${forScreenReaders(compare)}<select class="bm-field__input" id="second-state">${renderStateOptions(states.filter(s => s.code !== first), compare, second)}</select></label>
     <label class="bm-field places-family">${forScreenReaders(t("places.family"))}<select class="bm-field__input" id="family-select">${renderFamilyOptions(families, selectedFamily)}</select></label>
   </div>`;
 }
@@ -254,6 +254,7 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
   const gapCodes = hasCare(vm.familyId)
     ? new Set(vm.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code))
     : new Set<string>();
+  const careAssumeNote = hasCare(vm.familyId) ? " " + t("places.raiseAssumesCare") : "";
   const gapNote = gapCodes.size ? " " + t("places.entryGapFootnote") : "";
   const label = [title, t("places.raiseSummary"), ...rows.map(r =>
     `${r.name}, ${money(r.beforeMonthly)}, ${money(r.afterMonthly)}, ${formatOfADollar(r.shareOfExtraDollar)}`)].join(" ");
@@ -267,7 +268,7 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
       <span>${esc(t("places.centsKey"))}</span><span class="bm-gains__row--loss"><span class="bm-gains__value">${esc(t("places.red"))}</span> ${esc(t("places.lossKey"))}</span>
     </p><div class="bm-gains" id="raise-bars" role="img" aria-label="${esc(label)}">${each(rows, r =>
       `<span class="bm-gains__row${when(r.isLoss, " bm-gains__row--loss")}" data-state="${esc(r.code)}" style="--from:${pos(r.beforeMonthly)};--to:${pos(r.afterMonthly)}"><span>${esc(r.name)}${when(gapCodes.has(r.code), "*")}</span><span class="bm-gains__track"><span class="bm-gains__span"></span><span class="bm-gains__dot"></span><span class="bm-gains__dot bm-gains__dot--after"></span></span><span class="bm-gains__amount">${esc(money(r.afterMonthly))}</span><span class="bm-gains__value">${esc(formatOfADollar(r.shareOfExtraDollar))}</span></span>`)}
-    </div></div><p class="bm-caption">${esc(t("places.order"))} ${esc(t("method.kept"))}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p>
+    </div></div><p class="bm-caption">${esc(t("places.order"))} ${esc(t("method.kept"))}${esc(careAssumeNote)}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p>
     <p><button class="bm-button" id="save-raise" type="button">${esc(t("places.saveRaise"))}</button></p></div></section>`;
 }
 
@@ -459,7 +460,7 @@ function stateDetails(vm: StoryViewModel, href: string, t: BmTranslator) {
     `<div class="bm-card__body">${shapes}${notes}</div>`) : "";
   return `<div class="bm-grid">${help}${card(vm.mode === "pair" ? t("places.eachDrop") : t("drops.title"),
     `<div class="bm-card__body">${renderStateDrops(vm, t)}</div>`)}</div>
-    <p class="places-no-print"><a class="bm-button" id="see-all" href="${esc(href)}">${esc(t("places.seeEveryState"))}</a></p>`;
+    <div class="bm-row places-no-print">${when(vm.mode === "single" && vm.shown[0], `<button type="button" class="bm-button bm-button--text places-brief-link" data-open-profile="1">${esc(t("places.seeFullBrief", { state: vm.shown[0]?.name ?? "" }))}</button>`)}<a class="bm-button" id="see-all" href="${esc(href)}">${esc(t("places.seeEveryState"))}</a></div>`;
 }
 
 export function tryItBand(href: string, t: BmTranslator) {
