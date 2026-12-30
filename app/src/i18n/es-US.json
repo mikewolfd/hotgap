@@ -109,10 +109,10 @@
       "city": "Ciudad de {name}"
     },
     "correctionProgram": {
-      "parentIncomeLimit": "{program} — límite de ingresos para el padre o la madre",
-      "basicHealthProgram": "Basic Health Program — estados con límite ampliado",
+      "parentIncomeLimit": "{program} · límite de ingresos para el padre o la madre",
+      "basicHealthProgram": "Basic Health Program · estados con límite ampliado",
       "premiumHelp": "Ayuda estatal con la prima",
-      "coverageGap": "{program} — brecha de cobertura"
+      "coverageGap": "{program} · brecha de cobertura"
     },
     "state": {
       "AL": "Alabama",
@@ -426,6 +426,7 @@
       "householdDelta": "{amount}/mes {dir, select, ahead {más} behind {menos} other {de cambio}} en total · {cash}/mes en efectivo · {gross}/mes de sueldo bruto.",
       "nearby": "Con {hours} h/sem, evitar una baja deja {amount} más al mes en total.",
       "enroll": "Las primas bajan a $0 si te inscribes en {name}",
+      "checkPlan": "Pregunta en qué plan de salud debes inscribirte para pagar $0 de prima.",
       "planOn": "Con seguro médico del trabajo.",
       "planOff": "Sin seguro médico del trabajo.",
       "handoff": "La cobertura infantil cambia de {from} a {to}."
@@ -435,6 +436,7 @@
       "titleHelper": "Comparación del dinero de cada mes",
       "caption": "Dinero que entra y sale cada mes",
       "eachMonthCol": "Cada mes",
+      "couple": "{who, select, self {Tú} other {Primera persona}} {worker} + cónyuge {spouse}",
       "eachMonthSubtitle": "Incluye 1/12 de los créditos tributarios anuales.",
       "eachMonthSubtitleFixedCare": "Incluye 1/12 de los créditos tributarios anuales; cuidado infantil fijo.",
       "totalKept": "Promedio mensual total",
@@ -510,6 +512,7 @@
       "notCovered": "Sin cobertura por ahora.",
       "nothingNow": "Por ahora, nada.",
       "couldNote": "podría recibir la ayuda si se inscribe",
+      "ifEnrolled": "con cobertura si se inscribe",
       "couldNoCutoff": "Solo al sueldo actual (límite no graficado)",
       "lastsPastAxis": "Continúa por encima de {axisTop} al año",
       "toPay": "hasta {pay}",
@@ -592,6 +595,8 @@
       "stateWebsite": "Sitio web de beneficios del estado ({agency})",
       "pay": "Mi sueldo será de {pay}.",
       "payHours": "Mi sueldo será de {pay} por {hours} horas a la semana.",
+      "jobPlanQuestion": "¿Cómo informo que me ofrecen un plan de salud en el trabajo? Si cambio de plan, ¿cuándo debo dejar de recibir los créditos fiscales por adelantado y terminar la cobertura del Mercado?",
+      "jobPlanSummary": "Informa de la oferta cuanto antes. Confirma cuándo empieza el nuevo plan antes de terminar la cobertura del Mercado.",
       "combined": "Entre mi cónyuge y yo ganaremos {amount} al año.",
       "rules": {
         "snap": {
@@ -723,12 +728,13 @@
       "spousePay": "Sueldo por hora del cónyuge",
       "spousePayUnit": "Sueldo del cónyuge por {unit}",
       "hoursValue": "{hours} h/semana",
+      "pair": "{worker} + {spouse}",
       "schedule": "{hours} h/semana a {pay}",
       "plan": "El trabajo ofrece seguro médico",
       "updatePlan": "¿Tienes seguro médico del trabajo? Actualízalo",
       "reset": "Volver a mis respuestas",
       "monthlyFoodAid": "Ayuda para alimentos",
-      "credits": "Incluye 1/12 de los créditos fiscales anuales.",
+      "credits": "El promedio total incluye 1/12 de los créditos fiscales anuales.",
       "combined": "Sueldo total del hogar: {amount}/año antes de impuestos",
       "context": "{who, select, self {Tus horas (con tu cónyuge a {spouse})} other {Horas de la primera persona (con su cónyuge a {spouse})}}",
       "annualContext": "Sueldo del cónyuge: {spouse}",
@@ -751,7 +757,7 @@
       "resetHelper": "Volver a las respuestas iniciales",
       "foodMeals": "Ayuda para alimentos (SNAP + comidas escolares)",
       "foodSnap": "Ayuda para alimentos (SNAP)",
-      "tryHours": "Prueba {hours} h/sem (evita la baja, +{amount}/mes)",
+      "tryHours": "Prueba {hours} h/sem (evita la baja, +{amount}/mes{comparing, select, yes { frente a hoy} other {}})",
       "chartContext": "Sueldo del hogar ({who, select, self {tu sueldo} other {el primer sueldo}} más el del cónyuge a {spouse})",
       "axis": "Sueldo anual del hogar (desde los {amount}/año del cónyuge)",
       "estimating": "Calculando las cifras exactas del hogar..."
@@ -1036,7 +1042,7 @@
       "healthKey": "El verde indica ampliación, el dorado indica Medicaid sin ampliación y el rojo marca una brecha para adultos. El verde azulado oscuro indica un Programa Básico de Salud. El azul muestra la cobertura de menores.",
       "snapMap": "Último sueldo con SNAP y límite de ingreso bruto como porcentaje del nivel de pobreza. Sueldo de $0 a {axisTop}.",
       "acaMap": "Primer y último sueldo con ayuda, de $0 a {axisTop}. El azul incluye ayuda estatal. El signo más indica que la ayuda llega al límite.",
-      "creditsMap": "Máximo anual y promedio mensual para sueldos de hasta {axisTop}. El azul incluye créditos estatales o locales. El verde solo incluye federales.",
+      "creditsMap": "Créditos anuales máximos y su promedio mensual según los sueldos analizados. El azul incluye créditos estatales o locales. El verde solo incluye federales.",
       "childcareMethod": "El subsidio cubre todo o parte del costo del cuidado infantil. El cálculo usa precios locales y las horas trabajadas con cada sueldo.",
       "medicaidMethod": "El modelo supone que no hay seguro médico del trabajo. Una brecha significa que los adultos no tienen Medicaid ni ayuda para pagar las primas del Mercado.",
       "snapMethod": "Las deducciones y otras reglas pueden hacer que SNAP se acabe antes del límite de ingreso bruto. Algunos estados tienen límites más altos para quienes trabajan o pagan por el cuidado infantil.",

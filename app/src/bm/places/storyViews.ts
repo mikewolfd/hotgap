@@ -207,6 +207,7 @@ function helpShape(s: StoryStateRecord, shares: readonly number[], scaleTop = s.
 }
 
 export function mapNote(vm: StoryViewModel, t: BmTranslator) {
+  if (vm.benefit === "credits") return t("places.creditsMap");
   const axisTop = money(mapCommonAxisTop(vm));
   if (vm.benefit === "all") return t("places.allMap", { axisTop, pay: money(vm.raise.range.to) });
   if (vm.benefit === "childcare") return t("places.findStateNote", { axisTop });

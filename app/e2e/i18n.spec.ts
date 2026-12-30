@@ -10,6 +10,7 @@ const paths = [
   "/", citizen, citizen.replace("18.27", "26.20"), citizen + "&medicare-stop=1",
   "/?zip=20011&married=1&kids=3&pay=17&hours=40&spouse-pay=17&spouse-hours=25&childcare=1596&compare-hours=32&compare-spouse-hours=35&compare-plan=1",
   "/caseworker", helper, helper + "&compare=20.27", "/places", "/places?state=CO",
+  "/places?family=single-2-nosub&benefit=credits",
   pair, profile, "/places?state=DC&family=single-3&view=profile", "/places?family=single-0",
 ];
 

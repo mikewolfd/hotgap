@@ -27,14 +27,23 @@ it.each([["CO", "single-2", 150000], ["AK", "single-2", 175000], ["AK", "married
   for (const drop of facts.drops) expect(html).toContain(money(drop.toAnnual));
 });
 
-it("places the tag on the comparison, narrates both figures, and hides overlapping dots", () => {
+it("places the tag on the comparison, narrates both figures, and keeps both points even when close", () => {
   const f = example("CO", "single-2", 38000, 53000);
   const html = renderMoneyCurve(f);
   expect(html.match(/class="bm-chart__dot\b/g)).toHaveLength(2);
   const label = html.match(/<svg[^>]+aria-label="([^"]+)"/)![1];
   for (const point of [f.now, f.compared!.snapshot]) expect(label).toContain(money(point.receipt.keptMonthly));
   expect(html).toContain("bm-chart__dot--compared");
-  expect(renderMoneyCurve(example("CO", "single-2", 38000, 39000)).match(/class="bm-chart__dot\b/g)).toHaveLength(1);
+  expect(renderMoneyCurve(example("CO", "single-2", 38000, 39000)).match(/class="bm-chart__dot\b/g)).toHaveLength(2);
+});
+
+it("omits the original marker and tick when a new spouse wage puts the entire curve beyond them", () => {
+  const f = example("CO", "single-2", 38000, 42000);
+  f.levers.spouseAnnual = 40000;
+  const html = renderMoneyCurve(f);
+  expect(html).not.toContain('class="bm-chart__dot"');
+  expect(html).not.toContain(" = Now");
+  expect(html).toContain("bm-chart__dot--compared");
 });
 
 it("shows both sides inside a $1,000 step, with no personal information in the anonymous chart", () => {

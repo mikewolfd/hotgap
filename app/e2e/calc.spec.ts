@@ -559,7 +559,7 @@ function reviewEvaluation(ev: HouseholdEvaluation) {
       [i < 28 ? 19000 + i * 500 : i < 85 ? 14900 + i * 500 : 13000 + i * 500, i < 33 ? 0 : 4500, 0, 0, 0];
     const programs = { ...p.programs };
     for (const id of Object.keys(programs) as (keyof typeof programs)[]) programs[id] = 0;
-    const aca = !tested && i >= 33 && i <= 84 ? 6032.28 : 0;
+    const aca = !ev.answers.hasEmployerCoverage && i >= (tested ? 24 : 33) && i <= (tested ? 75 : 84) ? 6032.28 : 0;
     return { ...p, programs: { ...programs, eitc, ctc, aca }, childPrograms: {}, netIncome, medicalOOP, stateCredits,
       childcareBill: 19152, taxes: undefined, otherBenefits: 0 };
   });
@@ -597,7 +597,10 @@ test("the DC household keeps the submitted baseline through preview, refresh, sh
   await expect(bars.locator('[data-program="medicaid"]')).toHaveCount(2);
   await expect(bars.locator('[data-program="medicaid"]').first()).toContainText("$37,100");
   await expect(bars.locator('[data-program="wic"]')).toContainText("$88,100");
-  await expect(bars.locator(".bm-programs__bar--could")).toHaveCount(3);
+  await expect(bars.locator(".bm-programs__bar--could")).toHaveCount(4);
+  const basic = bars.locator('[data-program="bhp"]');
+  await expect(basic).toContainText("Healthy DC Plan (Basic Health Program)");
+  await expect(basic).toContainText("$37,100 to $55,100 · about 36 hrs/wk at $17/hr");
   await expect(bars).toContainText("Red = sudden drop");
   const credits = await bars.locator(':is([data-program="eitc"], [data-program="ctc"], [data-program="stateCredits"]) .bm-programs__value')
     .evaluateAll(rows => rows.map(row => Number(row.textContent!.match(/\$(\d+)/)![1])));
@@ -617,7 +620,9 @@ test("the DC household keeps the submitted baseline through preview, refresh, sh
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }, value);
   await move("#lever-hours", "32");
-  await expect(answer).toContainText("Health premiums drop to $0 if you enroll in DC Medicaid");
+  await expect(answer).toContainText("Health premiums drop to $0 if you enroll in Healthy DC Plan");
+  await expect(answer).not.toContainText("enroll in DC Medicaid");
+  await expect(best).toContainText("+$207/mo vs today");
   await move("#lever-spouse-hours", "35");
   await expect(page.locator("#chart .calc-estimating, #programs .calc-estimating")).toHaveCount(2);
   await expect(page.locator("#reports .bm-band--offer")).toHaveCount(2);
@@ -631,6 +636,8 @@ test("the DC household keeps the submitted baseline through preview, refresh, sh
     await expect(page.locator("#levers")).toContainText("$59,228/yr");
     await expect(page.locator("#money")).toContainText("$2,722");
     await expect(chart).toContainText("$57k = Now");
+    await expect(chart.locator(".bm-chart__tag")).toHaveText("32h + 35h: $2,775");
+    await expect(page.locator("#money thead").first()).toContainText("You 32h + spouse 35h");
     const q = new URL(page.url()).searchParams;
     expect([q.get("hours"), q.get("spouse-hours"), q.get("compare-hours"), q.get("compare-spouse-hours")]).toEqual(["40","25","32","35"]);
   };
@@ -645,6 +652,34 @@ test("the DC household keeps the submitted baseline through preview, refresh, sh
   }
   await noOverflow(page);
   await assertZeroForbiddenCopy(page);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: width === 375 ? 667 : 900 });
+    const geometry = await chart.evaluate(el => {
+      const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+      const dot = box(".bm-chart__dot:not(.bm-chart__dot--compared)");
+      const other = box(".bm-chart__dot--compared");
+      const tick = box(".bm-chart__tick--second-line");
+      const tag = box(".bm-chart__tag");
+      const x = dot.x + dot.width / 2;
+      return { offset: Math.abs(x - tick.x - tick.width / 2), x, otherX: other.x + other.width / 2,
+        labelGap: Math.max(Math.min(dot.top, other.top) - tag.bottom, tag.top - Math.max(dot.bottom, other.bottom)) };
+    });
+    expect(geometry.offset).toBeLessThan(1);
+    expect(geometry.x).toBeLessThan(geometry.otherX);
+    expect(geometry.labelGap).toBeGreaterThan(0);
+  }
+  const label = await bars.locator('[data-program="medicaid"]').first().evaluate(el => {
+    const end = el.querySelector(".bm-programs__end")!.getBoundingClientRect();
+    const bar = el.querySelector(".bm-programs__bar")!.getBoundingClientRect();
+    const marker = el.querySelector(".bm-programs__now")!.getBoundingClientRect();
+    return { gap: end.left - bar.right, clear: end.right < marker.left };
+  });
+  expect(Math.abs(label.gap)).toBeLessThan(2);
+  expect(label.clear).toBe(true);
+  await page.locator("#lever-coverage").check();
+  await expect(page.locator("#reports")).toContainText("report a job health plan offer");
+  await expect(page.locator("#reports")).toContainText("stop advance tax credits and end Marketplace coverage");
+  await expect(basic).toHaveCount(0);
   await page.locator("#pay-option-0").click();
   await expect(page.locator("#lever-hours")).toHaveValue("40");
   await expect(page.locator("#lever-spouse-hours")).toHaveValue("25");

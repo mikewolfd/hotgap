@@ -149,10 +149,10 @@
       "city": "{name} city"
     },
     "correctionProgram": {
-      "parentIncomeLimit": "{program} — parent income limit",
-      "basicHealthProgram": "Basic Health Program — expanded-limit states",
+      "parentIncomeLimit": "{program} · parent income limit",
+      "basicHealthProgram": "Basic Health Program · expanded-limit states",
       "premiumHelp": "State premium help",
-      "coverageGap": "{program} — coverage gap"
+      "coverageGap": "{program} · coverage gap"
     }
   },
   "bm": {
@@ -413,6 +413,7 @@
       "householdDelta": "{amount}/mo {dir, select, ahead {ahead} behind {behind} other {change}} all-in · {cash}/mo cash · {gross}/mo gross pay.",
       "nearby": "At {hours} hrs/wk, avoiding a drop adds {amount}/mo all-in.",
       "enroll": "Health premiums drop to $0 if you enroll in {name}",
+      "checkPlan": "Ask which health plan you need to enroll in for $0 premiums.",
       "planOn": "With a job health plan.",
       "planOff": "Without a job health plan.",
       "handoff": "Child coverage changes from {from} to {to}."
@@ -422,6 +423,7 @@
       "titleHelper": "Monthly money, side by side",
       "caption": "Money in and out each month",
       "eachMonthCol": "Each month",
+      "couple": "{who, select, self {You} other {First earner}} {worker} + spouse {spouse}",
       "eachMonthSubtitle": "Includes 1/12 of yearly tax credits.",
       "eachMonthSubtitleFixedCare": "Includes 1/12 of yearly tax credits; child care fixed.",
       "totalKept": "All-in monthly average",
@@ -497,6 +499,7 @@
       "notCovered": "Not covered now.",
       "nothingNow": "Nothing now.",
       "couldNote": "could get, not signed up",
+      "ifEnrolled": "covered if enrolled",
       "couldNoCutoff": "Today's pay only (cutoff not mapped)",
       "lastsPastAxis": "Lasts past {axisTop} a year",
       "toPay": "to {pay}",
@@ -579,6 +582,8 @@
       "stateWebsite": "State benefits website ({agency})",
       "pay": "My pay will be {pay}.",
       "payHours": "My pay will be {pay} for {hours} hours a week.",
+      "jobPlanQuestion": "How do I report a job health plan offer? When should I stop advance tax credits and end Marketplace coverage if I switch?",
+      "jobPlanSummary": "Report the offer promptly. Confirm when the new plan starts before ending Marketplace coverage.",
       "combined": "Together, my spouse and I will earn {amount} a year.",
       "rules": {
         "snap": {
@@ -710,12 +715,13 @@
       "spousePay": "Spouse's hourly pay",
       "spousePayUnit": "Spouse's pay per {unit}",
       "hoursValue": "{hours} hrs/wk",
+      "pair": "{worker} + {spouse}",
       "schedule": "{hours} hrs/wk at {pay}",
       "plan": "Job offers a health plan",
       "updatePlan": "Have a job health plan? Update it",
       "reset": "Reset to my answers",
       "monthlyFoodAid": "Food help",
-      "credits": "Includes 1/12 of yearly tax credits.",
+      "credits": "All-in includes 1/12 of yearly tax credits.",
       "combined": "Combined household pay: {amount}/yr before taxes",
       "context": "{who, select, self {Your hours (with your spouse at {spouse})} other {First earner’s hours (with their spouse at {spouse})}}",
       "annualContext": "Spouse’s pay: {spouse}",
@@ -738,7 +744,7 @@
       "resetHelper": "Reset to starting answers",
       "foodMeals": "Food help (SNAP + school meals)",
       "foodSnap": "Food help (SNAP)",
-      "tryHours": "Try {hours} hrs/wk (avoids drop, +{amount}/mo)",
+      "tryHours": "Try {hours} hrs/wk (avoids drop, +{amount}/mo{comparing, select, yes { vs today} other {}})",
       "chartContext": "Combined household pay ({who, select, self {your pay} other {first earner’s pay}} added to spouse’s {spouse})",
       "axis": "Combined yearly pay (starts at spouse's {amount}/yr)",
       "estimating": "Estimating exact household numbers..."
@@ -1023,7 +1029,7 @@
       "healthKey": "Green shows expansion, gold shows Medicaid without expansion, and red marks an adult coverage gap. Dark teal marks a Basic Health Program. Blue shows children’s coverage.",
       "snapMap": "Last pay with SNAP and the gross income limit as a share of the poverty line. Pay runs from $0 to {axisTop}.",
       "acaMap": "First and last pay with help, $0 to {axisTop}. Blue includes state aid. A plus means help reaches the top.",
-      "creditsMap": "Yearly peak and monthly average for pay up to {axisTop}. Blue includes state or local credits. Green is federal only.",
+      "creditsMap": "Peak yearly credits and their monthly average across modeled pay levels. Blue includes state or local credits. Green is federal only.",
       "childcareMethod": "The subsidy covers part or all of the child care bill. The estimate uses local prices and the hours worked at each pay level.",
       "medicaidMethod": "The model assumes no health plan through work. A gap means adults have neither Medicaid nor help with Marketplace premiums.",
       "snapMethod": "Deductions and other rules can make SNAP run out before the gross income limit. Some states use higher limits for workers or families paying for care.",

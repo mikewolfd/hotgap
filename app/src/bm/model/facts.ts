@@ -5,7 +5,8 @@ import {
   summarizeAdjustedCurve, toAnnual,
   type CurvePoint, type HouseholdAnswers, type PayUnit,
 } from "@hotgap/core";
-import { civicProgramKey, lastIndexMatching, money, renderMessage } from "./index.js";
+import en from "../../i18n/en.json" with { type: "json" };
+import { civicProgramKey, inBand, lastIndexMatching, money, payBands, renderMessage } from "./index.js";
 import { buildReceipt, interpolateReceipt, monthlyDelta, perMonth, type ReceiptLine } from "./receipt.js";
 import { setupCounty, setupProvenance } from "./setup.js";
 import type {
@@ -67,7 +68,7 @@ export interface DropItem {
 }
 
 export interface ProgramLadderItem {
-  programId: ProgramId | "stateCredits";
+  programId: ProgramId | "stateCredits" | "bhp";
   displayName: string;
   plainName: string;
   statutoryRegister: string;
@@ -128,6 +129,7 @@ export interface ReportingRuleItem {
   verbatimQuestion: string;
   checkedZero?: boolean;
   acaAssumedOverMedicaid?: boolean;
+  jobPlanOffer?: boolean;
   schoolmealsUniversal?: boolean;
 }
 
@@ -145,6 +147,7 @@ export interface ComparedColumn {
   isHeavy: boolean;
   isPinned: boolean;
   snapshot: PointSnapshot;
+  schedules?: { worker: string; spouse: string; rate: string };
   paycheckDeltaMonthly: number;
   spendableCashDeltaMonthly: number;
   foodAidDeltaMonthly: number;
@@ -540,6 +543,32 @@ function reportedPoints(ev: HouseholdEvaluation): CurvePoint[] {
   });
 }
 
+/** Use the same pay bands and program catalog as the state profiles. The
+ * second curve restores the adult cutoff when Medicaid was unchecked.
+ * A zero premium alone does not identify a Basic Health Program. */
+function adultCoverage(ev: HouseholdEvaluation) {
+  const { answers, curve: { points }, unclaimedCurve } = ev;
+  const medicaid = payBands(points, (p, i) =>
+    (unclaimedCurve?.[i]?.adultMedicaid ?? heldByAdults(p, "medicaid")) > PROGRAM_END_MIN);
+  const state = answers.state;
+  const plan = en.bm.profile.bhp[state as keyof typeof en.bm.profile.bhp];
+  if (!plan || answers.hasEmployerCoverage || (!medicaid.length && !answers.getsMedicaid &&
+      !unclaimedCurve?.some(p => p.adultMedicaid !== undefined))) return { medicaid, basic: null };
+
+  const from = medicaid.at(-1)?.through ?? 0;
+  const start = points.findIndex(p => p.earnings > from && p.programs.aca > PROGRAM_END_MIN);
+  if (start < 1) return { medicaid, basic: null };
+  const until = points[start].earnings;
+  const covers = (pay: number) => (pay > from || !medicaid.length && pay === from) && pay < until;
+  const free = points.filter(p => covers(p.earnings));
+  if (!free.length || free.some(p => p.coverageGap || p.medicalOOP > PROGRAM_END_MIN || p.programs.aca > PROGRAM_END_MIN)) {
+    return { medicaid, basic: null };
+  }
+  // The bar joins the two observed boundaries. The schedule must stay on
+  // the last free sample, before the first paid Marketplace step.
+  return { medicaid, basic: { plan, from, until, through: points[start - 1].earnings, covers } };
+}
+
 /** Memoize just the grid receipts needed by the selected pays, hours, and drops. */
 function samples(ev: HouseholdEvaluation, unit: PayUnit) {
   const points = reportedPoints(ev), income = modeledAnswers(ev);
@@ -567,7 +596,7 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
       kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap,
     };
   }
-  return { axisTop, step, points, sample, at, modeled: income };
+  return { axisTop, step, points, sample, at, modeled: income, coverage: adultCoverage(ev) };
 }
 
 function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, overtime: boolean): DropItem[] {
@@ -620,11 +649,16 @@ export const effectiveHours = (worked: number, overtime: boolean): number =>
 const hoursAnnual = (wage: number, worked: number, overtime: boolean): number =>
   wage * effectiveHours(worked, overtime) * 52;
 
+function spouseChanged({ baseline, setup: s }: BuildVerdictFactsInput): boolean {
+  const base = baseline?.setup;
+  return s.married && !!base && (s.spouseAnnualEarnings !== base.spouseAnnualEarnings ||
+    s.spouseHoursPerWeek !== base.spouseHoursPerWeek || Number(s.spousePayAmount) !== Number(base.spousePayAmount));
+}
+
 function householdChanged(input: BuildVerdictFactsInput): boolean {
   const base = input.baseline?.setup;
   const s = input.setup;
-  return !!base && (s.spouseAnnualEarnings !== base.spouseAnnualEarnings || s.spouseHoursPerWeek !== base.spouseHoursPerWeek ||
-    Number(s.spousePayAmount) !== Number(base.spousePayAmount) || s.hasEmployerCoverage !== base.hasEmployerCoverage ||
+  return !!base && (spouseChanged(input) || s.hasEmployerCoverage !== base.hasEmployerCoverage ||
     s.getsChildcareSubsidy !== base.getsChildcareSubsidy || s.ccdfEnrolled !== base.ccdfEnrolled || s.monthlyChildcare !== base.monthlyChildcare ||
     s.paysForCare !== base.paysForCare || (input.overtime ?? s.overtime) !== base.overtime);
 }
@@ -658,11 +692,26 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
       !snapshot.inCoverageGap && a.lines.some(row => row.id === "medicalOOP" && row.monthly < 0) &&
       b.lines.some(row => row.id === "medicalOOP" && row.monthly === 0) &&
       annual + evaluation.answers.spouseAnnualEarnings < now.annualPay + (input.baseline?.evaluation ?? evaluation).answers.spouseAnnualEarnings;
-    const name = programDisplayName(evaluation.answers.state, "medicaid", locale);
-    const enrollment = needsEnrollment ? { key: "verdict.enroll", params: { name },
-      fallback: `Health premiums drop to $0 if you enroll in ${name}` } : null;
+    const { medicaid, basic } = source.coverage;
+    const name = basic?.covers(annual)
+      ? (t?.("profile.bhp." + evaluation.answers.state) ?? basic.plan).replace(/\s*\([^)]*\)/, "")
+      : inBand(medicaid, annual) ? programDisplayName(evaluation.answers.state, "medicaid", locale) : null;
+    const enrollment = !needsEnrollment ? null : name
+      ? { key: "verdict.enroll", params: { name }, fallback: `Health premiums drop to $0 if you enroll in ${name}` }
+      : { key: "verdict.checkPlan", fallback: "Ask which health plan you need to enroll in for $0 premiums." };
+    const joint = spouseChanged(input);
+    const workerRate = unit === "hour" ? display(amount, unit, t) : "";
+    const spouseRate = joint && setup.spousePayUnit === "hour" ? display(Number(setup.spousePayAmount), "hour", t) : "";
     return {
       pick: choice, isHeavy, isPinned, snapshot,
+      schedules: joint ? {
+        worker: unit === "hour" ? `${worked}h` : display(amount, unit, t),
+        spouse: setup.spousePayUnit === "hour" ? `${setup.spouseHoursPerWeek ?? DEFAULT_HOURS}h`
+          : display(Number(setup.spousePayAmount), setup.spousePayUnit, t),
+        rate: workerRate && spouseRate && workerRate !== spouseRate
+          ? t?.("levers.pair", { worker: workerRate, spouse: spouseRate }) ?? `${workerRate} + ${spouseRate}`
+          : workerRate || spouseRate,
+      } : undefined,
       label: schedule ? t?.("levers.hoursValue", { hours: worked }) ?? `${worked} hrs/wk`
         : changed && !input.pick ? t?.("levers.custom") ?? "Custom"
         : isHeavy ? renderMessage({ key: "compare.heavyWeeks", fallback: "Heavy weeks" }, t) : display(amount, unit, t),
@@ -1138,6 +1187,22 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
       endsInDrop: drops.some(d => d.fromAnnual === untilAnnual && d.primaryPrograms.includes(programId)),
       note: multiNote ?? ctcContinuesNote ?? noteFor(fromAnnual, untilAnnual, lastsPastAxis, coverageGap, !!offer) });
   }
+  const basic = grid.coverage.basic;
+  if (basic) {
+    const name = t?.("profile.bhp." + state) ?? basic.plan;
+    const available = basic.covers(pay);
+    const from = payLabel(basic.from), to = payLabel(basic.until);
+    const adults = programs.findIndex(p => p.programId === "medicaid" && p.holder !== "child");
+    programs.splice(adults + 1, 0, {
+      programId: "bhp", holder: "adult", displayName: name, plainName: name, statutoryRegister: name,
+      status: !ev.answers.getsMedicaid ? "could" : available ? "on" : "off", available,
+      isCoverage: true, monthlyNow: null, fromAnnual: basic.from, untilAnnual: basic.until, untilKnown: true,
+      householdUntilAnnual: basic.until + ev.answers.spouseAnnualEarnings,
+      weeklyHoursAtWage: weeklyHoursAtWage(basic.through, wage, input.overtime ?? input.setup.overtime),
+      lastsPastAxis: false, endsInDrop: drops.some(d => d.toAnnual === basic.until),
+      note: { key: "programs.rangePay", params: { from, to }, fallback: `${from} to ${to}` },
+    });
+  }
   const stateCreditOf = (p: CurvePoint) => (p.taxes ? p.taxes.stateRefundableCredits + p.taxes.localRefundableCredits : p.stateCredits ?? 0);
   const firstState = points.findIndex(p => perMonth(stateCreditOf(p)) > 0);
   const lastState = lastIndexMatching(points, p => perMonth(stateCreditOf(p)) > 0);
@@ -1181,8 +1246,10 @@ const CHECKED_REPORT_PROGRAMS: readonly { id: ProgramId; flag: keyof HouseholdAn
 
 const UNIVERSAL_BREAKFAST_ONLY_STATES = new Set(["AR", "DC", "DE", "PA"]);
 
-function reports(programs: ProgramLadderItem[], points: readonly CurvePoint[], answers: HouseholdAnswers, compared: ComparedColumn | null,
-  now: PointSnapshot, householdAnnualPay: number, unit: PayUnit, locale: VerdictFacts["locale"], t?: BmTranslator): ReportingRuleItem[] {
+function reports(programs: ProgramLadderItem[], selectedPrograms: ProgramLadderItem[], points: readonly CurvePoint[],
+  answers: HouseholdAnswers, compared: ComparedColumn | null, now: PointSnapshot, levers: LeverFacts,
+  locale: VerdictFacts["locale"], t?: BmTranslator): ReportingRuleItem[] {
+  const { youPayUnit: unit, selected: { householdAnnualPay } } = levers;
   const { state } = answers;
   const raise = compared && compared.payDeltaMonthly > 0 ? compared.snapshot : null;
   let prefix = "";
@@ -1199,11 +1266,15 @@ function reports(programs: ProgramLadderItem[], points: readonly CurvePoint[], a
   }
   const byId = new Map<ProgramId, string>();
   for (const p of programs) {
-    if (p.status === "on" && p.programId !== "eitc" && p.programId !== "ctc" && p.programId !== "stateCredits") {
+    if (p.status === "on" && p.programId !== "bhp" && p.programId !== "eitc" && p.programId !== "ctc" && p.programId !== "stateCredits") {
       const name = p.programId === "medicaid" ? programDisplayName(state, civicProgramKey("medicaid"), locale) : p.displayName;
       byId.set(p.programId, name);
     }
   }
+  const marketplace = selectedPrograms.find(p => p.programId === "aca" && p.status === "on");
+  if (answers.hasEmployerCoverage) byId.delete("aca");
+  const endingMarketplace = byId.has("aca") && levers.hasEmployerCoverage;
+  if (marketplace && !levers.hasEmployerCoverage) byId.set("aca", marketplace.displayName);
   // Keep every program the user checked in Step 5 even if the model shows $0 at current pay.
   const checkedZeroIds = new Set<ProgramId>();
   for (const { id, flag } of CHECKED_REPORT_PROGRAMS) {
@@ -1225,21 +1296,27 @@ function reports(programs: ProgramLadderItem[], points: readonly CurvePoint[], a
     const universalMeals = programId === "schoolmeals" && fullUniversalMeals;
     const scope = rule.scope === "state_verified" ? state.toLowerCase() + "." : "";
     const key = universalMeals ? "reports.rules.schoolmealsUniversal" : "reports.rules." + scope + programId.toLowerCase();
-    const questionWithoutPay = t?.(key + ".question") ?? (universalMeals
-      ? "Are school meals free for all students at our school, and is a household income form still needed for fee waivers?"
-      : rule.verbatimQuestion);
+    const jobPlanOffer = programId === "aca" && endingMarketplace;
+    const questionWithoutPay = jobPlanOffer
+      ? t?.("reports.jobPlanQuestion") ?? "How do I report a job health plan offer? When should I stop advance tax credits and end Marketplace coverage if I switch?"
+      : t?.(key + ".question") ?? (universalMeals
+        ? "Are school meals free for all students at our school, and is a household income form still needed for fee waivers?"
+        : rule.verbatimQuestion);
     const localizedNote = !universalMeals && rule.scope === "state_verified" ? (t?.(key + ".note") ?? rule.stateNote) : undefined;
     const localizedTimingNote = !universalMeals && rule.timingNote ? (t?.(key + ".timingNote") ?? rule.timingNote) : undefined;
     return { program: programId, displayName, scope: rule.scope, windowDays: rule.windowDays,
       windowStarts: rule.windowStarts, stateNote: rule.stateNote, timingNote: rule.timingNote,
       localizedNote, localizedTimingNote,
-      triggerSummary: t?.(key + ".summary") ?? (universalMeals
-        ? "Meals stay free at participating public schools here regardless of income. Schools may still ask for a household income form for fee waivers or school funding."
-        : rule.triggerSummary),
+      jobPlanOffer,
+      triggerSummary: jobPlanOffer
+        ? t?.("reports.jobPlanSummary") ?? "Report the offer promptly. Confirm when the new plan starts before ending Marketplace coverage."
+        : t?.(key + ".summary") ?? (universalMeals
+          ? "Meals stay free at participating public schools here regardless of income. Schools may still ask for a household income form for fee waivers or school funding."
+          : rule.triggerSummary),
       citation: rule.citation, sourceUrl: rule.sourceUrl, verifiedOn: rule.verifiedOn,
       questionWithoutPay, verbatimQuestion: prefix + questionWithoutPay,
       checkedZero: checkedZeroIds.has(programId),
-      acaAssumedOverMedicaid: programId === "aca" && answers.getsMedicaid === true && !now.adultCovered,
+      acaAssumedOverMedicaid: programId === "aca" && !jobPlanOffer && answers.getsMedicaid === true && !now.adultCovered,
       schoolmealsUniversal: universalMeals };
   });
 }
@@ -1736,8 +1813,8 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
     } : null,
     curveSeries: points.map(p => ({ annualPay: p.earnings, keptMonthly: perMonth(p.netIncome) })),
     drops, nextDrop, recoveryPayAnnual, programs, unclaimed, waitlistedNotices, ccdfModelGap,
-    reportingRules: reports(submittedPrograms, baselineGrid.points, base.answers, columns.compared, now,
-      schedule.levers.selected.householdAnnualPay, setup.payUnit, locale, input.t),
+    reportingRules: reports(submittedPrograms, programs, baselineGrid.points, base.answers, columns.compared, now,
+      schedule.levers, locale, input.t),
     ...schedule, weeks: schedule.hours,
     handout: { anonymous: !!input.anonymousHandout, dropsAhead, unclaimedIncluded: unclaimed.filter(u => u.onHandout) },
   };

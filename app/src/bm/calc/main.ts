@@ -24,6 +24,38 @@ import { renderHandout } from "./handout.js";
 import { estimatedCare, hasBasis, renderBasis, renderHouseholdSummary, renderSetupSection } from "./setupView.js";
 import { renderCalculatorMain, renderCompareStrip, renderErrorState, renderLoadingState, renderStopCard } from "./views.js";
 
+// At phone width two genuine data points can be just three pixels apart.
+// Use a hollow ring around the smaller dot there. Never displace a point.
+function sizeChartPins(plot: HTMLElement) {
+  const dots = plot.querySelectorAll<HTMLElement>(".bm-chart__dot");
+  if (dots.length !== 2) return;
+  const [now, selected] = dots;
+  const delta = (axis: string) => Number(now.style.getPropertyValue(axis)) - Number(selected.style.getPropertyValue(axis));
+  const distance = Math.hypot(delta("--x") * plot.clientWidth, delta("--y") * plot.clientHeight) / 100;
+  plot.classList.toggle("calc-nested-pins", distance < 6);
+  plot.classList.toggle("calc-small-pins", distance >= 6 && distance < 15);
+  for (const dot of dots) {
+    dot.style.width = dot.style.height = distance >= 6 && distance < 15 ? `${Math.floor(distance) - 1}px` : "";
+  }
+}
+
+// Keep each label at its bar end unless the text would cross a pay marker.
+// The available space varies with the track width, language and text zoom.
+function positionProgramLabels(root: HTMLElement) {
+  const positions = [];
+  for (const el of root.querySelectorAll<HTMLElement>(".bm-programs__end")) {
+    const track = el.parentElement!;
+    const start = track.clientWidth * Number(el.style.getPropertyValue("--to")) / 100;
+    const width = el.offsetWidth;
+    const markers = [...track.querySelectorAll<HTMLElement>(".bm-programs__now, .calc-programs__compare")]
+      .map(marker => marker.offsetLeft).sort((a, b) => a - b);
+    let left = start;
+    for (const x of markers) if (left < x + 3 && left + width > x - 1) left = x + 3;
+    positions.push({ el, shift: left - start });
+  }
+  for (const { el, shift } of positions) el.style.marginLeft = shift ? `${shift}px` : "";
+}
+
 export interface MountCalcOptions {
   surface?: CalcSurface;
   initialSearch?: string;
@@ -510,7 +542,10 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     watchScrollEdges();
     const compareStrip = byId("compare");
     if (compareStrip && typeof ResizeObserver === "function") {
+      const plot = content.querySelector<HTMLElement>("#chart .bm-chart__plot");
       const syncCompareHeight = () => {
+        if (plot) sizeChartPins(plot);
+        positionProgramLabels(content);
         const isSticky = getComputedStyle(compareStrip).position === "sticky";
         const h = isSticky ? Math.round(compareStrip.getBoundingClientRect().height) : 0;
         const hosts = content.querySelectorAll<HTMLElement>(".calc-money-card, #money");
@@ -531,6 +566,9 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       };
       compareObserver = new ResizeObserver(syncCompareHeight);
       compareObserver.observe(compareStrip);
+      if (plot) compareObserver.observe(plot);
+      const programs = byId("programs");
+      if (programs) compareObserver.observe(programs);
       for (const host of content.querySelectorAll<HTMLElement>(".calc-money-card, #money")) {
         compareObserver.observe(host);
         if (host instanceof HTMLDetailsElement) host.addEventListener("toggle", syncCompareHeight);
@@ -906,6 +944,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (body.dataset.print !== "handout") return;
     handout.style.removeProperty("zoom");
     handout.classList.add("calc-measure");
+    const plot = handout.querySelector<HTMLElement>(".bm-chart__plot");
+    if (plot) sizeChartPins(plot);
     const height = handout.offsetHeight;
     handout.classList.remove("calc-measure");
     if (height > 952) handout.style.setProperty("zoom", String(952 / height));

@@ -22,9 +22,9 @@ describe("correctionRows", () => {
       coverageGap: { applies: true, note: "gap" },
     });
     expect(applied.map((r) => [r.program, r.source])).toEqual([
-      ["Medicaid — parent income limit", "overridden"],
+      ["Medicaid · parent income limit", "overridden"],
       ["CCDF child care subsidy", "added by HotGap"],
-      ["Premium tax credit — coverage gap", null],
+      ["Premium tax credit · coverage gap", null],
     ]);
     expect(applied[0].href).toBe("https://fhb.hhs.texas.gov/x");
     // A correction's published source (core's `cite`) is the link; its `code` pointer is not a reader's fact and never reaches a row.

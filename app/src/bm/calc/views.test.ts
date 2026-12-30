@@ -5,13 +5,13 @@ import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
 import { buildVerdictFacts, renderMessage, setupFromFlags, validateSetup,
   type BuildVerdictFactsInput, type VerdictFacts } from "../model/index.js";
-import { esc } from "../shared/html.js";
+import { esc, moneyScale, onScale } from "../shared/html.js";
 import { renderMoneyCurve } from "./chart.js";
 import { renderHandout } from "./handout.js";
 import { renderSetupSection } from "./setupView.js";
 import {
   plainRule, renderCalculatorMain, renderCcdfGapNotice, renderCompareStrip, renderDropList, renderErrorState,
-  renderLoadingState, renderMoneyTable, renderReportingCard, renderShareButtons, renderUnclaimedBands,
+  renderLoadingState, renderMoneyTable, renderProgramBars, renderReportingCard, renderShareButtons, renderUnclaimedBands,
   renderVerdictBand, renderWaitlistNotices,
 } from "./views.js";
 
@@ -101,7 +101,7 @@ it("keeps the first citizen answer under 120 words, then shows program bars and 
   const ncVisible = fold(ncHtml);
   expect(firstAnswer(ncHtml).split(/\s+/).length, ncVisible).toBeLessThanOrEqual(120);
   expect(ncVisible).toContain("Help you may qualify for");
-  expect(ncVisible).toContain("Includes 1/12 of yearly tax credits");
+  expect(ncVisible).toContain("All-in includes 1/12 of yearly tax credits");
   expect(ncHtml).toContain("−\u2060$");
   expect(ncHtml).toContain("(entry limit)");
   expect(ncHtml.indexOf('class="bm-notice"')).toBeLessThan(ncHtml.indexOf('<figure class="bm-card bm-chart'));
@@ -138,6 +138,95 @@ it("keeps the first citizen answer under 120 words, then shows program bars and 
   const coCliff = renderCalculatorMain(example({ state: "CO", "ccdf-enrolled": true }, { pick: { kind: "pay", amount: 25 } }).facts);
   expect(coCliff).toContain("at straight-time pay");
   expect(coCliff).toContain("continuing-enrollment child care limits");
+});
+
+// Isolate the two adult coverage boundaries. The employer branch removes
+// Marketplace credits, while children's coverage continues past both limits.
+function healthExample(spouse = 25, plan = false, enrolled = false, state = "DC", rate = "17") {
+  const { setup, evaluation } = example({ state, married: true, kids: "3", pay: "17", hours: "40",
+    "spouse-pay": rate, "spouse-hours": String(spouse), "employer-coverage": plan, "no-medicaid": !enrolled });
+  const cutoff = spouse === 25 ? 15000 : 6000, marketplace = spouse === 25 ? 33000 : 24000;
+  evaluation.source = "live";
+  evaluation.curve.points = evaluation.curve.points.map(p => {
+    const annual = p.earnings;
+    const medicaid = annual <= cutoff ? 20000 : 0;
+    const aca = !plan && annual >= marketplace && annual < 85000 ? 6000 : 0;
+    const netIncome = spouse === 25 ? 2722 * 12 + annual - 35360 : (plan ? 2539 : 2775) * 12 + annual - 28288;
+    return { ...p, netIncome, medicalOOP: plan || annual >= marketplace ? 4800 : 0, coverageGap: false,
+      programs: { ...p.programs, aca, medicaid: enrolled ? medicaid + 6000 : 0, chip: 0 },
+      childPrograms: { medicaid: enrolled ? 6000 : 0 } };
+  });
+  if (!enrolled) evaluation.unclaimedCurve = evaluation.curve.points.map(({ earnings }) => ({
+    earnings, adultMedicaid: earnings <= cutoff ? 20000 : 0, childMedicaid: 6000,
+  }));
+  return { setup, evaluation, surface: "citizen" as const, t: bmT };
+}
+
+it.each(["citizen", "helper"] as const)("names the actual adult plan above and below DC Medicaid for %s", surface => {
+  const input = { ...healthExample(), surface };
+  const compare = (hours: number) => buildVerdictFacts({ ...input, pick: { kind: "schedule", hours } });
+  const f = compare(32);
+  expect(f.levers.selected.householdAnnualPay).toBe(50388);
+  const bars = renderProgramBars(f);
+  expect(bars).toContain("Healthy DC Plan (Basic Health Program)");
+  expect(bars).toContain("covered if enrolled");
+  expect(bars).toContain("$37,100 to $55,100 · about 36 hrs/wk at $17/hr");
+  expect(f.programs.find(p => p.programId === "bhp")).toMatchObject({
+    fromAnnual: 15000, untilAnnual: 33000, householdUntilAnnual: 55100, status: "could", available: true,
+  });
+  expect(renderVerdictBand(f)).toContain("Health premiums drop to $0 if you enroll in Healthy DC Plan");
+  expect(renderVerdictBand(f)).not.toContain("enroll in DC Medicaid");
+  expect(renderVerdictBand(compare(16))).toContain("enroll in DC Medicaid");
+  expect(compare(38).compared?.enrollment).toBeNull();
+  const covered = buildVerdictFacts({ ...healthExample(25, false, true), surface, pick: { kind: "schedule", hours: 32 } });
+  expect(covered.programs.find(p => p.programId === "bhp")?.status).toBe("on");
+  expect(covered.compared?.enrollment).toBeNull();
+});
+
+it.each([["NY", "Essential Plan"], ["MN", "MinnesotaCare"], ["OR", "OHP Bridge"]])("uses the state profile name and excludes gaps in %s", (state, name) => {
+  const input = healthExample(25, false, false, state);
+  const f = buildVerdictFacts({ ...input, pick: { kind: "schedule", hours: 32 } });
+  expect(f.compared?.enrollment?.params?.name).toBe(name);
+  expect(renderProgramBars(f)).toContain(name + " (Basic Health Program)");
+  input.evaluation.curve.points[20].coverageGap = true;
+  expect(buildVerdictFacts(input).programs.some(p => p.programId === "bhp")).toBe(false);
+});
+
+it.each([false, true])("plots frozen pay and all-in totals, with both schedules and plan offer %s", plan => {
+  const baseline = healthExample();
+  const f = buildVerdictFacts({ ...healthExample(35, plan), baseline, pick: { kind: "schedule", hours: 32 } });
+  const chart = renderMoneyCurve(f);
+  const x = onScale(57460 - 30940, f.axisTop);
+  const scale = moneyScale(f.curveSeries.map(p => p.keptMonthly));
+  expect(chart).toContain(`class="bm-chart__dot" style="--x:${x};--y:${scale.yOf(2722)}"`);
+  expect(chart).toContain(`bm-chart__tick--second-line" style="--x:${x};`);
+  expect(chart).toContain("$57k = Now");
+  expect(chart).toContain(`32h + 35h: ${plan ? "$2,539" : "$2,775"}`);
+  expect(renderMoneyTable(f)).toContain('You 32h + spouse 35h<span class="bm-table__rate">$17/hr');
+  const contact = renderReportingCard(f);
+  expect(contact).toContain("DC Health Link");
+  if (plan) {
+    expect(f.programs.some(p => p.programId === "bhp")).toBe(false);
+    expect(contact).toContain("report a job health plan offer");
+    expect(contact).toContain("stop advance tax credits and end Marketplace coverage");
+    expect(contact).not.toContain("update my expected income");
+  } else expect(contact).toContain("update my expected income");
+});
+
+it("distinguishes two hourly rates when only the spouse's pay changes", () => {
+  const f = buildVerdictFacts({ ...healthExample(25, false, false, "DC", "18"), baseline: healthExample() });
+  expect(renderMoneyCurve(f)).toContain("40h + 25h:");
+  expect(renderMoneyTable(f)).toContain('You 40h + spouse 25h<span class="bm-table__rate">$17/hr + $18/hr');
+});
+
+it("shows the job offer script for a plan-only change, and no Marketplace script when neither schedule uses credits", () => {
+  const baseline = healthExample();
+  const planOnly = buildVerdictFacts({ ...healthExample(25, true), baseline });
+  expect(renderReportingCard(planOnly)).toContain("report a job health plan offer");
+  const noMarketplace = healthExample(25, true);
+  const f = buildVerdictFacts({ ...noMarketplace, baseline: noMarketplace, pick: { kind: "pay", amount: 18 } });
+  expect(f.reportingRules.some(r => r.program === "aca")).toBe(false);
+  expect(renderReportingCard(f)).not.toContain("DC Health Link");
 });
 
 it("preserves every headline sentence, receipt total, loss and reporting deadline for the same raise", () => {

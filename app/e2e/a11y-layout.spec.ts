@@ -105,3 +105,24 @@ test("forced colors keep the active household view and selected pay visibly dist
     }
   }
 });
+
+test("the full family selection fits on desktop and the credit map covers state-specific pay ranges", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await visit(page, "/places?family=single-2-nosub&benefit=credits");
+  const family = page.locator("#family-select");
+  await expect(family).toHaveValue("single-2-nosub");
+  const spare = await family.evaluate((el: HTMLSelectElement) => {
+    const style = getComputedStyle(el);
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = style.font;
+    return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      - ctx.measureText(el.selectedOptions[0].text).width;
+  });
+  expect(spare).toBeGreaterThanOrEqual(0);
+  await expect(page.locator("figure:has(#map) figcaption")).toContainText("across modeled pay levels");
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 667 });
+    await noOverflow(page);
+    await expect(page.locator("#map button").first()).toBeInViewport({ ratio: 1 });
+  }
+});

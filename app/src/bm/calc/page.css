@@ -424,14 +424,18 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 }
 .calc-report-deadline { font-weight: var(--bm-weight-semibold); color: var(--bm-ink); }
 .calc-drop--secondary { opacity: 0.35; }
+.calc-small-pins .bm-chart__dot { border-width: 1.5px; }
+.calc-nested-pins .bm-chart__dot { width: 23px; height: 23px; border-width: 2px; }
+.calc-nested-pins .bm-chart__dot--compared { width: 6px; height: 6px; }
+:is(.calc-small-pins, .calc-nested-pins) .bm-chart__dot--compared {
+  border: 0;
+  box-shadow: none;
+}
 .calc-result .bm-programs__end {
   z-index: 2;
   background: var(--bm-card);
   padding-inline: 2px;
   border-radius: 2px;
-}
-.calc-result .calc-programs__end--after {
-  padding-left: calc(var(--bm-space-2) + 4px);
 }
 .calc-programs__track--unmapped {
   display: flex;

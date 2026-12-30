@@ -41,11 +41,14 @@ export function householdContext(facts: VerdictFacts, t: BmTranslator): string {
 
 export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact = false, hideNote = false, t = bmT }: MoneyCurveOptions = {}): string {
   const { curveSeries, axisTop, now, compared, drops } = facts;
-  const scale = moneyScale(curveSeries.map(p => p.keptMonthly));
   const x = (pay: number) => onScale(pay, axisTop);
   const floor = showPins ? facts.levers.spouseAnnual : 0;
   const baseline = submittedOnAxis(facts);
   const inRange = baseline >= 0 && baseline <= axisTop;
+  const amounts = curveSeries.map(p => p.keptMonthly);
+  if (showPins && inRange) amounts.push(now.receipt.keptMonthly);
+  const scale = moneyScale(amounts);
+  const nowX = x(baseline), nowY = scale.yOf(now.receipt.keptMonthly);
   const thousands = (pay: number) => tickMoney(pay + floor, "year");
   const line = linePath(curveSeries.map(p => [x(p.annualPay), scale.yOf(p.keptMonthly)]));
   const next = showPins && facts.nextDrop;
@@ -54,10 +57,12 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   const figures = (p: PointSnapshot) => monthlyFigures(p.besideDrop && p.nearSideReceipt ? p.besideDrop.nearMonthly : null, p.receipt.keptMonthly);
   const title = showPins ? t("receipt.totalKept") : t("receipt.caption");
   const rate = facts.compareOptions[0].detail;
+  const schedules = compared?.schedules;
+  const pair = schedules ? t("levers.pair", { worker: schedules.worker, spouse: schedules.spouse }) : "";
   const description = [
     title, t("receipt.eachMonthCol"), `${money(floor)} – ${money(axisTop + floor)}/${t("setup.units.year")}`,
     showPins && `${rate}: ${figures(now)}`,
-    showPins && compared && `${compared.label} ${compared.detail}: ${figures(pinned)}`,
+    showPins && compared && `${pair || compared.label} ${schedules?.rate ?? compared.detail}: ${figures(pinned)}`,
     drops.length && `${t("drops.title")}: ${listOf(drops.map(d => [money(d.toAnnual + floor), showPins && cutoffHours(facts, d.toAnnual, d.weeklyHoursAtWage, t)].filter(Boolean).join(", ")))}`,
   ].filter(Boolean).join(". ");
 
@@ -98,15 +103,24 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   let pins = "", tick = "";
   if (showPins) {
     const at = x(pinned.annualPay), y = scale.yOf(pinned.receipt.keptMonthly);
-    const both = inRange && compared && Math.abs(at - x(baseline)) >= 4;
+    const both = inRange && !!compared;
     const nearDrop = drops.some(d => Math.abs(x(d.toAnnual) - at) < 5);
-    const pay = compared?.isHeavy || compared?.pick.kind === "schedule" ? `${pinned.hoursPerWeek}h` : compared?.label ?? rate;
+    const pay = pair || (compared?.isHeavy || compared?.pick.kind === "schedule" ? `${pinned.hoursPerWeek}h` : compared?.label ?? rate);
+    // A nearby starting point can sit above the new curve. Clear both
+    // points with the label, without moving either value to make room.
+    const close = both && Math.abs(at - nowX) < 20 && Math.abs(y - nowY) < 25;
+    const below = (nearDrop && y < 70) || (close ? Math.min(y, nowY) : y) < (pinned.besideDrop ? 55 : 24);
+    const tagY = close ? below ? Math.max(y, nowY) : Math.min(y, nowY) : y;
     pins = `<div aria-hidden="true">
-      ${when(both, `<span class="bm-chart__dot" style="${chartPosition(x(baseline), scale.yOf(now.receipt.keptMonthly))}"></span>`)}
+      ${when(both, `<span class="bm-chart__dot" style="${chartPosition(nowX, nowY)}"></span>`)}
       <span class="bm-chart__dot${when(compared, " bm-chart__dot--compared")}" style="${chartPosition(at, y)}"></span>
-      ${chartTag(at, y, `${pay}: ${figures(pinned)}`, !!pinned.besideDrop, nearDrop && y < 70)}
+      ${chartTag(at, tagY, `${pay}: ${figures(pinned)}`, !!pinned.besideDrop, below)}
     </div>`;
-    if (inRange) tick = `<span class="bm-chart__tick bm-chart__tick--second-line" style="--x:${x(baseline)}">${esc(thousands(baseline))} = ${esc(t("compare.now"))}</span>`;
+    if (inRange) {
+      // Center the label on Now, clamped to the two ends of the axis.
+      const offset = `clamp(-${nowX}cqw, -50%, calc(${+(100 - nowX).toFixed(2)}cqw - 100%))`;
+      tick = `<span class="bm-chart__tick bm-chart__tick--second-line" style="--x:${nowX};translate:${offset}">${esc(thousands(baseline))} = ${esc(t("compare.now"))}</span>`;
+    }
   }
 
   const hasFixedCare = (pinned.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
