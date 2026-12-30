@@ -24,7 +24,7 @@ it("reads legacy diffs, including removals, and only writes modern controls", ()
   expect(state.whatIfs).toEqual([{ pay: "22", married: null, housing: true }]);
   expect(buildCalcHref("helper", state)).toBe("/caseworker");
   expect(parsePlacesUrl("?household=married-1&with=AK&raise=30000-20000&view=profile", domain))
-    .toEqual({ family: "married-1", states: [], raise: { from: 40000, to: 60000 }, view: "overview" });
+    .toEqual({ family: "married-1", benefit: "all", states: [], raise: { from: 40000, to: 60000 }, view: "overview" });
 });
 
 it("constructs public URLs from an allowlist even with every household key in the language input", () => {
@@ -36,4 +36,23 @@ it("constructs public URLs from an allowlist even with every household key in th
   expect(buildBlankCalcHref("helper", dirty)).toBe("/caseworker?lang=es-US");
   expect(buildTryItHref({ langParams: dirty })).toBe("/?lang=es-US");
   expect(buildTryItHref({ state: "CO", family: "married-1", langParams: dirty })).toBe("/?state=CO&married=1&kids=3&lang=es-US");
+});
+
+it("round trips the six public filters with states, profile, raise and language", () => {
+  for (const benefit of ["all", "childcare", "medicaid", "snap", "aca", "credits"]) {
+    for (const path of ["", "state=CO", "state=CO&view=profile", "state=CO&with=AK"]) {
+      const parsed = parsePlacesUrl("?" + path + "&benefit=" + benefit + "&raise=20000-50000", domain);
+      const link = buildPlacesHref(parsed, dirty);
+      expect(parsed.benefit).toBe(benefit);
+      expect(link.includes("benefit=")).toBe(benefit !== "all");
+      expect(link).not.toContain("secret");
+      expect(parsePlacesUrl(link.split("?")[1], domain)).toEqual(parsed);
+    }
+  }
+  expect(parsePlacesUrl("?benefit=garbage", domain).benefit).toBe("all");
+  for (const family of ["single-0", "married-0", "married-1", "single-2-nosub"]) {
+    const view = parsePlacesUrl("?benefit=childcare&family=" + family, { ...domain, families: [family] });
+    expect(view.benefit).toBe("all");
+    expect(buildPlacesHref({ ...view, benefit: "childcare" })).not.toContain("benefit");
+  }
 });

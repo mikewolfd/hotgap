@@ -7,6 +7,7 @@ import {
 import { dropLine, each, esc, gridlines, linePath, moneyScale, onScale, plotSvg, scrollRegion, when } from "../shared/html.js";
 import { assumptions, familyLabel, hasCare, modelGap, payAxis, renderTakeAway, renderViewTabs, rulesLine, thousands, tryItBand } from "./storyViews.js";
 
+const tones = { care: "compare", food: "bar", credits: "accent", cash: "warn", good: "bar", drop: "drop", muted: "bar-off", ink: "ink" };
 const chips = { known: "bm-chip--known", partial: "bm-chip--partial", not_yet: "bm-chip--unknown" };
 
 // Only surface exception badges (Not yet / Sample too small) so status pills never read as answers to question headlines.
@@ -25,7 +26,7 @@ function bars(rows: readonly ProfileBarRow[], t: BmTranslator, isDc = false, amo
     : "";
   return `<div class="places-bars">${head}${each(rows, row => {
     const segments = each(row.segments, ([start, end, tone]) =>
-      `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--places-tone-${tone})"></span>`);
+      `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--bm-${tones[tone]})"></span>`);
     const marker = row.marker !== undefined
       ? `<span class="places-bar-mark" style="left:${row.marker}%"></span>` : "";
     const badge = row.status ? chip(row.status, t, undefined, isDc) : "";
@@ -41,7 +42,7 @@ function coverageBars(rows: readonly ProfileBarRow[]): string {
   if (!rows.length) return "";
   return `<div class="places-coverage-bars">${each(rows, row => {
     const segments = each(row.segments, ([start, end, tone]) =>
-      `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--places-tone-${tone})"></span>`);
+      `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--bm-${tones[tone]})"></span>`);
     return `<div class="places-coverage-row">
       <div class="places-coverage-head"><span>${esc(row.label)}${when(row.sublabel, ` <small>${esc(row.sublabel ?? "")}</small>`)}</span>
         <span class="places-bar-amount">${esc(row.amountText)}</span></div>
@@ -66,7 +67,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     if (tier < 0) tier = 2;
     tierX[tier] = mx;
     const cls = tier === 1 ? " places-mark--lower" : tier === 2 ? " places-mark--lowest" : "";
-    return `<span class="places-mark${cls}" aria-hidden="true" style="--x:${mx}">${mark.index}</span>`;
+    return `<span class="places-mark${cls}" aria-hidden="true" style="left:${mx}%">${mark.index}</span>`;
   });
   const keptLabel = keptSeries.filter(p => p.annualPay === lineAnnual || p.annualPay === twiceAnnual)
     .map(p => t("profile.keptAt", { amount: money(p.monthly), pay: money(p.annualPay) })).join(". ");
@@ -75,10 +76,10 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   const stack = each(layers, ({ kind, series }) => {
     const upper = linePath(series.map(p => [x(p.annualPay), help.yOf(p.top)]));
     const lower = linePath([...series].reverse().map(p => [x(p.annualPay), help.yOf(p.bottom)]));
-    return `<path d="${upper} ${lower.replace("M", "L")} Z" fill="var(--places-tone-${kind})" stroke="var(--bm-card)" stroke-width="2" vector-effect="non-scaling-stroke"></path>`;
+    return `<path d="${upper} ${lower.replace("M", "L")} Z" fill="var(--bm-${tones[kind]})" stroke="var(--bm-card)" stroke-width="2" vector-effect="non-scaling-stroke"></path>`;
   });
   const key = each(layers, ({ kind }) =>
-    `<span class="bm-legend__item"><span class="bm-legend__swatch" style="background:var(--places-tone-${kind})"></span>${esc(t("profile." + kind))}</span>`);
+    `<span class="bm-legend__item"><span class="bm-legend__swatch" style="background:var(--bm-${tones[kind]})"></span>${esc(t("profile." + kind))}</span>`);
   const amounts = layers.map(({ kind, series }) => {
     const p = series.find(p => p.annualPay === lineAnnual)!;
     return `${t("profile." + kind)} ${money(p.top - p.bottom)}`;
@@ -213,8 +214,8 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
 }): string {
   const { t = bmT, versionLagNote } = opts;
   const url = new URL(opts.seeAllHref, "https://example.invalid");
-  const { raise } = parsePlacesUrl(url.search, { states: [], families: [vm.familyId] });
-  const all = buildPlacesHref({ states: [], family: vm.familyId, view: "overview", raise }, url.searchParams);
+  const { raise, benefit } = parsePlacesUrl(url.search, { states: [], families: [vm.familyId] });
+  const all = buildPlacesHref({ states: [], family: vm.familyId, view: "overview", raise, benefit }, url.searchParams);
   const lag = versionLagNote ? `<p class="bm-caption places-lag-note" role="note">${esc(versionLagNote)}</p>` : "";
   const primaryWhy = vm.lead.why ? renderMessage(vm.lead.why, t) : "";
   const whyLine = primaryWhy && vm.lead.whySecondary
@@ -226,7 +227,7 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
   ].filter(Boolean);
   return `<div class="bm-page__main places-profile">
     ${renderViewTabs("profile", t)}
-    <div class="places-profile-top"><h1 class="bm-page-title">${esc(renderMessage(vm.lead.title, t))}</h1>
+    <div class="places-profile-top"><p class="bm-label">${esc(t("places.fullScope"))}</p><h1 class="bm-page-title">${esc(renderMessage(vm.lead.title, t))}</h1>
     <p class="places-summary">${esc(renderMessage(vm.lead.summary, t))}</p>
     ${when(whyParts.length, `<p class="places-why">${esc(whyParts.join(" "))}</p>`)}${lag}</div>
     ${when(hasCare(vm.familyId), modelGap([{ name: vm.stateName, ccdfModelStatus: vm.ccdfModelStatus }], t))}

@@ -1,9 +1,17 @@
 import type { Page } from "@playwright/test";
-import { test, expect, visit, noOverflow, checkLabels, download, downloadCsv, profile, assertZeroForbiddenCopy } from "./support.js";
+import { test, expect, visit, noOverflow, checkLabels, download, downloadCsv, profile, assertTargets44px, runAxe, openAllDisclosures, assertZeroForbiddenCopy } from "./support.js";
 
 test("the cartogram has 51 keyboard destinations, four examples and an alphabetical phone grid", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await visit(page, "/places");
+  await expect(page.locator("h1")).toHaveText("All programs combined at $60,000 a year");
+  await expect(page.locator("#raise h2")).toContainText("All programs combined");
+  await expect(page.locator(".places-finding")).toContainText("before rent");
+  await expect(page.getByRole("group", { name: "Benefit", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All programs", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(new URL(page.url()).searchParams.has("benefit")).toBe(false);
+  await page.getByRole("button", { name: "Child care", exact: true }).click();
+  await expect(page.locator("h1")).toContainText("In 45 of 49 places");
   const tiles = page.locator(".bm-map__tile");
   await expect(tiles).toHaveCount(51);
   expect(await page.locator("#map").evaluate(map => getComputedStyle(map).gridTemplateColumns.split(" ").length)).toBe(12);
@@ -167,4 +175,152 @@ test("household answers never enter state links, citation, CSV or the SVG render
   const source = (await svg).replace(/<style>[\s\S]*?<\/style>/, "");
   expect(source).toContain("Colorado");
   expect(source).not.toMatch(privateKeys);
+});
+
+const filters = [
+  ["childcare", "Child care", /child care help ends/i, /child care/i],
+  ["medicaid", "Medicaid & CHIP", /Medicaid & CHIP/, /highest yearly pay with coverage/i],
+  ["snap", "Food money (SNAP)", /Food money .SNAP./, /monthly SNAP/i],
+  ["aca", "Health plans (ACA)", /Health plans .ACA./, /peak monthly premium help/i],
+  ["credits", "Tax credits", /Tax credits/, /largest yearly total/i],
+] as const;
+
+test("changing benefits during the first load shares pending state data", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let loads = 0;
+  await page.route("**/data/states/CO.json", async route => {
+    loads++;
+    await held;
+    await route.continue();
+  });
+  await page.goto("/places?state=CO", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => loads).toBe(1);
+  await page.locator("#benefit-aca").click();
+  await page.locator("#benefit-snap").click();
+  release();
+  await expect(page.locator("h1")).toHaveText("Food money (SNAP) in Colorado");
+  expect(loads).toBe(1);
+});
+
+test("switching benefits reuses loaded curves, keeps keyboard focus and restores history", async ({ page }) => {
+  await visit(page, "/places");
+  const requests: string[] = [];
+  page.on("request", r => requests.push(r.url()));
+  for (const [benefit, name, title, rank] of filters) {
+    const button = page.getByRole("button", { name, exact: true });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("h1")).toHaveText(title);
+    await expect(page.locator("#raise h2")).toHaveText(rank);
+    expect(new URL(page.url()).searchParams.get("benefit")).toBe(benefit);
+    await expect(page.locator("#map button")).toHaveCount(51);
+    await expect(page.locator("#map [tabindex='0']")).toHaveCount(1);
+    await expect(page.locator("#raise-bars button")).toHaveCount(51);
+    const values = await page.locator("#raise-bars button").evaluateAll(rows =>
+      rows.map(r => Number(r.getAttribute("data-value"))));
+    expect(values).toEqual([...values].sort((a, b) => b - a));
+    await expect(page.locator("#map [data-state=NC]")).toContainText(benefit === "childcare" ? "NC*" : "NC");
+    if (benefit !== "childcare") await expect(page.locator("main")).not.toContainText(/NC\*|WV\*|entry limit|continuing limit/i);
+    if (benefit === "medicaid") {
+      await expect(page.locator("#map [data-state=TX]")).toHaveAccessibleName(/Texas.*No Medicaid expansion.*\$5,000–\$26,000/);
+      await expect(page.locator("#map [data-state=MN]")).toHaveAccessibleName(/MinnesotaCare/);
+      await expect(page.locator("#raise")).not.toContainText(/a month|kept per extra dollar/);
+    }
+    if (benefit === "aca") await expect(page.locator("#map [data-state=CO]")).toHaveAccessibleName(/\$38,000–\$67,000 and \$73,000–\$106,000/);
+    await assertZeroForbiddenCopy(page);
+  }
+  await page.goBack();
+  await expect(page.locator("h1")).toContainText("Health plans");
+  await page.goForward();
+  await expect(page.locator("h1")).toContainText("Tax credits");
+  await page.locator("#benefit-all").click();
+  await expect(page.locator("#raise h2")).toContainText("All programs combined");
+  expect(new URL(page.url()).searchParams.has("benefit")).toBe(false);
+  expect(requests).toEqual([]);
+});
+
+test("a filtered drill-down survives comparison, the full brief, links, exports and back", async ({ page }) => {
+  await visit(page, "/places?benefit=snap&raise=30000-70000");
+  await page.locator("#raise-bars [data-state=CO]").click();
+  await expect(page.locator("h1")).toContainText("Food money (SNAP) in Colorado");
+  await expect(page.locator("#see-all")).toHaveAttribute("href", /benefit=snap.*raise=30000-70000/);
+  await page.locator('[data-places-view="profile"]').click();
+  await expect(page.locator(".bm-profile-card")).toHaveCount(7);
+  await expect(page.locator("#see-all")).toHaveAttribute("href", /benefit=snap/);
+  await expect(page.locator(".places-benefits")).toHaveCount(0);
+  await page.locator('[data-places-view="overview"]').click();
+  await expect(page.locator("#benefit-snap")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#second-state").selectOption("TX");
+  await expect(page.locator(".bm-chart__line")).toHaveCount(2);
+  await expect(page.locator(".bm-chart__drop-label")).toHaveCount(2);
+  await page.locator("#benefit-medicaid").click();
+  await expect(page.locator("h1")).toHaveText("Medicaid & CHIP in Colorado and Texas");
+  await expect(page.locator("main")).toContainText("$5,000–$26,000");
+  await expect(page.locator(".bm-chart__line")).toHaveCount(0);
+  const csv = await downloadCsv(page);
+  expect(csv.header).toContain("adult_coverage_gap");
+  expect(csv.header).not.toContain("kept_a_month");
+  expect(csv.name).toContain("medicaid");
+  await page.goBack();
+  await expect(page.locator("h1")).toHaveText("Food money (SNAP) in Colorado and Texas");
+  await page.locator("#see-all").click();
+  await expect(page.locator("#map button")).toHaveCount(51);
+  await page.locator("#raise-from").selectOption("20000");
+  await expect(page.locator("#raise h2")).toContainText("$20,000");
+  await expect(page).toHaveURL(/benefit=snap&raise=20000-70000/);
+  await page.locator("#benefit-childcare").click();
+  await page.locator("#family-select").selectOption("single-0");
+  await expect(page.locator("#benefit-childcare")).toBeDisabled();
+  await expect(page.locator("h1")).toContainText("All programs combined");
+  expect(new URL(page.url()).searchParams.has("benefit")).toBe(false);
+});
+
+for (const [benefit] of filters) {
+  test(benefit + " rankings and state charts stay accessible down to 320 pixels", async ({ page }) => {
+    await visit(page, "/places?benefit=" + benefit);
+    for (const mode of ["country", "single", "pair"]) {
+      if (mode === "single") await page.locator("#map [data-state=CO]").click();
+      if (mode === "pair") await page.locator("#second-state").selectOption("TX");
+      await openAllDisclosures(page);
+      const levels = await page.locator(":is(h1,h2,h3,h4,h5,h6):visible").evaluateAll(els => els.map(el => Number(el.tagName[1])));
+      expect(levels[0]).toBe(1);
+      expect(levels.slice(1).every((level, i) => level > 1 && level <= levels[i] + 1)).toBe(true);
+      await assertZeroForbiddenCopy(page);
+      expect(await runAxe(page)).toEqual([]);
+      for (const [width, height] of [[1280, 900], [768, 1024], [640, 450], [375, 667], [320, 568], [320, 256]]) {
+        await page.setViewportSize({ width, height });
+        await noOverflow(page);
+        await assertTargets44px(page);
+        await checkLabels(page);
+        const tiny = await page.evaluate(() => [...document.body.querySelectorAll("*")].filter(el =>
+          el.checkVisibility() && parseFloat(getComputedStyle(el).fontSize) < 12 &&
+          [...el.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+        ).map(el => el.outerHTML.slice(0, 80)));
+        expect(tiny).toEqual([]);
+      }
+      const zoom = await page.addStyleTag({ content: "html { font-size: 200% !important } body * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }" });
+      await noOverflow(page);
+      await checkLabels(page);
+      await zoom.evaluate(el => { el.parentNode?.removeChild(el); });
+    }
+  });
+}
+
+test("narrow screens use the localized benefit menu, including after reload", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const lang of ["es-US", "qps-ploc"]) {
+    await visit(page, "/places?lang=" + lang);
+    for (const [benefit] of filters) {
+      await page.locator("#benefit-select").selectOption(benefit);
+      await expect(page.locator("h1")).toHaveText(lang === "qps-ploc" ? /^\[.*\]$/ : /cuidado infantil|Medicaid|alimentos|salud|tributarios/i);
+      await noOverflow(page);
+      await assertZeroForbiddenCopy(page);
+      await expect(page.locator('[data-bm-lang] a[lang="en"]')).toHaveAttribute("href", new RegExp("benefit=" + benefit));
+    }
+    await page.reload();
+    await expect(page.locator("#benefit-select")).toHaveValue("credits");
+  }
 });

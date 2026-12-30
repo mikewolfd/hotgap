@@ -1,3 +1,6 @@
+import type { HealthCoverage, PayBand } from "../model/index.js";
+import { each, onScale } from "../shared/html.js";
+
 export const TILES: Record<string, readonly [row: number, col: number]> = {
   AK: [1, 1], ME: [1, 12], VT: [2, 11], NH: [2, 12],
   WA: [3, 1], ID: [3, 2], MT: [3, 3], ND: [3, 4], MN: [3, 5], IL: [3, 6], WI: [3, 7], MI: [3, 8], NY: [3, 9], MA: [3, 10],
@@ -34,4 +37,15 @@ export function tileNeighbor(st: string, key: string): string | null {
     return best;
   }
   return null;
+}
+
+/** Both map renderers use the same annual earnings axis. No coverage price enters the drawing. */
+export function coverageShape(c: HealthCoverage, top: number, kids: boolean, x = 0, y = 0, w = 150, h = 100) {
+  const track = (bands: PayBand[], tone: string, lower = false) => each(bands, band => {
+    const left = x + w * onScale(band.from, top) / 100;
+    const width = Math.max(1, w * onScale(band.through - band.from, top) / 100);
+    return `<rect x="${left}" y="${y + (lower ? 0.56 : 0.06) * h}" width="${width}" height="${h * (kids ? 0.38 : 0.88)}" fill="var(--bm-${tone})"/>`;
+  });
+  return track(c.adults, c.expanded ? "bar" : "warn") + track(c.gaps, "drop") +
+    track(c.basic, "accent") + (kids ? track(c.kids, "compare", true) : "");
 }

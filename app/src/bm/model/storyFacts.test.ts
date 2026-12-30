@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { loadStateFile, loadSummary, readData, STATE_CODES } from "@hotgap/core";
-import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, type EvaluatedCurveFile } from "./index.js";
+import { benefitAnnual, creditsOf, lastPay, payBands, PLACES_BENEFITS, totalCredits, buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, type EvaluatedCurveFile } from "./index.js";
 
 const familyId = "single-2";
 const curves = STATE_CODES.map(code => evaluatedStateCurve(code, familyId));
@@ -47,7 +47,7 @@ it("applies Rule 19 to actual dollars at the higher pay, including losses and a 
 });
 
 it("chooses four distinct examples by shape, independently of input order and state identity", () => {
-  const vm = buildStoryViewModel(input);
+  const vm = buildStoryViewModel({ ...input, benefit: "childcare" });
   expect(vm.mode).toBe("country");
   expect(vm.nationalCounts.totalJurisdictions).toBe(51);
   expect(vm.nationalCounts.modeledJurisdictions + vm.nationalCounts.entryGapCount).toBe(51);
@@ -60,16 +60,15 @@ it("chooses four distinct examples by shape, independently of input order and st
   expect(early.endsAnnual).toBe(Math.min(...vm.allStates.filter(s => s.help.ending === "stops").map(s => s.help.endsAnnual!)));
   expect(gradual.ending).not.toBe("stops");
   const coverage = (s: typeof vm.allStates[number]) => s.help.covered.reduce((n, share) => n + share, 0);
-  const generous = [...vm.allStates].sort((a, b) => coverage(b) - coverage(a)).slice(0, 13);
-  expect(generous.map(s => s.code)).not.toContain(vm.raise.rows.at(-1)!.code);
+  expect(coverage(vm.anchors[0].state)).toBeGreaterThan(coverage(vm.anchors[2].state));
   const rotated = curves.map((c, i) => ({ ...c, code: curves[(i + 1) % curves.length].code })).reverse();
-  const moved = buildStoryViewModel({ ...input, curves: rotated });
+  const moved = buildStoryViewModel({ ...input, benefit: "childcare", curves: rotated });
   expect(moved.anchors.map(a => a.state.name)).toEqual(vm.anchors.map(a => a.state.name));
-  expect(vm.provenance.canonicalHref).toBe("https://example.org/places?family=single-2&raise=40000-60000&lang=es-US");
+  expect(vm.provenance.canonicalHref).toBe("https://example.org/places?family=single-2&benefit=childcare&raise=40000-60000&lang=es-US");
   expect(vm.provenance.citationText).not.toMatch(/80903|18\.27|secret/);
 });
 
-it("uses money help for the four examples when the family has no modeled care bill", () => {
+it("uses combined income when the family has no modeled care bill", () => {
   const familyId = "single-0";
   const curves = STATE_CODES.map(s => evaluatedStateCurve(s, familyId));
   const vm = buildStoryViewModel({ ...input, curves, familyId });
@@ -89,4 +88,53 @@ it("uses the actual single and common pair axes, including a family above $200k"
   expect(pair.pairNotes).not.toBeNull();
   const difference = Math.abs(perMonth(curves[0].points[60].netIncome) - perMonth(curves[1].points[60].netIncome));
   expect(pair.finding.leadMonthly).toBe(difference < 50 ? 0 : difference);
+});
+
+it("ranks all 51 places by the selected measure and limits entry-only flags to care", () => {
+  for (const benefit of PLACES_BENEFITS) {
+    const vm = buildStoryViewModel({ ...input, benefit });
+    expect(vm.ranked).toHaveLength(51);
+    expect(new Set(vm.anchors.map(a => a.state.code)).size).toBe(4);
+    expect(vm.nationalCounts.modeledJurisdictions).toBe(["childcare", "all"].includes(benefit) ? 49 : 51);
+    const values = vm.ranked.map(s => s.rankValue ?? -1);
+    expect(values).toEqual([...values].sort((a, b) => b - a));
+    for (const s of vm.allStates) {
+      const fields = s.points.map(p => p.taxes);
+      const expected = benefit === "all" ? perMonth(s.points[60].netIncome)
+        : benefit === "medicaid" ? lastPay(s.coverage.adults)
+        : benefit === "snap" ? perMonth(s.points[40].programs.snap)
+        : benefit === "childcare" ? s.points.filter(p => p.programs.childcare > 0).at(-1)?.earnings ?? null
+        : benefit === "credits" ? Math.round(Math.max(...fields.map(t => t!.federalRefundableCredits + t!.stateRefundableCredits + t!.localRefundableCredits)))
+        : perMonth(Math.max(...s.points.map(p => p.programs.aca + (p.statePremiumAssistance ?? 0))));
+      expect(s.rankValue, s.code + benefit).toBe(expected);
+    }
+  }
+});
+
+it("separates the adult limit, children's coverage, expansion and observed gaps", () => {
+  const vm = buildStoryViewModel({ ...input, benefit: "medicaid" });
+  const state = (code: string) => vm.allStates.find(s => s.code === code)!;
+  expect(state("CO").coverage).toMatchObject({ expanded: true, adults: [{ from: 0, through: 37000 }], kids: [{ from: 0, through: 72000 }], gaps: [] });
+  expect(state("TX").coverage).toMatchObject({ expanded: false, adults: [{ from: 0, through: 4000 }], kids: [{ from: 0, through: 56000 }], gaps: [{ from: 5000, through: 26000 }] });
+  expect(state("WI").coverage).toMatchObject({ expanded: false, gaps: [] });
+  for (const code of ["MN", "NY", "OR", "DC"]) expect(state(code).coverage.basic).toEqual([{ from: 38000, through: 54000 }]);
+  expect(vm.allStates.every(s => s.series === null)).toBe(true);
+  const adult = evaluatedStateCurve("TX", "single-0");
+  const noMedicaid = buildStoryViewModel({ ...input, curves: [adult], familyId: "single-0", benefit: "medicaid" });
+  expect(noMedicaid.ranked[0].rankValue).toBeNull();
+  expect(noMedicaid.ranked[0].coverage.gaps[0].from).toBe(0);
+});
+
+it("preserves multiple premium bands, extra state help and the exact and legacy refund bases", () => {
+  const vm = buildStoryViewModel({ ...input, benefit: "aca" });
+  const co = vm.allStates.find(s => s.code === "CO")!;
+  expect(co.series!.bands).toEqual([{ from: 38000, through: 67000 }, { from: 73000, through: 106000 }]);
+  expect(co.series!.extraPeakAnnual).toBeGreaterThan(0);
+  expect(vm.allStates.find(s => s.code === "CT")!.series!.bands.at(-1)?.through).toBe(133000);
+  expect(payBands(co.points, () => false)).toEqual([]);
+  const p = co.points[40];
+  expect(benefitAnnual(p, "credits")).toBe(totalCredits(creditsOf(p)));
+  expect(benefitAnnual({ ...p, taxes: undefined }, "credits")).toBe(p.programs.eitc + p.programs.ctc + p.stateCredits);
+  const snap = buildStoryViewModel({ ...input, benefit: "snap" });
+  expect(["GA", "IA", "CO"].map(c => snap.allStates.find(s => s.code === c)!.snapLimit)).toEqual([130, 160, 200]);
 });
