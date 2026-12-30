@@ -64,7 +64,7 @@ export function handoutFactsForClient(facts: VerdictFacts): VerdictFacts {
   };
 }
 
-export function renderHandout(facts: VerdictFacts, setup: SetupState, t = bmT): string {
+export function renderHandout(facts: VerdictFacts, setup: SetupState, t = bmT, pending = false): string {
   if (facts.stopped) return renderStopCard(facts, t);
   const { anonymous } = facts.handout;
   const viewFacts = anonymous ? facts : handoutFactsForClient(facts);
@@ -80,6 +80,7 @@ export function renderHandout(facts: VerdictFacts, setup: SetupState, t = bmT): 
   return `<header class="calc-handout__header">
     <p class="bm-wordmark"><span>${esc(t("brand.name"))}${anonymous ? "" : ` <span class="bm-wordmark__tagline">${esc(t("brand.tagline"))}</span>`}</span></p>
     ${anonymous ? "" : `<p>${renderHouseholdSummary(setup, t)}</p>`}</header>
+    ${pending || facts.meta.spousePreview ? `<p class="calc-updating">${esc(t("levers.provisional"))}</p>` : ""}
     ${renderNotCountedBanner(viewFacts, t, true)}${headline}
     ${renderMoneyCurve(viewFacts, { showPins: !anonymous, t })}
     ${anonymous ? "" : `<section>${renderMoneyTable(viewFacts, t, true)}</section>`}

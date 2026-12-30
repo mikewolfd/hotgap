@@ -1,6 +1,6 @@
 import { bmT, intlLocale } from "../../lib/copy.js";
 import { capitalize, listOf, money, signedMoney, tickMoney } from "../../lib/format.js";
-import { renderMessage, type BmTranslator, type PointSnapshot, type VerdictFacts } from "../model/index.js";
+import { formatWeeklyHoursAtWage, weeklyHoursAtWage, renderMessage, type BmTranslator, type PointSnapshot, type VerdictFacts } from "../model/index.js";
 import { dropLine, each, esc, gridlines, linePath, moneyScale, onScale, payTicks, payTickValues, plotSvg, when } from "../shared/html.js";
 
 export interface MoneyCurveOptions {
@@ -22,6 +22,22 @@ export function chartTag(x: number, y: number, text: string, two: boolean, force
   return `<span class="bm-chart__tag${when(below, " bm-chart__tag--below")}" style="${chartPosition(x, y)}">${esc(text)}</span>`;
 }
 
+export function cutoffHours(facts: VerdictFacts, annual: number, atOriginalWage: number | null, t: BmTranslator): string {
+  const { selected, youWage, youPayUnit } = facts.levers;
+  if (youPayUnit !== "hour" || atOriginalWage === null) return "";
+  const hours = selected.wage === youWage ? atOriginalWage : weeklyHoursAtWage(annual, selected.wage, facts.meta.overtime);
+  return formatWeeklyHoursAtWage(hours, selected.wage, t) ?? "";
+}
+
+export function householdContext(facts: VerdictFacts, t: BmTranslator): string {
+  if (!facts.levers.married) return "";
+  const { selected, spouseAnnual } = facts.levers;
+  const spouse = facts.hours?.spousePayDisplay ?? t("hours.spouseAnnual", { amount: money(spouseAnnual) });
+  const subject = facts.hours ? t("levers.context", { who: facts.surface === "citizen" ? "self" : "other", spouse })
+    : t("levers.annualContext", { spouse });
+  return subject + ". " + t("levers.combined", { amount: money(selected.householdAnnualPay) });
+}
+
 export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact = false, hideNote = false, t = bmT }: MoneyCurveOptions = {}): string {
   const { curveSeries, axisTop, now, compared, drops } = facts;
   const scale = moneyScale(curveSeries.map(p => p.keptMonthly));
@@ -38,7 +54,7 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     title, t("receipt.eachMonthCol"), `${money(0)} – ${money(axisTop)}/${t("setup.units.year")}`,
     showPins && `${rate}: ${figures(now)}`,
     showPins && compared && `${compared.label} ${compared.detail}: ${figures(pinned)}`,
-    drops.length && `${t("drops.title")}: ${listOf(drops.map(d => money(d.toAnnual)))}`,
+    drops.length && `${t("drops.title")}: ${listOf(drops.map(d => [money(d.toAnnual), showPins && cutoffHours(facts, d.toAnnual, d.weeklyHoursAtWage, t)].filter(Boolean).join(", ")))}`,
   ].filter(Boolean).join(". ");
 
   let label = "";
@@ -47,13 +63,13 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     const showNet = next.lossPerMonth > 0;
     const shortCause = (msg: typeof next.causeText) =>
       capitalize(renderMessage(msg, t)).replace(/ a month\b/gi, "/mo").replace(/ al mes\b/gi, "/mes");
-    const cause = compact && showNet ? "" : shortCause(next.causeText);
+    const isEntryGap = !!facts.ccdfModelGap && next.isChildcare;
+    const cause = compact && showNet && !(isEntryGap && compared) ? "" : shortCause(next.causeText);
     const secondary = !compact && next.secondaryCauseText ? shortCause(next.secondaryCauseText) : "";
     const atPay = next.fromAnnual < next.toAnnual
       ? `${thousands(next.fromAnnual)}–${thousands(next.toAnnual)}/${t("setup.units.year")}`
       : `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
     const fullCause = secondary ? `${cause} + ${secondary}` : cause;
-    const isEntryGap = !!facts.ccdfModelGap && next.isChildcare;
     const line1 = fullCause
       ? `${atPay} ${t(isEntryGap ? "drops.entryLimitCutoff" : "drops.cutoffWord")}: ${fullCause}`
       : isEntryGap ? `${atPay} ${t("drops.entryLimitTag")}` : atPay;
@@ -63,12 +79,15 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     const follow = followCandidates.length
       ? followCandidates.reduce((a, b) => b.lossPerMonth > a.lossPerMonth ? b : a)
       : undefined;
+    const followHours = follow && cutoffHours(facts, follow.toAnnual, follow.weeklyHoursAtWage, t);
     const followText = follow
-      ? " " + t("drops.followOn", { name: follow.primaryLabel, pay: thousands(follow.toAnnual), loss: signedMoney(-follow.lossPerMonth) })
+      ? " " + esc(t("drops.followOn", { name: follow.primaryLabel, pay: thousands(follow.toAnnual), loss: signedMoney(-follow.lossPerMonth) })) +
+        when(followHours, `<span class="calc-cutoff-hours"> · ${esc(followHours)}</span>`)
       : "";
+    const hours = cutoffHours(facts, next.toAnnual, next.weeklyHoursAtWage, t);
     label = `<div class="bm-chart__drop-labels" aria-hidden="true">
       <p class="bm-chart__drop-label${when(at > 58, " bm-chart__drop-label--before")}" style="--x:${at}">
-        ${esc(line1)}${when(showNet, "<br> ")}${when(showNet, esc(t("drops.netMonthly", { amount: signedMoney(-next.lossPerMonth) }) + followText))}
+        ${esc(line1)}${when(hours, `<span class="calc-cutoff-hours"> · ${esc(hours)}</span>`)}${when(showNet, "<br> ")}${when(showNet, esc(t("drops.netMonthly", { amount: signedMoney(-next.lossPerMonth) })) + followText)}
       </p></div>`;
   }
 
@@ -77,7 +96,7 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     const at = x(pinned.annualPay), y = scale.yOf(pinned.receipt.keptMonthly);
     const both = compared && Math.abs(at - x(now.annualPay)) >= 4;
     const nearDrop = drops.some(d => Math.abs(x(d.toAnnual) - at) < 5);
-    const pay = compared?.isHeavy ? `${pinned.hoursPerWeek}h` : compared?.label ?? rate;
+    const pay = compared?.isHeavy || compared?.pick.kind === "schedule" ? `${pinned.hoursPerWeek}h` : compared?.label ?? rate;
     pins = `<div aria-hidden="true">
       ${when(both, `<span class="bm-chart__dot" style="${chartPosition(x(now.annualPay), scale.yOf(now.receipt.keptMonthly))}"></span>`)}
       <span class="bm-chart__dot${when(compared, " bm-chart__dot--compared")}" style="${chartPosition(at, y)}"></span>
@@ -88,8 +107,10 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
 
   const hasFixedCare = (now.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
   const note = t(hasFixedCare ? "receipt.eachMonthSubtitleFixedCare" : "receipt.eachMonthSubtitle");
+  const context = showPins ? householdContext(facts, t) : "";
   return `<figure class="bm-card bm-chart bm-chart--scaled">
-    <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2></figcaption>
+    <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2>
+      ${when(context, `<p class="bm-caption calc-chart-context">${esc(context)}</p>`)}</figcaption>
     ${label}<div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(description, shape)}${pins}</div>
     <div class="bm-chart__axis${when(showPins, " bm-chart__axis--two-lines")}" aria-hidden="true">
       ${payTicks(payTickValues(axisTop), axisTop, thousands)}${tick}

@@ -19,6 +19,20 @@ it("round trips distinct pay, comparison, pins and helper controls", () => {
   expect(parseCalcUrl("?compare=-1&pin=NaN&pin=&pin=Infinity")).toMatchObject({ compare: null, pins: [] });
 });
 
+it("round trips a schedule, its optional rate and independent helper pins", () => {
+  for (const hours of [0, 34, 60, 80]) {
+    const state = parseCalcUrl(`?pay=17&compare-hours=${hours}&compare=20.27&pin=36h@21&pin=heavy`);
+    expect(state.compare).toEqual({ kind: "schedule", hours, amount: 20.27 });
+    expect(state.pins).toEqual([{ kind: "schedule", hours: 36, amount: 21 }, { kind: "heavy" }]);
+    expect(parseCalcUrl(buildCalcHref("helper", state).split("?")[1])).toEqual(state);
+  }
+  expect(buildCalcHref("citizen", parseCalcUrl("?compare-hours=34"))).toBe("/?compare-hours=34");
+  expect(parseCalcUrl("?compare-hours=42&compare=heavy").compare).toEqual({ kind: "heavy" });
+  for (const invalid of ["", "-1", "1.5", "81", "Infinity"]) {
+    expect(parseCalcUrl("?compare=20.27&compare-hours=" + invalid).compare).toEqual({ kind: "pay", amount: 20.27 });
+  }
+});
+
 it("reads legacy diffs, including removals, and only writes modern controls", () => {
   const state = parseCalcUrl("?whatif=pay%3D22%26married%3D%26housing%3D1&whatif=other%3D1");
   expect(state.whatIfs).toEqual([{ pay: "22", married: null, housing: true }]);

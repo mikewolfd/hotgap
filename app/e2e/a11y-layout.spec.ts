@@ -6,6 +6,8 @@ import {
 
 const sizes = [[1280, 900], [768, 1024], [640, 450], [375, 667], [320, 568], [320, 256]];
 const pages = [
+  "/?married=1",
+  "/?zip=20011&married=1&kids=2,6&pay=17&hours=32&spouse-pay=17&spouse-hours=25&compare-hours=34&compare=17.5",
   "/", "/caseworker", citizen, helper, helper + "&compare=20.27", citizen + "&medicare-stop=1",
   "/places", "/places?state=CO", pair, profile,
 ];

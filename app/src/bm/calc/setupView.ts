@@ -150,6 +150,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const spousePayBlock = when(s.married, `<div class="calc-spouse-pay">${row(
     input("spouse-earnings", "spousePayAmount", copy(helper ? "spousePayLabelHelper" : "spousePayLabel"), spousePayValue, decimal + ' placeholder="0"'),
     select("spouse-unit", "spousePayUnit", copy("payUnitLabel"), PAY_UNITS.map(code => ({ code, name: copy("units." + code) }))),
+    when(s.spousePayUnit === "hour", input("spouse-hours", "spouseHoursPerWeek", copy("spouseHoursField"), s.spouseHoursPerWeek)),
   )}${caption(copy(helper ? "spousePayHintHelper" : "spousePayHint"))}</div>`);
   const pay = question("q4Title", row(
     input("pay", "payAmount", copy(payLabelKey), s.payAmount, decimal),
@@ -194,8 +195,16 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   };
   const counties = s.state ? countyOptions(s.state, s.countyFips) : [];
   const drawer = `<details class="bm-drawer calc-setup__drawer" id="setup-more"${when(opts.drawerOpen, " open")}>
-    <summary class="bm-drawer__summary">${esc(copy("moreDetailsSummary"))}</summary>
-    <div class="bm-drawer__body"><div class="bm-grid">
+    <summary class="bm-drawer__summary"><span class="calc-step">
+      <span class="calc-step__kicker">${esc(copy("moreDetailsStep"))}</span>
+      <strong>${esc(copy("moreDetailsSummary"))}</strong>
+      <span class="bm-caption">${esc(copy("moreDetailsList"))}</span>
+    </span></summary>
+    <div class="bm-drawer__body">
+      ${check("employer-coverage", "hasEmployerCoverage", more("employerCoverage"))}
+      <div class="bm-row calc-bills-links"><a href="#setup-rent">${esc(copy("updateRent"))}</a>
+        ${when(s.childCount, `<a href="#setup-childcare">${esc(copy("updateChildcare"))}</a>`)}</div>
+      <div class="bm-grid">
       ${counties.length ? select("county", "countyFips", t("setup.county"), counties) : ""}
       ${input("age", "age", more(helper ? "ageHelper" : "age"), s.age)}
       ${s.married ? input("spouse-age", "spouseAge", more("spouseAge"), s.spouseAge ?? 30) : ""}
@@ -205,7 +214,6 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       ${status(false)}${s.married ? status(true) : ""}
     </div>${row(
       check("self-employed", "selfEmployed", more("selfEmployed")),
-      check("employer-coverage", "hasEmployerCoverage", more("employerCoverage")),
       check("head-start", "getsHeadStart", more("headStart")),
       check("energy-assistance", "getsEnergyAssistance", more("energyAssistance")),
       check("heat-in-rent", "heatInRent", more("heatInRent")),

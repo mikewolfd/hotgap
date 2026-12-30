@@ -5,6 +5,8 @@ import { citizen, helper, pair, profile, test, expect, visit, openAllDisclosures
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const en = read("../src/i18n/en.json"), es = read("../src/i18n/es-US.json");
 const paths = [
+  "/?married=1",
+  "/?zip=20011&married=1&kids=2,6&pay=17&hours=32&spouse-pay=17&spouse-hours=25&compare-hours=34&compare=17.5",
   "/", citizen, citizen.replace("18.27", "26.20"), citizen + "&medicare-stop=1",
   "/caseworker", helper, helper + "&compare=20.27", "/places", "/places?state=CO",
   pair, profile, "/places?state=DC&family=single-3&view=profile", "/places?family=single-0",

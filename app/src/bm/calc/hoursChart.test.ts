@@ -3,7 +3,7 @@ import { evaluateOffline } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
 import { buildVerdictFacts, renderMessage, setupFromFlags, validateSetup } from "../model/index.js";
-import { renderHoursCurve } from "./hoursChart.js";
+import { buildCalculatorFacts, renderHoursCurve } from "./hoursChart.js";
 
 function example(unit = "hour", pay = "18.27") {
   const setup = setupFromFlags({ state: "CO", unit, pay, kids: "3,7", "childcare-subsidy": true });
@@ -63,4 +63,40 @@ it("labels the marker with the compared wage instead of 'now' when comparing a r
   expect(html).toContain("40h at $25/hr:");
   expect(html).toContain("40, usual hours");
   expect(html).not.toContain("40h now:");
+});
+
+it("uses the selected rate for best hours, the receipt and reports while preserving the submitted week", () => {
+  const setup = setupFromFlags({ state: "CO", kids: "3,7", pay: "17", hours: "32", married: true,
+    "spouse-pay": "17", "spouse-hours": "25" });
+  const result = validateSetup(setup);
+  if (!result.ok) throw Error(JSON.stringify(result.errors));
+  const input = { setup, surface: "citizen" as const, evaluation: evaluateOffline(result.answers)!, overtime: true };
+  const original = buildVerdictFacts(input);
+  const f = buildCalculatorFacts({ ...input, pick: { kind: "schedule", hours: 46, amount: 20 } });
+  expect(f.now).toEqual(original.now);
+  expect(f.compared!.snapshot).toMatchObject({ hoursPerWeek: 46, displayPay: 20, annualPay: 20 * 49 * 52 });
+  expect(f.levers.selected).toMatchObject({ hours: 46, wage: 20, householdAnnualPay: 20 * 49 * 52 + 22100 });
+  expect(f.levers.selected.monthlyAllIn).toEqual(f.hours!.points.find(p => p.hours === 46)!.keepsMonthly);
+  expect(f.levers.optimal).toMatchObject({ hours: f.hours!.best.hours, wage: 20, monthlyAllIn: f.hours!.best.keepsMonthly });
+  expect(renderMessage(f.hours!.headline, bmT)).toContain("$73,060/yr");
+  expect(f.reportingRules.length).toBeGreaterThan(0);
+  for (const rule of f.reportingRules) expect(rule.verbatimQuestion).toContain("$20/hr for 46 hours a week");
+});
+
+it("keeps zero hours, equal-earnings schedules and distinct pins, including a pin at the equivalent usual-week rate", () => {
+  const setup = setupFromFlags({ state: "CO", pay: "20", hours: "40" });
+  const result = validateSetup(setup);
+  if (!result.ok) throw Error(JSON.stringify(result.errors));
+  const input = { setup, surface: "helper" as const, evaluation: evaluateOffline(result.answers)! };
+  const zero = buildCalculatorFacts({ ...input, pick: { kind: "schedule", hours: 0 } });
+  expect(zero.compared!.snapshot).toMatchObject({ annualPay: 0, hoursPerWeek: 0, displayPay: 20 });
+  const same = buildCalculatorFacts({ ...input, pick: { kind: "schedule", hours: 32, amount: 25 } });
+  expect(same.compared!.snapshot.annualPay).toBe(same.now.annualPay);
+  expect(same.headline.detail.key).toBe("levers.same");
+  const pinned = buildCalculatorFacts({ ...input, pick: { kind: "schedule", hours: 30, amount: 24 },
+    pins: [{ kind: "schedule", hours: 30, amount: 22 }, { kind: "pay", amount: 18 }] });
+  expect(pinned.pinned.map(p => p.snapshot.annualPay).sort()).toEqual([22 * 30 * 52, 18 * 40 * 52]);
+  expect(pinned.pinned.every(p => p.isPinned)).toBe(true);
+  const high = buildCalculatorFacts({ ...input, pick: { kind: "schedule", hours: 12, amount: 110 } });
+  expect(high.levers.optimal?.wage).toBe(110);
 });

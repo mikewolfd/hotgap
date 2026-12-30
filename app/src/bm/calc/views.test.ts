@@ -65,7 +65,13 @@ function check(html: string) {
   expect(used.filter(name => name.startsWith("bm-") && !shipped.has(name))).toEqual([]);
 }
 
-it("keeps the default citizen answer including summary labels and one offer under 120 words", () => {
+function firstAnswer(html: string) {
+  const first = html.split('id="result-top"')[1].split('<aside')[0];
+  expect(first).toContain("bm-chart__plot");
+  return fold(first.slice(first.indexOf(">") + 1));
+}
+
+it("keeps the first citizen answer under 120 words, then shows program bars and offers", () => {
   const { facts } = example();
   expect(facts.unclaimed).toHaveLength(1);
   for (const unclaimed of [facts.unclaimed, []]) {
@@ -75,7 +81,11 @@ it("keeps the default citizen answer including summary labels and one offer unde
     expect(visible).toContain("Where the money goes");
     expect(visible).not.toContain("Copy blank link");
     expect(visible).not.toContain("waiting lists");
-    expect(visible.split(/\s+/).length, visible).toBeLessThanOrEqual(120);
+    const answer = firstAnswer(html);
+    expect(answer.split(/\s+/).length, answer).toBeLessThanOrEqual(120);
+    expect(visible).toContain("Where each program ends");
+    expect(html).toContain('<section id="programs"');
+    expect(html).toContain('class="bm-programs__bar');
     if (unclaimed.length) expect(visible).toContain("Help you may qualify for");
     const detailsCount = html.match(/<details /g)?.length ?? 0;
     expect(detailsCount).toBeGreaterThanOrEqual(5);
@@ -88,7 +98,7 @@ it("keeps the default citizen answer including summary labels and one offer unde
   const ncNow = example({ state: "NC", zip: "27601", "ccdf-enrolled": true, "no-wic": true, "no-tanf": true }).facts;
   const ncHtml = renderCalculatorMain(ncNow);
   const ncVisible = fold(ncHtml);
-  expect(ncVisible.split(/\s+/).length, ncVisible).toBeLessThanOrEqual(120);
+  expect(firstAnswer(ncHtml).split(/\s+/).length, ncVisible).toBeLessThanOrEqual(120);
   expect(ncVisible).toContain("Help you may qualify for");
   expect(ncVisible).toContain("Includes 1/12 of yearly tax credits");
   expect(ncHtml).toContain("−\u2060$");
@@ -175,7 +185,7 @@ it("keeps both warnings visible inside the budget at the North Carolina child ca
   const drop = probe.drops.find(d => d.toAnnual > 20000) ?? probe.drops[0];
   const midHourly = (((drop.fromAnnual + drop.toAnnual) / 2) / 2080).toFixed(2);
   const { facts } = example({ state: "NC", pay: midHourly, "medicare-stop": true, "continue-anyway": true });
-  const visible = fold(renderCalculatorMain(facts));
+  const visible = firstAnswer(renderCalculatorMain(facts));
   expect(facts.headline.numbers.bracket).not.toBeNull();
   expect(visible).toContain(bmT("verdict.notCounted"));
   expect(visible).toContain(renderMessage(facts.ccdfModelGap!.message, bmT));
@@ -320,7 +330,7 @@ it("uses only shipped classes and clean copy in all 51 states, disclosures, labe
   const es = bind((await loadCatalog("es-US")).bm);
   for (const state of STATE_CODES) {
     const today = renderCalculatorMain(example({ state }).facts);
-    const visible = fold(today);
+    const visible = firstAnswer(today);
     expect(visible.split(/\s+/).length, state + " " + visible).toBeLessThanOrEqual(120);
     expect(today).toContain("Help you may qualify for");
     if (state === "NC" || state === "WV") expect(visible).toContain("entry limit");

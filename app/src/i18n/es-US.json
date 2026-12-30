@@ -213,11 +213,11 @@
     },
     "setup": {
       "welcomeTitle": "Lo que realmente te queda con un aumento o más horas",
-      "welcomeIntro": "Ingresa 5 datos básicos para ver cómo cambian tu efectivo mensual, tus créditos tributarios anuales y tus ayudas, y a qué oficinas debes avisar. Es gratis, anónimo y no guardamos lo que escribes.",
+      "welcomeIntro": "Ingresa información básica para ver cómo cambian tu dinero en efectivo cada mes, tus créditos fiscales anuales y tus beneficios. También te diremos con qué oficinas tienes que comunicarte. Gratis y anónimo.",
       "helperWelcomeTitle": "Compara un aumento o más horas para una familia lado a lado",
-      "helperWelcomeIntro": "Ingresa 5 datos básicos para fijar opciones de sueldo, ver los límites de cada ayuda y a quién avisar, e imprimir una hoja de 1 página. Es gratis, anónimo y no guardamos lo que escribes.",
+      "helperWelcomeIntro": "Ingresa información básica para comparar sueldos, ver cuándo terminan los beneficios e imprimir un resumen de una página. También te diremos con qué oficinas debe comunicarse el hogar. Gratis y anónimo.",
       "title": "Revisa estos 5 puntos. Corrige lo que haga falta.",
-      "intro": "El cálculo depende de tus respuestas. No guardamos lo que escribes.",
+      "intro": "Revisa el sueldo, las horas y los beneficios antes de comparar cambios.",
       "submit": "Ver la respuesta",
       "trySample": "Probar con una familia de ejemplo",
       "q1Title": "1. Dónde vives",
@@ -247,8 +247,8 @@
       "payAmountLabelMarriedHelper": "Sueldo bruto del trabajo que cambia ($)",
       "spousePayLabel": "Sueldo bruto de tu cónyuge ($)",
       "spousePayLabelHelper": "Sueldo bruto del cónyuge ($)",
-      "spousePayHint": "El sueldo de tu cónyuge se mantiene fijo al probar tu aumento. Puedes cambiarlo aquí. Para el pago por hora, suponemos 40 horas semanales. Deja el campo en blanco para indicar $0.",
-      "spousePayHintHelper": "El sueldo del cónyuge se mantiene fijo al probar el aumento. Puedes cambiarlo aquí. Para el pago por hora, suponemos 40 horas semanales. Deja el campo en blanco para indicar $0.",
+      "spousePayHint": "Deja el sueldo en blanco si es $0. En la siguiente pantalla puedes probar distintos horarios para los dos.",
+      "spousePayHintHelper": "Deja el sueldo en blanco si es $0. En la siguiente pantalla puedes ajustar el sueldo y las horas de ambos.",
       "spouseUnitLabel": "Período de pago del cónyuge",
       "spouseHoursLabel": "Horas semanales del cónyuge",
       "spouseSummary": "cónyuge {amount}/año",
@@ -289,7 +289,7 @@
       "rentNotSubtractedHelper": "El cuidado infantil después de la ayuda sí se resta de lo que les queda. La renta nunca se resta, aunque una renta más alta puede aumentar la ayuda para alimentos.",
       "rentNotSubtractedNoKids": "La renta nunca se resta de lo que te queda, aunque una renta más alta puede aumentar la ayuda para alimentos.",
       "rentNotSubtractedNoKidsHelper": "La renta nunca se resta de lo que les queda, aunque una renta más alta puede aumentar la ayuda para alimentos.",
-      "moreDetailsSummary": "Más detalles (otros ingresos, seguro médico del trabajo, ahorros y situación migratoria)",
+      "moreDetailsSummary": "Agrega más información para obtener el cálculo más preciso",
       "more": {
         "age": "Tu edad",
         "ageHelper": "Edad del adulto",
@@ -321,7 +321,7 @@
         "medicare": "Elige Sí o No en la pregunta sobre Medicare, SSI, SSDI o la jubilación del Seguro Social.",
         "payRequired": "Ingresa el sueldo antes de impuestos.",
         "spousePayRange": "Ingresa 0 o más para el sueldo del cónyuge (hasta $500,000 al año).",
-        "spouseHoursRange": "Ingresa de 1 a 80 horas enteras por semana para tu cónyuge.",
+        "spouseHoursRange": "Ingresa de 0 a 80 horas enteras por semana para tu cónyuge.",
         "payRange": "Ingresa un sueldo de {min} a {max}{unit, select, hour {/h} week {/semana} month {/mes} year {/año} other {}}. Esta página cubre sueldos de hasta {axisTop} al año.",
         "hoursRange": "Ingresa de 1 a 80 horas por semana, sin pasar de {axisTop} al año.",
         "heavyHoursRange": "Ingresa más horas que en una semana normal, hasta un máximo de 80, o deja el campo en blanco.",
@@ -344,7 +344,12 @@
         "daca": "DACA",
         "tps": "TPS",
         "undocumented": "Sin papeles"
-      }
+      },
+      "moreDetailsStep": "Paso 2 opcional · Más detalles",
+      "moreDetailsList": "Seguro médico del trabajo, alquiler, costo del cuidado infantil, ahorros, otros ingresos y situación migratoria.",
+      "updateRent": "Revisar el alquiler",
+      "updateChildcare": "Revisar el costo del cuidado infantil",
+      "spouseHoursField": "Horas semanales de tu cónyuge"
     },
     "compare": {
       "label": "Comparar",
@@ -466,7 +471,10 @@
         "childcareBillEstimate": "Estimación del condado antes de la ayuda (se cambia en Cambiar respuestas)",
         "childcareBillEstimatePlain": "Estimación del condado (se cambia en Cambiar respuestas)",
         "childcareBillEntered": "Tarifa completa del proveedor ingresada",
-        "childcareBillEnteredPlain": "Monto mensual ingresado"
+        "childcareBillEnteredPlain": "Monto mensual ingresado",
+        "medicalOopEmployer": "Prima estimada del seguro médico del trabajo.",
+        "medicalOopMarketplace": "Prima estimada del Mercado según el precio de referencia de la zona.",
+        "medicalOopMixed": "Las primas incluyen cobertura del trabajo y estimaciones del Mercado basadas en el precio de referencia local."
       },
       "taxSubLines": {
         "federalIncomeTax": "Impuesto federal sobre los ingresos",
@@ -511,7 +519,8 @@
       "ccdfModelGap": "Se muestra con el límite inicial de {state}; las familias ya inscritas pueden ganar más.",
       "ccdfModelGapMulti": "Se muestra con los límites iniciales para nuevos solicitantes en {state}; las familias ya inscritas pueden ganar más (aún no modelado).",
       "ccdfModelGapQuestion": "¿Cuál es el límite de ingresos de continuidad de cuidado infantil para mi familia?",
-      "gapStarts": "La interrupción de la cobertura para adultos comienza con un sueldo anual de {pay}."
+      "gapStarts": "La interrupción de la cobertura para adultos comienza con un sueldo anual de {pay}.",
+      "firstEarner": "La escala muestra el sueldo anual de la primera persona, sin cambiar el sueldo del cónyuge."
     },
     "drops": {
       "title": "Qué pasa con cada reducción",
@@ -676,15 +685,45 @@
       "waitlistHeadStart": "Los cupos de Head Start son limitados en cada zona. Solo contamos esta ayuda si tu hijo ya está inscrito."
     },
     "office": {
-      "call211": "Llama al 211 para encontrar oficinas locales gratis",
-      "dcPhoneLabel": "Centro de llamadas de beneficios públicos de DC"
+      "call211": "Llama al 211 para que te comuniquen con las oficinas locales",
+      "dcPhoneLabel": "Centro de llamadas de beneficios públicos de DC",
+      "districtDirect": "District Direct · {agency}"
     },
     "levers": {
       "updating": "Actualizando las cifras exactas del hogar...",
-      "monthlyCashOnly": "Dinero mensual para pagar cuentas o enviar a tu familia",
-      "monthlyAllIn": "Promedio mensual con ayuda para alimentos y 1/12 de los créditos fiscales anuales",
+      "monthlyCashOnly": "Dinero que puedes gastar o enviar a casa",
+      "monthlyAllIn": "Promedio mensual total",
       "best": "El promedio mensual más alto del hogar entre los horarios que se muestran.",
-      "avoidsDrop": "El promedio mensual más alto del hogar entre los horarios que se muestran, antes de que baje la ayuda."
+      "avoidsDrop": "El promedio mensual más alto del hogar entre los horarios que se muestran, antes de que baje la ayuda.",
+      "title": "Prueba distintos horarios y sueldos",
+      "hours": "Tus horas semanales",
+      "hoursHelper": "Horas semanales de la primera persona",
+      "pay": "Tu sueldo por hora",
+      "payHelper": "Sueldo por hora de la primera persona",
+      "payUnit": "Sueldo por {unit}",
+      "spouseHours": "Horas semanales del cónyuge",
+      "spousePay": "Sueldo por hora del cónyuge",
+      "spousePayUnit": "Sueldo del cónyuge por {unit}",
+      "hoursValue": "{hours} h/semana",
+      "schedule": "{hours} h/semana a {pay}",
+      "plan": "El trabajo ofrece seguro médico",
+      "updatePlan": "¿Tienes seguro médico del trabajo? Actualízalo",
+      "useBest": "Usar el mejor horario: {hours} h/semana",
+      "reset": "Volver a mis respuestas",
+      "monthlyFoodAid": "Ayuda para alimentos",
+      "credits": "Incluye 1/12 de los créditos fiscales anuales.",
+      "combined": "Sueldo total del hogar: {amount}/año antes de impuestos",
+      "context": "{who, select, self {Tus horas (con tu cónyuge a {spouse})} other {Horas de la primera persona (con su cónyuge a {spouse})}}",
+      "annualContext": "Sueldo del cónyuge: {spouse}",
+      "offline": "Sin conexión se usa un hogar de ejemplo. Es posible que los costos no cambien al cambiar la cobertura del trabajo.",
+      "planPending": "Actualizando los costos médicos. Las cifras aún usan la opción anterior.",
+      "failed": "No pudimos actualizar los cálculos. Se muestran las últimas respuestas confirmadas.",
+      "limit": "Ese horario supera el sueldo máximo de la gráfica. Prueba con menos horas o con un sueldo más bajo.",
+      "selected": "horas elegidas",
+      "bracket": "Cerca de un límite de beneficios. Estas cifras usan el monto mensual más bajo.",
+      "same": "Este horario da el mismo sueldo anual que las respuestas originales.",
+      "provisional": "Las cifras todavía se estaban actualizando cuando se imprimió esta página. Consulta el cálculo actualizado antes de decidir.",
+      "offlineSpouse": "Sin conexión se usa un sueldo de ejemplo de {amount} al año para tu cónyuge. Los beneficios pueden seguir iguales al cambiar ese sueldo o el seguro del trabajo."
     },
     "hours": {
       "title": "Con cuántas horas queda más dinero",
@@ -1234,6 +1273,13 @@
       "busy": "El servicio está ocupado. Vuelve a intentarlo en unos segundos.",
       "other": "El servicio no respondió. No guardamos nada de lo que escribiste. Vuelve a intentarlo en un minuto.",
       "tryAgain": "Volver a intentarlo"
+    },
+    "guide": {
+      "title": "En tus resultados",
+      "answer": "Tu resultado",
+      "hours": "Mejor horario",
+      "drops": "Cada bajada",
+      "reports": "Con quién comunicarte"
     }
   }
 }

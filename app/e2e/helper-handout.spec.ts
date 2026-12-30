@@ -38,7 +38,7 @@ test("helper layout, two pins, monthly totals, taxes and reporting contacts", as
   await expect(report).toContainText(/SNAP.*10th/);
   await expect(report).toContainText(/CCCAP.*10 calendar days/);
   await expect(report.locator('a[href="tel:7196360000"]')).toContainText("El Paso County");
-  await expect(page.locator('main a[href="tel:211"]').first()).toContainText("Call 211");
+  await expect(page.locator('main a[href="tel:211"]')).toHaveCount(0);
   await assertZeroForbiddenCopy(page);
   await page.locator("#clear-pins").press("Enter");
   await expect(page.locator("#pin")).toBeFocused();

@@ -3,7 +3,8 @@ import type { HouseholdFlags } from "@hotgap/core";
 
 export type ComparePick =
   | { kind: "pay"; amount: number }
-  | { kind: "heavy" };
+  | { kind: "heavy" }
+  | { kind: "schedule"; hours: number; amount?: number };
 
 export interface CalcUrlState {
   flags: HouseholdFlags;
@@ -57,7 +58,19 @@ function parsePick(raw: string | null): ComparePick | null {
   return raw && /^\d+(?:\.\d+)?$/.test(raw) && Number.isFinite(Number(raw)) ? { kind: "pay", amount: Number(raw) } : null;
 }
 
+function schedule(raw: string | null, pay: ComparePick | null): ComparePick | null {
+  if (!raw || !/^\d+$/.test(raw) || Number(raw) > 80 || pay?.kind === "heavy") return pay;
+  return { kind: "schedule", hours: Number(raw), ...(pay ? { amount: pay.amount } : {}) };
+}
+
+// Keep each pinned schedule together even if the other pin is a legacy pay or heavy week.
+function parsePin(raw: string): ComparePick | null {
+  const parts = /^(\d+)h(?:@(\d+(?:\.\d+)?))?$/.exec(raw);
+  return parts ? schedule(parts[1], parsePick(parts[2])) : parsePick(raw);
+}
+
 function encodePick(pick: ComparePick): string {
+  if (pick.kind === "schedule") return pick.hours + "h" + (pick.amount === undefined ? "" : "@" + pick.amount);
   return pick.kind === "heavy" ? "heavy" : String(pick.amount);
 }
 
@@ -69,8 +82,8 @@ export function parseCalcUrl(search: string): CalcUrlState {
   if (!flags["medicare-stop"]) delete flags["continue-anyway"];
   const hidden = new Set(q.getAll("hide-unclaimed").flatMap(v => v.split(",")));
   return {
-    flags, compare: parsePick(q.get("compare")),
-    pins: q.getAll("pin").map(parsePick).filter((p): p is ComparePick => p !== null).slice(0, 2),
+    flags, compare: schedule(q.get("compare-hours"), parsePick(q.get("compare"))),
+    pins: q.getAll("pin").map(parsePin).filter((p): p is ComparePick => p !== null).slice(0, 2),
     whatIfs: q.getAll("whatif").map(legacyDiff).filter(diff => Object.keys(diff).length > 0),
     anonymousHandout: q.get("anon") === "1", overtime: q.get("overtime") === "1",
     excludedHandoutUnclaimed: offers.filter(id => hidden.has(id)),
@@ -90,7 +103,10 @@ const calcPath = (surface: Surface) => surface === "helper" ? "/caseworker" : "/
 export function buildCalcHref(surface: Surface, state: CalcUrlState, langParams?: URLSearchParams): string {
   const q = searchParamsFromFlags(state.flags);
   if (!state.flags["medicare-stop"]) q.delete("continue-anyway");
-  if (state.compare) q.set("compare", encodePick(state.compare));
+  if (state.compare?.kind === "schedule") {
+    q.set("compare-hours", String(state.compare.hours));
+    if (state.compare.amount !== undefined) q.set("compare", String(state.compare.amount));
+  } else if (state.compare) q.set("compare", encodePick(state.compare));
   if (state.overtime) q.set("overtime", "1");
   if (surface === "helper") {
     for (const pin of state.pins.slice(0, 2)) q.append("pin", encodePick(pin));

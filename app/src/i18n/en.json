@@ -200,11 +200,11 @@
     },
     "setup": {
       "welcomeTitle": "What a raise or extra hours will really leave you with",
-      "welcomeIntro": "Enter 5 basics to see how your monthly cash, yearly tax credits, and benefits change, and which offices you have to tell. Free, anonymous, and we don't save what you type.",
+      "welcomeIntro": "Enter basic information to see how your monthly cash, yearly tax credits, and benefits change. We'll also tell you which offices you have to contact. Free and anonymous.",
       "helperWelcomeTitle": "Compare a household's raise or extra hours side by side",
-      "helperWelcomeIntro": "Enter 5 basics to pin pay options, see program cutoffs and who to tell, and print a 1-page handout. Free, anonymous, and we don't save what you type.",
+      "helperWelcomeIntro": "Enter basic information to compare pay, see when benefits end, and print a one-page handout. We'll also tell you which offices the household has to contact. Free and anonymous.",
       "title": "Check 5 things. Fix anything wrong.",
-      "intro": "The answer is only as good as this page. We don't save what you type.",
+      "intro": "Check the pay, hours and benefits before comparing changes.",
       "submit": "See the answer",
       "trySample": "Try a sample family",
       "q1Title": "1. Where you live",
@@ -234,8 +234,8 @@
       "payAmountLabelMarriedHelper": "Changing job's pay before taxes ($)",
       "spousePayLabel": "Spouse's pay before taxes ($)",
       "spousePayLabelHelper": "Spouse's pay before taxes ($)",
-      "spousePayHint": "Held steady while testing your raise. You can change your spouse's pay here. Hourly pay defaults to 40 hours a week. Leave blank for $0.",
-      "spousePayHintHelper": "Held steady while testing the raise. You can change the spouse's pay here. Hourly pay defaults to 40 hours a week. Leave blank for $0.",
+      "spousePayHint": "Leave pay blank for $0. You can try different schedules for both of you on the next screen.",
+      "spousePayHintHelper": "Leave pay blank for $0. On the next screen you can adjust both earners’ pay and hours.",
       "spouseUnitLabel": "Spouse's pay period",
       "spouseHoursLabel": "Spouse's hours per week",
       "spouseSummary": "spouse {amount}/yr",
@@ -276,7 +276,7 @@
       "rentNotSubtractedHelper": "Child care after help is subtracted from what they keep. Rent is never subtracted, though higher rent can increase food money.",
       "rentNotSubtractedNoKids": "Rent is never subtracted from what you keep, though higher rent can increase food money.",
       "rentNotSubtractedNoKidsHelper": "Rent is never subtracted from what they keep, though higher rent can increase food money.",
-      "moreDetailsSummary": "More details (other income, job health plan, savings, status)",
+      "moreDetailsSummary": "Add more information for the most accurate estimate",
       "more": {
         "age": "Your age",
         "ageHelper": "Adult's age",
@@ -308,7 +308,7 @@
         "medicare": "Choose Yes or No for Medicare, SSI, SSDI, or Social Security retirement.",
         "payRequired": "Enter pay before taxes.",
         "spousePayRange": "Enter 0 or more for spouse's pay (up to $500,000 a year).",
-        "spouseHoursRange": "Enter 1 to 80 whole hours a week for your spouse.",
+        "spouseHoursRange": "Enter 0 to 80 whole hours a week for your spouse.",
         "payRange": "Enter pay between {min} and {max}{unit, select, hour {/hr} week {/week} month {/month} year {/year} other {}}. This page covers yearly pay up to {axisTop}.",
         "hoursRange": "Enter 1 to 80 hours a week, up to {axisTop} a year.",
         "heavyHoursRange": "Enter a heavy week longer than your usual week, up to 80 hours, or leave it blank.",
@@ -331,7 +331,12 @@
         "daca": "DACA",
         "tps": "TPS",
         "undocumented": "Undocumented"
-      }
+      },
+      "moreDetailsStep": "Optional step 2 · More details",
+      "moreDetailsList": "Job health plan, rent, child care bill, savings, other income and immigration status.",
+      "updateRent": "Review rent",
+      "updateChildcare": "Review child care bill",
+      "spouseHoursField": "Spouse's hours a week"
     },
     "compare": {
       "label": "Compare",
@@ -453,7 +458,10 @@
         "childcareBillEstimate": "County estimate before assistance (change in Edit answers)",
         "childcareBillEstimatePlain": "County estimate (change in Edit answers)",
         "childcareBillEntered": "Full provider rate entered",
-        "childcareBillEnteredPlain": "Entered monthly amount"
+        "childcareBillEnteredPlain": "Entered monthly amount",
+        "medicalOopEmployer": "Estimated premium for coverage through work.",
+        "medicalOopMarketplace": "Estimated Marketplace premium based on the local benchmark price.",
+        "medicalOopMixed": "Premiums include coverage through work and Marketplace estimates based on the local benchmark price."
       },
       "taxSubLines": {
         "federalIncomeTax": "Federal income tax",
@@ -498,7 +506,8 @@
       "ccdfModelGap": "Shown at {state}'s entry limit; enrolled families can earn more.",
       "ccdfModelGapMulti": "Shown at entry limits for new applicants in {state}; enrolled families can earn more (not modeled yet).",
       "ccdfModelGapQuestion": "What is my family's continuing-enrollment child care income limit?",
-      "gapStarts": "The gap in adult coverage starts at {pay} a year."
+      "gapStarts": "The gap in adult coverage starts at {pay} a year.",
+      "firstEarner": "The scale shows the first earner’s yearly pay, with spouse pay held steady."
     },
     "drops": {
       "title": "What happens at each drop",
@@ -663,15 +672,45 @@
       "waitlistHeadStart": "Head Start slots are limited locally, so they are not counted unless your child is enrolled."
     },
     "office": {
-      "call211": "Call 211 for free help finding local offices",
-      "dcPhoneLabel": "DC Public Benefits Call Center"
+      "call211": "Call 211 (routes you to local offices)",
+      "dcPhoneLabel": "DC Public Benefits Call Center",
+      "districtDirect": "District Direct · {agency}"
     },
     "levers": {
       "updating": "Updating exact household numbers...",
-      "monthlyCashOnly": "Monthly cash for bills or sending home",
-      "monthlyAllIn": "Monthly average including food aid and 1/12 of yearly tax credits",
+      "monthlyCashOnly": "Cash you can spend or send home",
+      "monthlyAllIn": "All-in monthly average",
       "best": "Highest household monthly average among the hours shown.",
-      "avoidsDrop": "Highest household monthly average among the hours shown, before a drop in benefits."
+      "avoidsDrop": "Highest household monthly average among the hours shown, before a drop in benefits.",
+      "title": "Try different hours and pay",
+      "hours": "Your weekly hours",
+      "hoursHelper": "First earner’s weekly hours",
+      "pay": "Your hourly pay",
+      "payHelper": "First earner’s hourly pay",
+      "payUnit": "Pay per {unit}",
+      "spouseHours": "Spouse's weekly hours",
+      "spousePay": "Spouse's hourly pay",
+      "spousePayUnit": "Spouse's pay per {unit}",
+      "hoursValue": "{hours} hrs/wk",
+      "schedule": "{hours} hrs/wk at {pay}",
+      "plan": "Job offers a health plan",
+      "updatePlan": "Have a job health plan? Update it",
+      "useBest": "Use best hours: {hours} hrs/wk",
+      "reset": "Reset to my answers",
+      "monthlyFoodAid": "Food help",
+      "credits": "Includes 1/12 of yearly tax credits.",
+      "combined": "Combined household pay: {amount}/yr before taxes",
+      "context": "{who, select, self {Your hours (with your spouse at {spouse})} other {First earner’s hours (with their spouse at {spouse})}}",
+      "annualContext": "Spouse’s pay: {spouse}",
+      "offline": "Offline estimates use a sample household. A change in job coverage may leave these costs unchanged.",
+      "planPending": "Updating health costs. Figures still use the previous plan choice.",
+      "failed": "Couldn’t update these estimates. Showing the last confirmed answers.",
+      "limit": "That schedule is above the chart’s pay range. Try fewer hours or a lower rate.",
+      "selected": "selected hours",
+      "bracket": "Near a benefit cutoff. These figures use the lower monthly amount.",
+      "same": "This schedule gives the same yearly pay as the original answers.",
+      "provisional": "These figures were still updating when this page was printed. Check the updated estimate before making a decision.",
+      "offlineSpouse": "Offline estimates use {amount}/yr in sample spouse pay. Benefits may stay the same when you change spouse pay or job coverage."
     },
     "hours": {
       "title": "Which hours keep the most",
@@ -1221,6 +1260,13 @@
       "busy": "The service is busy right now. Try again in a few seconds.",
       "other": "The service didn't answer, and nothing you typed was saved. Try again in a minute.",
       "tryAgain": "Try again"
+    },
+    "guide": {
+      "title": "In your results",
+      "answer": "Your answer",
+      "hours": "Best hours",
+      "drops": "Each drop",
+      "reports": "Who to contact"
     }
   }
 }

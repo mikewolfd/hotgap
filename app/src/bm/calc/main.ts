@@ -1,7 +1,7 @@
 import "@hotgap/design-system/styles.css";
 import "./page.css";
 import {
-  countyName, DEFAULT_HOURS, fromAnnual, localOfficeFor, STATE_CODES, stateDefaults, zipToCounty, zipToState,
+  countyName, DEFAULT_HOURS, fromAnnual, resolveLocalOffice, STATE_CODES, stateDefaults, zipToCounty, zipToState,
   type HouseholdEvaluation, type HouseholdFlags, type ImmigrationStatus, type PayUnit, type SummaryJson,
 } from "@hotgap/core";
 import { evaluate } from "../../editor/api.js";
@@ -16,10 +16,11 @@ import { bmWordmark, siteNav } from "../../lib/nav.js";
 import { watchScrollEdges } from "../../lib/scroll.js";
 import { loadSummary } from "../../lib/summary.js";
 import {
-  buildBlankCalcHref, buildCalcHref, buildVerdictFacts, emptySetup, isCompleteUrlFlags, parseCalcUrl, renderMessage,
+  buildBlankCalcHref, buildCalcHref, canPreviewSpouseShift, emptySetup, flagsFromSetup, isExactSpouseMatch, projectDualEarnerEvaluation, isCompleteUrlFlags, parseCalcUrl, renderMessage,
   setupFromFlags, setupProvenance, spouseAnnualFrom, validateSetup, withChildCount, withChildcareSubsidy,
-  type CalcSurface, type ComparePick, type SetupState, type SetupValidationError, type VerdictFacts,
+  type CalcSurface, type SetupValidationResult, type SetupState, type SetupValidationError, type VerdictFacts,
 } from "../model/index.js";
+import { buildCalculatorFacts, paidHours, samePick } from "./hoursChart.js";
 import { renderHandout } from "./handout.js";
 import { estimatedCare, hasBasis, renderBasis, renderHouseholdSummary, renderSetupSection } from "./setupView.js";
 import { renderCalculatorMain, renderCompareStrip, renderErrorState, renderLoadingState, renderStopCard } from "./views.js";
@@ -41,7 +42,36 @@ function looksLikeCompleteUrl(flags: HouseholdFlags): boolean {
   const hasPlace = Boolean(flags.state?.trim() || /^\d{5}$/.test((flags.zip ?? "").trim()));
   return hasPay && hasPlace;
 }
-const samePick = (a: ComparePick, b: ComparePick) => a.kind === b.kind && (a.kind === "heavy" || b.kind === "pay" && a.amount === b.amount);
+// Zero scheduled hours means no spouse earnings. Keep the entered rate on
+// the slider so someone can put the hours back without retyping it.
+function forCalculation(s: SetupState): SetupState {
+  return s.married && s.spousePayUnit === "hour" && s.spouseHoursPerWeek === 0 && Number(s.spousePayAmount) > 0
+    ? { ...s, spousePayAmount: "0", spouseAnnualEarnings: 0 } : s;
+}
+
+type Valid = Extract<SetupValidationResult, { ok: true }>;
+function householdKey({ answers: a }: Valid) {
+  return JSON.stringify([a.spouseAnnualEarnings, a.spouseHoursPerWeek ?? DEFAULT_HOURS, a.hasEmployerCoverage]);
+}
+
+function matchesHousehold(reply: HouseholdEvaluation, { answers: a }: Valid) {
+  if (reply.spousePreview || reply.answers.hasEmployerCoverage !== a.hasEmployerCoverage) return false;
+  if (!a.married) return !reply.answers.married;
+  if (reply.source === "live") return isExactSpouseMatch(reply, a.spouseAnnualEarnings, a.spouseHoursPerWeek ?? null);
+  return reply.answers.spouseAnnualEarnings === a.spouseAnnualEarnings &&
+    (reply.answers.spouseHoursPerWeek ?? DEFAULT_HOURS) === (a.spouseHoursPerWeek ?? DEFAULT_HOURS);
+}
+
+// Send validated bills without making estimated defaults look entered in shared links.
+function evaluationFlags(valid: Valid, continuing: boolean) {
+  const flags: HouseholdFlags = { ...valid.flags };
+  if (continuing) delete flags.ssdi;
+  const { countyFips, monthlyRent, monthlyChildcare } = valid.answers;
+  if (countyFips && !flags.county) flags.county = countyFips;
+  if (monthlyRent !== null) flags.rent = String(monthlyRent);
+  if (monthlyChildcare !== null) flags.childcare = String(monthlyChildcare);
+  return flags;
+}
 
 function needsHeavyEvaluation(s: SetupState): boolean {
   const usual = s.hoursPerWeek ?? DEFAULT_HOURS;
@@ -100,10 +130,15 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     case "age":
     case "spouseAge": s[name] = n ?? NaN; break;
     case "spousePayAmount":
-      return { ...s, spousePayAmount: value, spouseAnnualEarnings: spouseAnnualFrom(value, s.spousePayUnit) };
+      return { ...s, spousePayAmount: value, spouseAnnualEarnings: spouseAnnualFrom(value, s.spousePayUnit, s.spouseHoursPerWeek) };
+    case "spouseHoursPerWeek":
+      return { ...s, spouseHoursPerWeek: n, userEnteredSpouseHours: true,
+        spouseAnnualEarnings: spouseAnnualFrom(s.spousePayAmount, s.spousePayUnit, n) };
     case "spousePayUnit": {
       const unit = value as PayUnit;
-      return { ...s, spousePayUnit: unit, spouseAnnualEarnings: spouseAnnualFrom(s.spousePayAmount, unit) };
+      const hours = unit === "hour" ? s.spouseHoursPerWeek ?? DEFAULT_HOURS : null;
+      return { ...s, spousePayUnit: unit, spouseHoursPerWeek: hours, userEnteredSpouseHours: false,
+        spouseAnnualEarnings: spouseAnnualFrom(s.spousePayAmount, unit, hours) };
     }
     case "spouseAnnualEarnings":
       return { ...s, spouseAnnualEarnings: n ?? 0, spousePayAmount: value, spousePayUnit: "year" };
@@ -153,14 +188,181 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   let compareObserver: ResizeObserver | null = null;
   let payRowObserver: ResizeObserver | null = null;
 
+  // The cache belongs to one submitted household. A new submission can change
+  // anything from county to child care, so it always starts a new cache.
+  let cache = new Map<string, HouseholdEvaluation>();
+  let inFlight = new Map<string, ReturnType<typeof evaluate>>();
+  let original = setup, confirmed = setup;
+  let latest: HouseholdEvaluation | null = null, latestHeavy: HouseholdEvaluation | null = null;
+  let refreshTimer = 0, pending = false;
+  const requests: number[] = [];
+
+  function requestCurve(key: string, flags: HouseholdFlags) {
+    const active = inFlight;
+    const existing = active.get(key);
+    if (existing) return existing;
+    requests.push(Date.now());
+    const request = evaluate(flags).finally(() => active.delete(key));
+    active.set(key, request);
+    return request;
+  }
+
+  function accept(reply: HouseholdEvaluation, heavy: HouseholdEvaluation | null, key: string) {
+    cache.set(key, reply);
+    if (heavy) cache.set(key + ":heavy", heavy);
+    evaluation = latest = reply;
+    heavyEvaluation = latestHeavy = heavy;
+    confirmed = setup;
+    pending = false;
+    draw();
+  }
+
+  function refreshHousehold(next: SetupState) {
+    if (!latest) return;
+    const checked = forCalculation(next);
+    const valid = validateSetup(checked);
+    if (!valid.ok) {
+      notify(renderMessage(valid.errors[0].message, t));
+      draw(false);
+      return;
+    }
+    const request = ++seq;
+    window.clearTimeout(refreshTimer);
+    setup = next;
+    url.flags = flagsFromSetup(next);
+    const key = householdKey(valid);
+    const cached = cache.get(key);
+    const needsHeavy = needsHeavyEvaluation(setup);
+    if (cached) return accept(cached, cache.get(key + ":heavy") ?? null, key);
+
+    // Project from a Worker response, never from a prior projection. Coverage
+    // changes have no local approximation, so label the old costs while waiting.
+    const { spouseAnnualEarnings: annual, spouseHoursPerWeek: hours = null } = valid.answers;
+    const preview = canPreviewSpouseShift(checked) && !isExactSpouseMatch(latest, annual, hours);
+    evaluation = preview ? projectDualEarnerEvaluation(latest, annual, hours) : latest;
+    heavyEvaluation = preview && latestHeavy ? projectDualEarnerEvaluation(latestHeavy, annual, hours) : latestHeavy;
+    pending = true;
+    draw();
+
+    const refresh = async () => {
+      // Reserve headroom for editing answers and retrying under the Worker's 20/min limit.
+      const now = Date.now();
+      while (requests.length && requests[0] <= now - 60_000) requests.shift();
+      if (requests.length + (needsHeavy ? 2 : 1) > 16) {
+        refreshTimer = window.setTimeout(refresh, requests[0] + 60_001 - now);
+        return;
+      }
+      const flags = evaluationFlags(valid, next.continueAnyway);
+      const [res, heavy] = await Promise.all([
+        requestCurve(key, flags), needsHeavy ? requestCurve(key + ":heavy", { ...flags, hours: String(next.heavyHours) }) : null,
+      ]);
+      if (request !== seq || signal.aborted) return;
+      if (res.ok && matchesHousehold(res.evaluation, valid) && (!heavy || heavy.ok && matchesHousehold(heavy.evaluation, valid))) {
+        accept(res.evaluation, heavy?.ok ? heavy.evaluation : null, key);
+      } else {
+        setup = { ...confirmed, overtime: setup.overtime };
+        url.flags = flagsFromSetup(setup);
+        evaluation = latest;
+        heavyEvaluation = latestHeavy;
+        pending = false;
+        draw();
+        notify(t("levers.failed"));
+      }
+    };
+    refreshTimer = window.setTimeout(refresh, 500);
+  }
+
+  function selectSchedule(hours: number, amount: number) {
+    if (!facts) return;
+    window.clearTimeout(typingTimer);
+    typedValue = typedError = "";
+    if (setup.payUnit === "hour" && amount * paidHours(hours, url.overtime) * 52 > facts.axisTop) {
+      notify(t("levers.limit"));
+    } else if (setup.payUnit === "hour" && hours !== facts.levers.youHours) {
+      url.compare = { kind: "schedule", hours, ...(amount === facts.levers.youWage ? {} : { amount }) };
+    } else {
+      url.compare = { kind: "pay", amount };
+    }
+    draw();
+  }
+
+  function leverInput(field: HTMLInputElement) {
+    if (!facts) return;
+    const n = field.valueAsNumber;
+    const selected = facts.levers.selected;
+    switch (field.id) {
+      case "lever-hours": return selectSchedule(n, selected.wage);
+      case "lever-pay": return selectSchedule(selected.hours, n);
+      case "lever-coverage": return refreshHousehold({ ...setup, hasEmployerCoverage: field.checked });
+      case "lever-spouse-pay":
+      case "lever-spouse-hours": {
+        const changeHours = field.id === "lever-spouse-hours";
+        const pay = changeHours ? setup.spousePayAmount || "0" : field.value;
+        const hours = changeHours ? n : setup.spouseHoursPerWeek;
+        refreshHousehold({ ...setup, spousePayAmount: pay, spouseHoursPerWeek: hours,
+          userEnteredSpouseHours: changeHours || setup.userEnteredSpouseHours,
+          spouseAnnualEarnings: spouseAnnualFrom(pay, setup.spousePayUnit, hours) });
+      }
+    }
+  }
+
+  // A range loses pointer capture if its node leaves the page. Replace the
+  // surrounding results while keeping all slider nodes and their labels in place.
+  function showResults(html: string) {
+    const panel = byId("levers");
+    if (!panel) {
+      content.innerHTML = html;
+      return;
+    }
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    const next = template.content.querySelector<HTMLElement>("#levers")!;
+    for (const input of panel.querySelectorAll<HTMLInputElement>('input[type="range"]')) {
+      const replacement = next.querySelector<HTMLInputElement>("#" + input.id)!;
+      for (const attr of ["min", "max", "step", "aria-valuetext"]) input.setAttribute(attr, replacement.getAttribute(attr)!);
+      if (input.value !== replacement.value) input.value = replacement.value;
+      input.previousElementSibling!.textContent = replacement.previousElementSibling!.textContent;
+    }
+    panel.querySelector(".calc-lever-body")!.replaceWith(next.querySelector(".calc-lever-body")!);
+    while (panel.previousElementSibling) panel.previousElementSibling.remove();
+    while (panel.nextElementSibling) panel.nextElementSibling.remove();
+    while (next.previousElementSibling) panel.before(next.parentElement!.firstElementChild!);
+    while (next.nextElementSibling) panel.after(next.parentElement!.lastElementChild!);
+  }
+
+  function highlightGuide() {
+    const links = [...content.querySelectorAll<HTMLAnchorElement>(".calc-guide a")];
+    if (!links.length || !links[0].offsetWidth) return;
+    const top = (byId("compare")?.offsetHeight ?? 0) + 40;
+    const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+    let active = links[0], nearest = -Infinity;
+    for (const a of links) {
+      const section = byId(a.hash.slice(1))!;
+      const { top: y, bottom } = section.getBoundingClientRect();
+      // Short sections near the footer cannot scroll all the way to the top.
+      // Prefer the focused destination there, then the last visible section.
+      if (atEnd && bottom > top && section.contains(document.activeElement)) {
+        active = a;
+        break;
+      }
+      if (y <= (atEnd ? window.innerHeight : top) && y > nearest) { active = a; nearest = y; }
+    }
+    for (const a of links) {
+      if (a === active) a.setAttribute("aria-current", "location");
+      else a.removeAttribute("aria-current");
+    }
+  }
+  window.addEventListener("scroll", highlightGuide, { signal, passive: true });
+  window.addEventListener("resize", highlightGuide, { signal });
+
   function notify(text: string) {
     window.clearTimeout(toastTimer);
     toast.textContent = text;
     toastTimer = window.setTimeout(() => { toast.textContent = ""; }, 4000);
   }
 
-  function syncAddress() {
-    try { history.replaceState(null, "", href()); } catch { /* Embedded previews can prohibit history writes. */ }
+  function syncAddress(hash = "") {
+    try { history.replaceState(null, "", href() + hash); } catch { /* Embedded previews can prohibit history writes. */ }
   }
 
   function drawHeader() {
@@ -205,6 +407,11 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   }
 
   function clearResult() {
+    window.clearTimeout(refreshTimer);
+    pending = false;
+    cache = new Map();
+    inFlight = new Map();
+    latest = latestHeavy = null;
     window.clearTimeout(typingTimer);
     compareObserver?.disconnect();
     payRowObserver?.disconnect();
@@ -236,7 +443,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     // The sweep's version only identifies its stored curves. The live API
     // returns a rules year but no engine version.
     const sweep = evaluation.source === "archetype" ? summary : null;
-    facts = buildVerdictFacts({
+    const leverTop = id.startsWith("lever-") ? byId(id)?.getBoundingClientRect().top : undefined;
+    facts = buildCalculatorFacts({
       evaluation, heavyEvaluation, setup, surface, locale: locale() === "es-US" ? "es-US" : "en", stateName: stateName(setup.state), t,
       pick: url.compare, pins: url.pins, overtime: url.overtime, anonymousHandout: helper && url.anonymousHandout,
       excludedHandoutUnclaimed: helper ? url.excludedHandoutUnclaimed : [],
@@ -261,13 +469,17 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     payRowObserver?.disconnect();
     byId("compare")?.remove();
     main.insertAdjacentHTML("beforebegin", renderCompareStrip(facts, { typedValue, typedError, unit: setup.payUnit, customActive }));
-    content.innerHTML = renderCalculatorMain(facts);
-    handout.innerHTML = renderHandout(facts, setup);
+    showResults(renderCalculatorMain(facts, t, {
+      pending, employerCoverage: setup.hasEmployerCoverage, spouseHours: setup.spouseHoursPerWeek,
+      spousePay: Number(setup.spousePayAmount), spouseBase: Number(original.spousePayAmount), payBase: Number(original.payAmount),
+    }));
+    handout.innerHTML = renderHandout(facts, setup, t, pending);
     body.dataset.print = "handout";
     for (const key of open) {
       const d = byId(key);
       if (d instanceof HTMLDetailsElement) d.open = true;
     }
+    highlightGuide();
     watchScrollEdges();
     const compareStrip = byId("compare");
     if (compareStrip && typeof ResizeObserver === "function") {
@@ -333,6 +545,9 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (!target && id.startsWith("unpin-")) target = byId("pin") ?? byId("clear-pins") ?? main;
     if (target) {
       target.focus({ preventScroll: true });
+      if (leverTop !== undefined && getComputedStyle(byId("levers")!).position !== "sticky") {
+        window.scrollBy(0, target.getBoundingClientRect().top - leverTop);
+      }
       if (caret !== null && target instanceof HTMLInputElement) target.setSelectionRange(caret, caret);
     }
     if (announce) announcer.textContent = [facts.headline.title, facts.headline.detail, ...facts.headline.additionalDetails]
@@ -341,7 +556,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
 
   async function runEvaluate(fromLink = false) {
     const request = ++seq;
-    const validated = validateSetup(setup);
+    const validated = validateSetup(forCalculation(setup));
     if (!validated.ok) {
       clearResult();
       errors = validated.errors;
@@ -358,29 +573,24 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       url.compare = null;
       url.pins = [];
     }
-    url.flags = validated.flags;
+    url.flags = flagsFromSetup(setup);
     url.overtime = setup.overtime;
     syncAddress();
     drawSetup();
     drawHeader();
     if ((setup.medicareStop || setup.ssdiMonthly > 0) && !setup.continueAnyway) {
-      const office = localOfficeFor(setup.state, setup.countyFips);
+      const office = resolveLocalOffice(setup.state, setup.countyFips);
       content.innerHTML = `<div class="bm-page__main calc-narrow">${renderStopCard({ office, hasChildren: setup.childCount > 0 })}</div>`;
       main.focus();
       return;
     }
     content.innerHTML = renderLoadingState();
     if (!fromLink) main.focus();
-    // Send the bills validated by the model. Leaving these out of url.flags
-    // preserves the difference between a default and an explicitly entered zero.
-    const flags: HouseholdFlags = { ...validated.flags };
-    if (setup.continueAnyway) delete flags.ssdi;
-    const { countyFips, monthlyRent, monthlyChildcare } = validated.answers;
-    if (countyFips && !flags.county) flags.county = countyFips;
-    if (monthlyRent !== null) flags.rent = String(monthlyRent);
-    if (monthlyChildcare !== null) flags.childcare = String(monthlyChildcare);
+    original = { ...setup };
+    const flags = evaluationFlags(validated, setup.continueAnyway);
+    const key = householdKey(validated);
     const [res, heavy] = await Promise.all([
-      evaluate(flags), needsHeavyEvaluation(setup) ? evaluate({ ...flags, hours: String(setup.heavyHours) }) : null,
+      requestCurve(key, flags), needsHeavyEvaluation(setup) ? requestCurve(key + ":heavy", { ...flags, hours: String(setup.heavyHours) }) : null,
     ]);
     if (request !== seq || signal.aborted) return;
     if (!res.ok) {
@@ -394,10 +604,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       }
       return;
     }
-    evaluation = res.evaluation;
-    heavyEvaluation = heavy?.ok ? heavy.evaluation : null;
     if (heavy && !heavy.ok) notify(`${t("compare.heavyWeeks")}: ${t("errors.other")}`);
-    draw();
+    accept(res.evaluation, heavy?.ok ? heavy.evaluation : null, key);
   }
 
   function submit() {
@@ -438,7 +646,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (!editing) return;
     userTouched = true;
     if (!ready) {
-      const check = validateSetup({ ...setup, confirmedCurrentHelp: true });
+      const check = validateSetup({ ...forCalculation(setup), confirmedCurrentHelp: true });
       const pendingZip = /^\d{5}$/.test(setup.zip.trim()) && !setup.state;
       const filtered = check.ok ? [] : check.errors.filter(err => !(pendingZip && (err.field === "zip" || err.field === "state")));
       if (filtered.length) {
@@ -457,6 +665,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   root.addEventListener("input", event => {
     const el = event.target;
     if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) return;
+    if (el instanceof HTMLInputElement && el.id.startsWith("lever-")) return leverInput(el);
     if (el instanceof HTMLInputElement && el.id === "other-pay") return compareTyped(el, false);
     if (el.id === "anonymous" && el instanceof HTMLInputElement) {
       url.anonymousHandout = el.checked;
@@ -537,6 +746,20 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   }, { signal });
 
   root.addEventListener("click", event => {
+    const jump = event.target instanceof Element && event.target.closest<HTMLAnchorElement>(".calc-guide a");
+    if (jump && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      const section = byId(jump.hash.slice(1));
+      if (!section) return;
+      event.preventDefault();
+      const disclosure = section instanceof HTMLDetailsElement;
+      if (disclosure) section.open = true;
+      const target = disclosure ? section.querySelector("summary")! : section;
+      target.focus({ preventScroll: true });
+      section.scrollIntoView({ block: "start" });
+      syncAddress(jump.hash);
+      highlightGuide();
+      return;
+    }
     const el = event.target instanceof Element && event.target.closest("button");
     if (!el || signal.aborted) return;
     if (el.id === "edit") return editing ? submit() : openSetup();
@@ -553,7 +776,19 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       return;
     }
     if (!facts) return;
-    if (el.dataset.option !== undefined) {
+    if (el.id === "lever-best" && facts.levers.optimal) {
+      selectSchedule(facts.levers.optimal.hours, facts.levers.optimal.wage);
+    } else if (el.id === "lever-reset") {
+      window.clearTimeout(typingTimer);
+      typedValue = typedError = "";
+      url.compare = null;
+      url.overtime = original.overtime;
+      refreshHousehold({ ...original });
+    } else if (el.id === "update-plan") {
+      const plan = byId("lever-coverage");
+      plan?.focus({ preventScroll: true });
+      plan?.scrollIntoView({ block: "center" });
+    } else if (el.dataset.option !== undefined) {
       window.clearTimeout(typingTimer);
       typedValue = typedError = "";
       url.compare = facts.compareOptions[Number(el.dataset.option)].pick;
@@ -614,9 +849,17 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   }, { signal });
 
   async function boot() {
-    setup = { ...setupFromFlags(url.flags, defaultsFor), overtime: url.overtime };
+    // Shared links keep the wage even when a spouse is trying zero hours.
+    // Validate the no-earnings schedule, then restore the rate for the controls.
+    const flags = url.flags;
+    const pausedRate = flags.married && (flags["spouse-unit"] ?? "hour") === "hour" &&
+      flags["spouse-hours"] === "0" && Number(flags["spouse-pay"]) > 0 ? flags["spouse-pay"] : null;
+    const initial = pausedRate ? { ...flags, "spouse-pay": "0" } : flags;
+    const readSetup = () => ({ ...setupFromFlags(initial, defaultsFor), overtime: url.overtime,
+      ...(pausedRate ? { spousePayAmount: pausedRate } : {}) });
+    setup = readSetup();
     drawHeader();
-    if (looksLikeCompleteUrl(url.flags)) content.innerHTML = renderLoadingState();
+    if (looksLikeCompleteUrl(initial)) content.innerHTML = renderLoadingState();
     else openSetup("");
     const [loaded, meta] = await Promise.all([hydrateCivicData("calc"), summaryP]);
     if (signal.aborted) return;
@@ -629,7 +872,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     }
     summary = meta;
     if (!facts) footer.setSummary(summary);
-    if (!userTouched) setup = { ...setupFromFlags(url.flags, defaultsFor), overtime: url.overtime };
+    if (!userTouched) setup = readSetup();
     else if (setup.zip || setup.state) {
       const state = setup.state || zipToState(setup.zip) || "";
       const fromZip = setup.zip ? zipToCounty(setup.zip, state) : null;
@@ -637,7 +880,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       setup = { ...setup, state, countyFips: fips, countyName: fips ? countyName(fips) : null, userEnteredCounty: setup.userEnteredCounty || !!fromZip };
     }
     ready = true;
-    if (isCompleteUrlFlags(url.flags)) await runEvaluate(true);
+    if (isCompleteUrlFlags(initial)) await runEvaluate(true);
     else if (pendingSubmit) {
       pendingSubmit = false;
       submit();
@@ -656,6 +899,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   void boot();
   return { destroy() {
     abort.abort();
+    window.clearTimeout(refreshTimer);
     compareObserver?.disconnect();
     payRowObserver?.disconnect();
     seq++;
