@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { analyzeCurve } from "./analyze.js";
 import { PolicyEngineError } from "./client.js";
 import { loadStateFile as loadStateFile_ } from "./data.js";
-import { evaluateCurve, evaluateHousehold, evaluateOffline, modeledAnswers } from "./evaluate.js";
+import { applyEmployerCoverageToEvaluation, evaluateCurve, evaluateHousehold, evaluateOffline, modeledAnswers, reapplyEmployerCoverage } from "./evaluate.js";
 import { parsePEResponse } from "./parse.js";
 import { axisSpec } from "./translate.js";
 import { ESI_EMPLOYEE_CONTRIBUTION, fpl2025, MEDICARE_PART_B_ANNUAL } from "./policyYear.js";
@@ -302,6 +302,10 @@ describe("coverage gap (finding 2)", () => {
     // threshold, and the premium left exactly as PolicyEngine reported it.
     expect(ev.escape.programEnds.medicaid).toBe(25000);
     expect(ev.curve.points[0].medicalOOP).toBe(7000);
+    const live = evaluateOn(txAnswers, legacy, 10000);
+    const on = applyEmployerCoverageToEvaluation(live, true, 150);
+    expect(on.escape.programEndsByAge).toEqual({ adults: {}, children: {} });
+    expect(applyEmployerCoverageToEvaluation(on, false, null)).toStrictEqual(live);
   });
 
   it("applies to the archetype curve too, where the other corrections do not", () => {
@@ -336,10 +340,10 @@ describe("employer coverage (finding 5)", () => {
     expect(ev.curve.points[1].medicalOOP).toBe(ESI_EMPLOYEE_CONTRIBUTION.single);
   });
 
-  it("charges by who the plan has to cover, not by whether PolicyEngine charged a premium", () => {
+  it("charges the affordable tier even when the baseline premium is zero", () => {
     const adultOnMedicaid = pt(30000, 40000, { medicalOOP: 0, programs: { medicaid: 5000 } });
     const kidsOnMedicaid = pt(30000, 40000, { medicalOOP: 0, programs: { medicaid: 5000 }, childPrograms: { medicaid: 5000 } });
-    const nobodyCovered = pt(30000, 40000, { medicalOOP: 0 });
+    const nobodyCovered = pt(50000, 40000, { medicalOOP: 0 });
     const ev = evaluateOn(esiAnswers, [pt(0, 20000, { medicalOOP: 0 }), adultOnMedicaid, kidsOnMedicaid, nobodyCovered]);
     expect(ev.curve.points.map((p) => p.medicalOOP)).toEqual([
       0,                                  // no job, no payroll deduction
@@ -354,13 +358,13 @@ describe("employer coverage (finding 5)", () => {
     // The old rule charged them the family tier because a spouse still needed
     // covering; MEPS-IC publishes a two-person price, and this is it.
     const married = answersWith({ hasEmployerCoverage: true, married: true, spouseAge: 30 });
-    const ev = evaluateOn(married, [pt(0, 20000, { medicalOOP: 0 }), pt(30000, 40000, { medicalOOP: 0, programs: { medicaid: 5000 }, childPrograms: { medicaid: 5000 } })]);
+    const ev = evaluateOn(married, [pt(0, 20000, { medicalOOP: 0 }), pt(80000, 40000, { medicalOOP: 0, programs: { medicaid: 5000 }, childPrograms: { medicaid: 5000 } })]);
     expect(ev.curve.points[1].medicalOOP).toBe(ESI_EMPLOYEE_CONTRIBUTION.plusOne);
   });
 
   it("reaches the family tier once the plan has to cover three people", () => {
     const married = answersWith({ hasEmployerCoverage: true, married: true, spouseAge: 30, childAges: [5, 9], childDisabled: [false, false] });
-    const ev = evaluateOn(married, [pt(0, 20000, { medicalOOP: 0 }), pt(30000, 40000, { medicalOOP: 0 })]);
+    const ev = evaluateOn(married, [pt(0, 20000, { medicalOOP: 0 }), pt(80000, 40000, { medicalOOP: 0 })]);
     expect(ev.curve.points[1].medicalOOP).toBe(ESI_EMPLOYEE_CONTRIBUTION.family);
   });
 
@@ -384,7 +388,7 @@ describe("employer coverage (finding 5)", () => {
     const points = [pt(0, 20000), pt(30000, 40000, { medicalOOP: 5000 })];
     const partTime = answersWith({ hasEmployerCoverage: true, hoursPerWeek: 20 });
     expect(evaluateOn(partTime, points).curve.points[1]).toMatchObject({ medicalOOP: 5000, netIncome: 40000 });
-    expect(evaluateOn(partTime, points).esi).toEqual({ tier: null, annualContribution: 0 });
+    expect(evaluateOn(partTime, points).esi).toMatchObject({ tier: null, annualContribution: 0, affordable: false, usedMarketplaceBecauseUnaffordable: false });
     const fullTime = answersWith({ hasEmployerCoverage: true, hoursPerWeek: 30 });
     expect(evaluateOn(fullTime, points).curve.points[1].medicalOOP).toBe(ESI_EMPLOYEE_CONTRIBUTION.plusOne);
     const unasked = answersWith({ hasEmployerCoverage: true, hoursPerWeek: null });
@@ -393,8 +397,92 @@ describe("employer coverage (finding 5)", () => {
 
   it("reports the tier and charge at this household's own pay", () => {
     const ev = evaluateOn(esiAnswers, [pt(0, 20000), pt(30000, 40000, { medicalOOP: 5000 })], 30000);
-    expect(ev.esi).toEqual({ tier: "plusOne", annualContribution: ESI_EMPLOYEE_CONTRIBUTION.plusOne });
+    expect(ev.esi).toEqual({
+      tier: "plusOne", annualContribution: ESI_EMPLOYEE_CONTRIBUTION.plusOne,
+      affordable: false, isUserQuote: false, affordabilityRate: 0.0996, affordabilityThresholdAnnual: 47260,
+      pctOfIncome: 4707 / 30000, usedMarketplaceBecauseUnaffordable: false,
+    });
     expect(evaluateOn(answersWith(), [pt(0, 20000), pt(30000, 40000)]).esi).toBeNull();
+  });
+
+  it("uses the exact quote at $59,228 and changes coverage at $72,410 for $601/month", () => {
+    const a = answersWith({ hasEmployerCoverage: true, childAges: [3, 7], childDisabled: [false, false], annualEarnings: 59228 });
+    const points = [59000, 72409, 72410, 80000].map(pay => pt(pay, pay - 4616, {
+      programs: { aca: 3500 }, medicalOOP: 4616, statePremiumAssistance: 500,
+    }));
+    const quoted = (employerPlanMonthly: number | null) => evaluateOn({ ...a, employerPlanMonthly }, points, 59228);
+    expect(quoted(150).esi).toMatchObject({ tier: "family", affordable: true, isUserQuote: true,
+      annualContribution: 1800, pctOfIncome: 1800 / 59228, usedMarketplaceBecauseUnaffordable: false });
+    expect(quoted(150).curve.points[0]).toMatchObject({
+      netIncome: 59000 - 1800, medicalOOP: 1800, programs: { aca: 0 }, statePremiumAssistance: 0,
+    });
+    expect(quoted(150).statePremiumAssistance).toBeNull();
+    const high = quoted(601);
+    expect(high.esi).toEqual({
+      tier: "family", annualContribution: 7212, isUserQuote: true, affordable: false, affordabilityRate: 0.0996,
+      affordabilityThresholdAnnual: 72410, pctOfIncome: 7212 / 59228, usedMarketplaceBecauseUnaffordable: true,
+    });
+    expect(high.curve.points.map(p => p.medicalOOP)).toEqual([4116, 4116, 7212, 7212]);
+    expect(high.curve.points.map(p => p.programs.aca)).toEqual([3500, 3500, 0, 0]);
+    expect(high.curve.points.map(p => p.statePremiumAssistance)).toEqual([500, 500, 0, 0]);
+    expect(high.statePremiumAssistance?.maxAnnual).toBe(500);
+    expect(high.curve.points[0]).not.toHaveProperty("esiReplaced");
+    expect(quoted(null).esi).toMatchObject({ isUserQuote: false, annualContribution: 7216, affordabilityThresholdAnnual: 72450 });
+    expect(quoted(0).curve.points[0]).toMatchObject({ medicalOOP: 0, netIncome: 59000, programs: { aca: 0 } });
+  });
+
+  it("includes spouse pay, SSDI and unemployment in household income, excludes child support and accepts equality", () => {
+    const a = answersWith({ hasEmployerCoverage: true, employerPlanMonthly: 415, married: true, spouseAge: 35,
+      spouseAnnualEarnings: 14000, ssdiMonthly: 250, unemploymentMonthly: 250, childSupportMonthly: 800, excludeMedicareSsi: true });
+    const points = [29999, 30000].map(pay => pt(pay, 30000, { medicalOOP: 0, programs: { aca: 3000 } }));
+    const ev = evaluateOn(a, points, 30000);
+    expect(ev.curve.points.map(p => p.medicalOOP)).toEqual([0, 4980]);
+    expect(ev.esi).toMatchObject({ pctOfIncome: 0.0996, affordable: true, affordabilityThresholdAnnual: 50000 });
+    expect(evaluateOn(esiAnswers, [pt(0, 0), pt(1000, 0)]).esi?.pctOfIncome).toBeNull();
+  });
+
+  it("keeps free Basic Health coverage and ties, but chooses the cheaper job plan even above the cap", () => {
+    const a = answersWith({ state: "MN", hasEmployerCoverage: true, employerPlanMonthly: 600 });
+    const ev = evaluateOn(a, [pt(30000, 25000), pt(40000, 30000, { medicalOOP: 7200 }),
+      pt(50000, 36000, { medicalOOP: 8000, programs: { aca: 1100 } })], 50000);
+    expect(ev.curve.points.map(p => !!p.esiReplaced)).toEqual([false, false, true]);
+    expect(ev.curve.points[2]).toMatchObject({ medicalOOP: 7200, netIncome: 36800, programs: { aca: 0 } });
+    expect(ev.esi).toMatchObject({ affordable: false, usedMarketplaceBecauseUnaffordable: false });
+  });
+
+  it("round-trips a serialized evaluation through estimates, two quotes and off without losing cents or related results", () => {
+    const a = answersWith({ annualEarnings: 59228, getsHeadStart: true, getsSnap: false, unemploymentMonthly: 50 });
+    const points = [0, 30000, 59000, 73000, 110000].map((pay, i) => pt(pay, 2123.29 + pay, {
+      programs: { aca: 4532.44, headstart: i < 2 ? 15000 : 0 }, medicalOOP: 4116.13,
+      statePremiumAssistance: 500.23, childcareBill: 11000, balanceBillingSaved: 3200,
+    }));
+    const base = { ...evaluateOn(a, points, 59228), unclaimed: [{ program: "snap" as const, annual: 1200 }],
+      unclaimedCurve: [{ earnings: 59000, snap: 1200 }] };
+    const snapshot = structuredClone(base);
+    const on = reapplyEmployerCoverage(base, { ...a, hasEmployerCoverage: true });
+    const low = applyEmployerCoverageToEvaluation(JSON.parse(JSON.stringify(on)), true, 150);
+    const high = applyEmployerCoverageToEvaluation(low, true, 800);
+    const off = applyEmployerCoverageToEvaluation(high, false, null);
+    for (const [ev, quote] of [[on, null], [low, 150], [high, 800]] as const) {
+      const fresh = evaluateOn({ ...a, hasEmployerCoverage: true, employerPlanMonthly: quote }, points, 59228);
+      expect(ev.curve).toEqual(fresh.curve);
+      expect(ev.analysis).toEqual(fresh.analysis);
+      expect(ev.esi).toEqual(fresh.esi);
+    }
+    expect(off).toStrictEqual(snapshot);
+    expect(base).toStrictEqual(snapshot);
+    expect(() => applyEmployerCoverageToEvaluation(on, true, -1)).toThrow(RangeError);
+  });
+
+  it("restores the coverage gap and Medicare baseline when an offer is removed", () => {
+    for (const a of [answersWith({ state: "TX" }), answersWith({ ssdiMonthly: 1000, childAges: [], childDisabled: [] })]) {
+      const points = [pt(10000, 12234.56, { medicalOOP: 7000 }), pt(30000, 23123.47, { medicalOOP: 6000 })];
+      const base = evaluateOn(a, points);
+      const on = applyEmployerCoverageToEvaluation(base, true, 100);
+      expect(on.coverageGap).toBeNull();
+      expect(on.curve.points[0].medicalOOP).toBe(1200);
+      expect(applyEmployerCoverageToEvaluation(on, false, null)).toStrictEqual(base);
+    }
   });
 
   it("leaves a household without employer coverage alone", () => {

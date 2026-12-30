@@ -1,7 +1,8 @@
+import { ccdfCopayVariable } from "./ccdfBalanceBilling.js";
 import { LIHEAP_UPSTREAM_VARIABLES } from "./liheap.js";
 import type { MaTafdcInputs } from "./maTafdc.js";
 import { STATE_PREMIUM_ASSISTANCE } from "./statePremiumAssistance.js";
-import { CASH_PROGRAMS, YEAR, type CurvePoint, type ProgramId, type TaxBreakdown } from "./types.js";
+import { CASH_PROGRAMS, PROGRAM_END_MIN, YEAR, type CurvePoint, type ProgramId, type TaxBreakdown } from "./types.js";
 
 export class PEParseError extends Error {}
 
@@ -107,7 +108,8 @@ function parsePoint(
     }
   }
 
-  const assistance = STATE_PREMIUM_ASSISTANCE.find((s) => s.state === value(h, "state_name"));
+  const state = String(value(h, "state_name") ?? "");
+  const assistance = STATE_PREMIUM_ASSISTANCE.find((s) => s.state === state);
   const served = assistance?.variables.filter((name) => name in units[0]) ?? [];
   const statePremiumAssistance = served.reduce((total, name) => total + sumTax(name), 0);
   const taxes = "household_tax_before_refundable_credits" in h ? taxesOf(h, people, read, sumTax) : undefined;
@@ -117,9 +119,24 @@ function parsePoint(
   const ptc = "premium_tax_credit_in_force" in units[0] ? sumTax("premium_tax_credit_in_force") : 0;
   const advance = ptc + (taxes?.repaidAdvancePtc ?? 0);
   const medicalOOP = read(spm, "spm_unit_medical_out_of_pocket_expenses");
-  const childcareBill = "spm_unit_pre_subsidy_childcare_expenses" in spm
+  const subsidy = programs.childcare ?? 0;
+  const rawOop = "childcare_expenses" in spm ? read(spm, "childcare_expenses") : undefined;
+  const rawPreSubsidy = "spm_unit_pre_subsidy_childcare_expenses" in spm
     ? read(spm, "spm_unit_pre_subsidy_childcare_expenses")
-    : "childcare_expenses" in spm ? read(spm, "childcare_expenses") + (programs.childcare ?? 0) : undefined;
+    : rawOop !== undefined ? rawOop + subsidy : undefined;
+  let childcareBill = rawPreSubsidy;
+  let balanceBillingSaved = 0;
+  // Only barred states have a copay variable. ME, RI and WV still report
+  // copays after benefits end. At that point the full private bill applies.
+  const copayVar = ccdfCopayVariable(state);
+  if (copayVar && subsidy > PROGRAM_END_MIN && rawPreSubsidy !== undefined) {
+    let oop = rawOop ?? Math.max(0, rawPreSubsidy - subsidy);
+    if (copayVar in spm) oop = Math.min(oop, Math.max(0, read(spm, copayVar)));
+    // Colorado already removes the excess in childcare_expenses. The subsidy
+    // is in household_net_income, so charge the provider's total receipt once.
+    childcareBill = Math.min(rawPreSubsidy, subsidy + oop);
+    balanceBillingSaved = snapNoise(Math.max(0, rawPreSubsidy - childcareBill));
+  }
   const extraLiheap = opts.liheapCounted ? 0 : (programs.liheap ?? 0);
   const tracked = CASH_PROGRAMS.reduce((n, id) => n + (programs[id] ?? 0), 0) - extraLiheap;
   const otherBenefits = "household_benefits" in h ? snapNoise(read(h, "household_benefits") - tracked) : 0;
@@ -151,6 +168,7 @@ function parsePoint(
     ...(taxes ? { taxes } : {}),
     ...("household_market_income" in h ? { marketIncome: read(h, "household_market_income") } : {}),
     ...(childcareBill !== undefined ? { childcareBill } : {}),
+    ...(balanceBillingSaved > 0 ? { balanceBillingSaved } : {}),
     ...(served.length ? { statePremiumAssistance } : {}),
     ...(maTafdc ? { maTafdc } : {}),
   };

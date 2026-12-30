@@ -17,6 +17,8 @@ const S = catalog.shared;
 
 const usd = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const usdCents = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+/** Keep cents on a quoted price without adding them to whole dollars. */
+export const quotedPrice = (n: number): string => (Number.isInteger(n) ? usd : usdCents).format(n);
 
 const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 

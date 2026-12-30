@@ -33,7 +33,7 @@ it("covers all flag names including the legacy annual shorthand, without changin
     unemployment: "100", "head-start": true, housing: true, "childcare-subsidy": true, "energy-assistance": true,
     "heat-in-rent": true, "self-employed": true, savings: "3000", status: "lpr", "spouse-status": "tps",
     "years-in-us": "2", "spouse-years-in-us": "4", "no-snap": true, "no-tanf": true, "no-medicaid": true,
-    "no-wic": true, "employer-coverage": true, "heavy-hours": "45", "medicare-stop": true, "continue-anyway": true,
+    "no-wic": true, "employer-coverage": true, "employer-plan-cost": "150.25", "heavy-hours": "45", "medicare-stop": true, "continue-anyway": true,
     "ccdf-enrolled": true,
   };
   expect(Object.keys({ ...flags, earnings: "1" }).sort()).toEqual(Object.keys(HOUSEHOLD_INPUT_FLAGS).sort());

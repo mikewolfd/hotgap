@@ -10,6 +10,7 @@ export interface HouseholdComparison {
   spouseHours?: number;
   spousePay?: number;
   plan?: boolean;
+  planCost?: number | null;
   childcare?: number;
   ccdfEnrolled?: boolean;
   overtime?: boolean;
@@ -88,7 +89,7 @@ function encodePick(pick: ComparePick): string {
 const offers = ["snap", "tanf", "medicaid", "wic"] as const;
 
 const comparisonKeys = {
-  spouseHours: "compare-spouse-hours", spousePay: "compare-spouse-pay", plan: "compare-plan",
+  spouseHours: "compare-spouse-hours", spousePay: "compare-spouse-pay", plan: "compare-plan", planCost: "compare-plan-cost",
   childcare: "compare-childcare", ccdfEnrolled: "compare-enrolled", overtime: "compare-overtime",
 } as const;
 
@@ -99,6 +100,9 @@ function parseHousehold(q: URLSearchParams): HouseholdComparison {
     if (value === null) continue;
     if (key === "plan" || key === "overtime" || key === "ccdfEnrolled") {
       if (value === "0" || value === "1") result[key] = value === "1";
+    } else if (key === "planCost") {
+      if (value === "estimate") result.planCost = null;
+      else if (/^\d+(?:\.\d+)?$/.test(value) && +value <= 5000) result.planCost = +value;
     } else if (/^\d+(?:\.\d+)?$/.test(value) && Number(value) <= 500000) {
       if (key !== "spouseHours" || (Number.isInteger(+value) && +value <= 80)) result[key] = +value;
     }
@@ -141,7 +145,7 @@ export function buildCalcHref(surface: Surface, state: CalcUrlState, langParams?
   if (state.overtime) q.set("overtime", "1");
   for (const key of Object.keys(comparisonKeys) as (keyof HouseholdComparison)[]) {
     const value = state.household?.[key];
-    if (value !== undefined) q.set(comparisonKeys[key], String(Number(value)));
+    if (value !== undefined) q.set(comparisonKeys[key], value === null ? "estimate" : String(Number(value)));
   }
   if (surface === "helper") {
     for (const pin of state.pins.slice(0, 2)) q.append("pin", encodePick(pin));

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { STATE_CODES } from "./states.js";
 import { stateDefaults } from "./stateDefaults.js";
 import { ccdfContinuingSupport, buildMultiPointPayload, buildPEPayload, axisSpec, partTimePointsFor } from "./translate.js";
-import { ESI_EMPLOYEE_CONTRIBUTION } from "./policyYear.js";
+import { CCDF_BALANCE_BILLING_BARRED_STATES, ccdfBalanceBillingRule } from "./ccdfBalanceBilling.js";
 import type { HouseholdAnswers } from "./index.js";
 
 const base: HouseholdAnswers = {
@@ -188,15 +188,30 @@ describe("buildPEPayload", () => {
     expect(off.household.people.child1.wic).toEqual({ "2026": 0 });
   });
 
-  it("puts the employer plan's ACA firewall on every covered member, not just the plan holder", () => {
-    const p = buildPEPayload({ ...base, married: true, spouseAge: 30, hasEmployerCoverage: true }) as any;
-    for (const who of ["you", "spouse", "child1"]) {
-      expect(p.household.people[who].has_esi, who).toEqual({ "2026": true });
-      expect(p.household.people[who].offered_aca_disqualifying_esi, who).toEqual({ "2026": true });
-    }
-    expect(p.household.people.spouse.employer_sponsored_insurance_premiums).toBeUndefined();
-    const none = buildPEPayload({ ...base, married: true, spouseAge: 30 }) as any;
-    expect(none.household.people.spouse.has_esi).toBeUndefined();
+  it("always asks for the same Marketplace baseline for every household member", () => {
+    const a = { ...base, married: true, spouseAge: 30 };
+    const offer = { ...a, hasEmployerCoverage: true, employerPlanMonthly: 150 };
+    const payload = buildPEPayload(offer, { statePremiumAssistance: true });
+    expect(payload).toEqual(buildPEPayload(a, { statePremiumAssistance: true }));
+    expect(JSON.stringify(payload)).not.toMatch(/has_esi|offered_aca_disqualifying_esi|employer_sponsored_insurance_premiums/);
+    const batch = [{ earnings: 20000 }, { earnings: 40000 }];
+    expect(buildMultiPointPayload(offer, batch)).toEqual(buildMultiPointPayload(a, batch));
+  });
+
+  it.each(CCDF_BALANCE_BILLING_BARRED_STATES)("requests the %s copay on the axis and each batch household only when claiming care", state => {
+    const a = { ...base, state, getsChildcareSubsidy: true, monthlyChildcare: 2000 };
+    const variable = ccdfBalanceBillingRule(state).peCopayVariable!;
+    const spm = (answers: HouseholdAnswers) => (buildPEPayload(answers).household as any).spm_units.spm_unit;
+    expect(spm(a)[variable]).toEqual({ "2026": null });
+    expect(spm({ ...a, getsChildcareSubsidy: false })).not.toHaveProperty(variable);
+    const batch = buildMultiPointPayload(a, [{ earnings: 10000, childcareFraction: 0.5 }, { earnings: 20000 }]);
+    for (const unit of Object.values(batch.household.spm_units)) expect(unit[variable]).toEqual({ "2026": null });
+  });
+
+  it.each(["VA", "CA", "TX"])("omits the ban-specific copay for %s", state => {
+    const request = buildPEPayload({ ...base, state, getsChildcareSubsidy: true });
+    const spm = (request.household as any).spm_units.spm_unit;
+    for (const st of CCDF_BALANCE_BILLING_BARRED_STATES) expect(spm).not.toHaveProperty(ccdfBalanceBillingRule(st).peCopayVariable!);
   });
 
   it("drops only is_ssi_disabled when the SSI pathway is closed", () => {
@@ -274,27 +289,6 @@ describe("buildPEPayload", () => {
     const p = buildPEPayload(base) as any;
     expect(p.household.spm_units.spm_unit.takes_up_housing_assistance_if_eligible).toEqual({ "2026": false });
     expect(p.household.people.you.pre_subsidy_rent).toBeUndefined();
-  });
-
-  it("adds employer-coverage inputs on the adult when hasEmployerCoverage", () => {
-    // Note: base already has childAges:[5] (used throughout this file), which
-    // would trigger the family premium. To exercise the single/no-dependents
-    // $1700 branch, this test explicitly overrides to a childless household.
-    const p = buildPEPayload({ ...base, childAges: [], childDisabled: [], hasEmployerCoverage: true }) as any;
-    expect(p.household.people.you.has_esi["2026"]).toBe(true);
-    expect(p.household.people.you.offered_aca_disqualifying_esi["2026"]).toBe(true);
-    expect(p.household.people.you.employer_sponsored_insurance_premiums["2026"]).toBe(ESI_EMPLOYEE_CONTRIBUTION.single);
-  });
-
-  it("sends one figure in the inert employer-premium field whatever the household shape", () => {
-    // PolicyEngine reads employer_sponsored_insurance_premiums only into CBO
-    // market-income additions; the tier a household pays is evaluate.ts's.
-    const withKids = buildPEPayload(base) as any;
-    const single = buildPEPayload({ ...base, childAges: [], childDisabled: [] }) as any;
-    expect(withKids.household.people.you.employer_sponsored_insurance_premiums).toBeUndefined();
-    const esi = buildPEPayload({ ...base, hasEmployerCoverage: true }) as any;
-    expect(esi.household.people.you.employer_sponsored_insurance_premiums["2026"]).toBe(ESI_EMPLOYEE_CONTRIBUTION.single);
-    void single;
   });
 
   it("asks for household_benefits so a cliff can price untracked programs", () => {

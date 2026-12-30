@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { axisSpec, configurePolicyEngine, loadStateFile, validateAnswers, type ApiErrorBody, type CurveCache, type CurveResponse, type HouseholdEvaluation } from "@hotgap/core";
+import { applyEmployerCoverageToEvaluation, axisSpec, configurePolicyEngine, loadStateFile, validateAnswers, type ApiErrorBody, type CurveCache, type CurveResponse, type HouseholdEvaluation } from "@hotgap/core";
 import { CA_SINGLE_ONE_KID as raw, peBody, respond } from "../../core/src/testing.js";
 import { curveCache, handleRequest, localRateLimiter, rateLimiterFor, type Deps } from "./index.js";
 
@@ -72,6 +72,39 @@ describe("POST /api/evaluate", () => {
     expect(ev.curve.points).toHaveLength(axisSpec(v.value).count);
     expect(ev.analysis.verdict).toBeDefined();
     expect(ev.analysis).not.toHaveProperty("points");
+  });
+
+  it("shares one raw Marketplace curve and can undo a job plan from the first JSON response", async () => {
+    const cache = memoryCache();
+    let posts = 0;
+    const upstream = JSON.parse(body);
+    upstream.result.households.h.state_name = { "2026": "CA" };
+    upstream.result.spm_units.s.spm_unit_medical_out_of_pocket_expenses["2026"].fill(4500);
+    upstream.result.tax_units.t.premium_tax_credit["2026"].fill(8000);
+    upstream.result.tax_units.t.assigned_ca_premium_subsidy = { "2026": 300 };
+    const d = deps({ cache, fetchImpl: async (_, init) => {
+      if (!init?.body) return Response.json({ version: "2.299.4" });
+      posts++;
+      expect(String(init.body)).not.toMatch(/has_esi|offered_aca_disqualifying_esi|employer_sponsored_insurance_premiums/);
+      return Response.json(upstream);
+    } });
+    const evaluate = async (hasEmployerCoverage: boolean, employerPlanMonthly: number | null) => {
+      const res = await handleRequest(post({ ...raw, annualEarnings: 59228, hasEmployerCoverage, employerPlanMonthly }), d);
+      expect(res.status).toBe(200);
+      return await res.json() as HouseholdEvaluation;
+    };
+    const first = await evaluate(true, 150);
+    expect(first.curve.points[59]).toMatchObject({ medicalOOP: 1800, programs: { aca: 0 },
+      esiReplaced: { medicalOOP: 4200, aca: 8000, statePremiumAssistance: 300 } });
+    const high = applyEmployerCoverageToEvaluation(first, true, 601);
+    const off = applyEmployerCoverageToEvaluation(high, false, null);
+    expect(high.esi?.usedMarketplaceBecauseUnaffordable).toBe(true);
+    expect(off.curve.points.every(p => !p.esiReplaced)).toBe(true);
+    expect(JSON.parse(JSON.stringify(high))).toEqual(await evaluate(true, 601));
+    expect(JSON.parse(JSON.stringify(off))).toEqual(await evaluate(false, null));
+    expect(cache.store.size).toBe(1);
+    expect(posts).toBe(1);
+    expect((await handleRequest(post({ ...raw, employerPlanMonthly: 5001 }), d)).status).toBe(400);
   });
 
   it("accepts explicit continuing enrollment and rejects non-boolean values", async () => {

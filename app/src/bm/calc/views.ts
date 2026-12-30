@@ -1,7 +1,7 @@
 import { fromAnnual } from "@hotgap/core";
 import type { ApiErrorCode, Coded, PayUnit, ResolvedLocalOffice } from "@hotgap/core";
 import { bmT, coreText, deferralUntil } from "../../lib/copy.js";
-import { capitalize, listOf, money, signedMoney, tickMoney, unitFigure } from "../../lib/format.js";
+import { capitalize, listOf, money, quotedPrice, signedMoney, tickMoney, unitFigure } from "../../lib/format.js";
 import { localProgramName } from "../../lib/names.js";
 import {
   renderMessage, formatWeeklyHoursAtWage, weeklyHoursAtWage, effectiveHours, type BmTranslator, type ReceiptLine, type ReportingRuleItem, type TaxSubLineId, type VerdictFacts,
@@ -301,7 +301,8 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
     return Math.abs(cashD) >= 100 && Math.abs(foodD) >= 100 && Math.sign(cashD) !== Math.sign(foodD);
   });
   const subsidized = facts.meta.ccdfMode !== "off";
-  const careBillNote = facts.provenance.childcare.tag === "entered"
+  const capped = columns.some(c => c.snapshot.careBillCapped);
+  const careBillNote = capped ? t("receipt.rows.childcareBillCapped") : facts.provenance.childcare.tag === "entered"
     ? t(subsidized ? "receipt.rows.childcareBillEntered" : "receipt.rows.childcareBillEnteredPlain")
     : t(subsidized ? "receipt.rows.childcareBillEstimate" : "receipt.rows.childcareBillEstimatePlain");
   const paid = receipts.filter(r => r.medicalOopAssumption !== "none");
@@ -347,7 +348,7 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
       detail = disclosure(print ? "handout-tax-breakdown" : "tax-breakdown", title, table(title, subRows, false));
     }
   }
-  const hasCareCapGap = !print && facts.meta.ccdfMode !== "off" && columns.some(({ snapshot }) => {
+  const hasCareCapGap = !print && !capped && facts.meta.ccdfMode !== "off" && columns.some(({ snapshot }) => {
     const bill = Math.abs(snapshot.receipt.lines.find(l => l.id === "childcareBill")?.monthly ?? 0);
     const care = snapshot.receipt.lines.find(l => l.id === "childcare")?.monthly ?? 0;
     const pay = (snapshot.receipt.lines.find(l => l.id === "pay")?.monthly ?? 0) +
@@ -546,6 +547,7 @@ export interface LeverOptions {
   spousePay?: number;
   spouseHours?: number | null;
   employerCoverage?: boolean;
+  planCost?: string;
   pending?: boolean;
   payBase?: number;
   spouseBase?: number;
@@ -581,6 +583,15 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
   const amount = (id: string, key: string, value: number) =>
     `<div><dt>${esc(t("levers." + key))}</dt><dd id="${id}">${esc(money(value))}</dd></div>`;
   const plan = options.employerCoverage ?? hasEmployerCoverage;
+  const { offer, employerPlanMonthly } = facts.levers;
+  const quote = options.planCost ?? String(employerPlanMonthly ?? "");
+  const planNote = !offer?.tier || pending ? t("setup.more.planCostHint")
+    : t(offer.affordable ? "levers.affordable" : offer.usedMarketplaceBecauseUnaffordable
+      ? "levers.keepCoverage" : "levers.cheaperPlan", {
+      cost: employerPlanMonthly != null ? quotedPrice(employerPlanMonthly) : money(offer.annualContribution / 12),
+      rate: (offer.affordabilityRate * 100).toFixed(2) + "%",
+      price: offer.isUserQuote ? "quote" : "estimate",
+    });
   const sampleSpousePay = facts.now.receipt.lines.find(line => line.id === "spousePay")?.annual ?? 0;
   const offline = !pending && facts.meta.source === "archetype" && (married || plan);
   const sampleNote = married ? t("levers.offlineSpouse", { amount: money(sampleSpousePay) }) : t("levers.offline");
@@ -596,6 +607,9 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
     </div>
     <div class="calc-lever-body">
       <label class="bm-choice"><input class="bm-choice__input" type="checkbox" id="lever-coverage" name="hasEmployerCoverage"${when(plan, " checked")}>${esc(t(married ? "levers.eitherPlan" : "levers.plan"))}</label>
+      ${when(plan && facts.meta.source === "live", `<label class="bm-field">${esc(t("setup.more.planCost"))}
+        <input class="bm-field__input" id="lever-plan-cost" inputmode="decimal" value="${esc(quote)}" aria-describedby="lever-plan-note"></label>
+        <p class="bm-caption" id="lever-plan-note">${esc(planNote)}</p>`)}
       ${care ? `<details class="calc-care" id="lever-care-details">
         <summary>${esc(t("levers.careSummary", { amount: money(care.amount) }))}</summary>
         <label class="bm-field">${esc(t(care.subsidized ? "setup.childcareBillSubsidizedLabel" : "setup.childcareBillLabel"))}

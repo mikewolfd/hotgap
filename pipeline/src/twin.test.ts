@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARCHETYPES, answersFor, archetypeById, evaluateCurve, loadStateFile } from "@hotgap/core";
 import { point } from "../../core/src/testing.js";
-import type { ResultsByStateArchetype } from "./build.js";
+import { roundPoint, type ResultsByStateArchetype } from "./build.js";
 import { stateMetrics } from "./metrics.js";
 import { deriveTwins, twinBase, twinsToDerive, withoutSubsidy } from "./twin.js";
 
@@ -15,6 +15,21 @@ describe("the no-subsidy twin, derived from its base row (R2, R16)", () => {
     // Pure: the base row is untouched.
     expect(base[1].netIncome).toBe(50000);
     expect(base[1].programs.childcare).toBe(30000);
+  });
+
+  it("restores the private bill and removes both kinds of help from the derived twin", () => {
+    const active = roundPoint(point(20000, 30000, {
+      childcareBill: 12500.5, balanceBillingSaved: 11499.5, programs: { childcare: 11000 },
+    }));
+    const ended = roundPoint(point(80000, 55000, { childcareBill: 24000, programs: { childcare: 0 } }));
+    expect(active.balanceBillingSaved).toBe(11499);
+    expect(ended).not.toHaveProperty("balanceBillingSaved");
+    const { results } = deriveTwins(["DC"], { DC: { "single-2": [active, ended] } });
+    const [a, b] = results.DC["single-2-nosub"];
+    expect(a).toMatchObject({ childcareBill: 24000, netIncome: 30000 - 11000 - 11499, programs: { childcare: 0 } });
+    expect(a).not.toHaveProperty("balanceBillingSaved");
+    expect(b).toEqual(ended);
+    expect(active.childcareBill).toBe(12501);
   });
 
   it("names its base by its own id, and is derived only where no state carries it and every state carries the base", () => {

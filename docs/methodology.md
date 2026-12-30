@@ -15,8 +15,8 @@ part of it: PolicyEngine's net income does not deduct child care, so a line
 that counted the subsidy without charging the bill showed a family richer by
 the price of its care (policy-data review R1, 2026-09-26). Rent is not
 subtracted: no benefit is taken away against it, and a raise does not change
-it. For a personal evaluation the bill is the same at every pay, so it moves
-every level and no cliff, keep rate or ranking; in the archetype sweep below
+it. For a personal evaluation the private rate stays fixed. A participating
+provider's bill can change when a state limits the family's share. In the archetype sweep below
 full-time minimum-wage pay, weekly work hours (`derivedHoursPerWeek`) and the
 care bill scale down with earnings so an unemployed or part-time parent is not
 billed for full-time care. It also subtracts what the
@@ -67,6 +67,31 @@ attendance is assumed for each child — a stated assumption that changes the
 subsidy's size but does not gate it. The value arrives as
 `programs.childcare`. Verified live 2026-09-15: a Colorado single parent with
 a 3-year-old and a $9,600 bill gets $0 the old way and $9,450 the new one.
+
+**Limits on child care bills.** The [Urban Institute's July 2026 CCDF
+Policies Database](https://ccdf.urban.org/full-data-files), sheet `CopayAdmin`,
+lists 11 jurisdictions that bar participating providers from charging families
+the difference between the private rate and the state's payment limit.
+HotGap uses the current majority record for `CopayCostExceedMaxRate`.
+While the annual subsidy exceeds $100, the family pays at most the state's
+copay. The provider receives the subsidy plus the family's share, capped at
+the private rate. When aid ends, the full private rate applies. The other 40
+jurisdictions keep the original calculation, including eight with conditional
+rules. This adjustment changes the bill and net income. It does not recalculate
+PolicyEngine's dependent-care tax credit or SNAP deduction.
+
+**Health plans through work.** A live evaluation starts with the premium
+after Marketplace and state help. For each pay level, HotGap compares the
+employee's annual contribution with [9.96% of household income for 2026](https://www.irs.gov/pub/irs-drop/rp-25-25.pdf).
+Enter the monthly employee share with `--employer-coverage --employer-plan-cost 150`.
+Zero means free coverage. Leaving out the price uses the national estimate
+for the people who need coverage. At or below the limit, the job plan replaces
+the other premium and its credits. Above it, the household keeps the existing
+estimate unless the job plan costs less.
+
+This is a one-quote household estimate. [The federal rule](https://www.ecfr.gov/current/title-26/section-1.36B-2)
+tests the employee's self-only premium separately from the cost of covering
+relatives. HotGap cannot determine split coverage from one price.
 
 **Four inputs beyond the household's basics:** `ssdiMonthly`,
 `childSupportMonthly`, `unemploymentMonthly` — monthly dollars, all optional

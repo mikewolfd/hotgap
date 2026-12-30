@@ -224,7 +224,8 @@ export function curveCacheKey(
   payload = buildPEPayload(answers),
 ): Promise<string> {
   // The payload includes the entire earnings axis. Starting pay only selects a point on it.
-  const { annualEarnings: _start, ...household } = answers;
+  // Offers and employee premiums are evaluated locally against this same curve.
+  const { annualEarnings: _start, hasEmployerCoverage: _offer, employerPlanMonthly: _quote, ...household } = answers;
   return sha256Hex(canonical({ host: new URL(peUrl()).host, modelVersion: version, answers: household, payload, policy, deriveHours, options }));
 }
 

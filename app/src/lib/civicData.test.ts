@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { answersFor, archetypeById, countyName, evaluateOffline, provideData, readData } from "@hotgap/core";
+import { answersFor, archetypeById, ccdfBalanceBillingRule, countyName, evaluateOffline, provideData, readData } from "@hotgap/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { hydrateCivicData, resetCivicDataHydrationForTest } from "./civicData.js";
 
 const calc = [
-  "program-names.json", "reporting-rules.json", "local-offices.json", "unclaimed-rules.json",
+  "ccdf-balance-billing.json", "program-names.json", "reporting-rules.json", "local-offices.json", "unclaimed-rules.json",
   "county-names.json", "state-defaults.json", "zip3-state.json", "zip5-county.json", "reach.json", "smi.json",
 ];
 const all = [...calc, "state-empirical.json"];
@@ -16,6 +16,12 @@ afterEach(() => {
 });
 
 describe("browser civic data", () => {
+  test.each(["calc", "places"] as const)("%s provides the CCDF source notes without disk access", async set => {
+    provideData({ "ccdf-balance-billing.json": null });
+    await hydrateCivicData(set, async url => Response.json(original[String(url).slice("/data/".length)]));
+    expect(ccdfBalanceBillingRule("CO").sourceNote).toContain("optional activities");
+  });
+
   test("registers each calculator response in core under its file name, leaving state profiles alone", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async url => Response.json({ url, "09110": "Test region" }));
     const loaded = await hydrateCivicData("calc", fetchImpl);

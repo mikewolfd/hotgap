@@ -121,6 +121,12 @@ describe("curveCacheKey", () => {
     expect(await curveCacheKey({ ...couple, spouseHoursPerWeek: 21 })).not.toBe(key);
     expect(await curveCacheKey({ ...couple, spouseAnnualEarnings: 22001 })).not.toBe(key);
   });
+  it("uses one Marketplace key regardless of offer or employee quote", async () => {
+    const key = await curveCacheKey(answers);
+    for (const employerPlanMonthly of [undefined, null, 0, 150, 601, 5000]) {
+      expect(await curveCacheKey({ ...answers, hasEmployerCoverage: true, employerPlanMonthly })).toBe(key);
+    }
+  });
   it("separates hosts, releases, and steady-state months and sends the option on cache misses", async () => {
     const july = { childcare_steady_state_month: "2026-07" };
     const december = { childcare_steady_state_month: "2026-12" };
@@ -145,7 +151,7 @@ describe("curveCacheKey", () => {
   });
   it("is a SHA-256 hex digest, the same one node:crypto would give", async () => {
     const { createHash } = await import("node:crypto");
-    const { annualEarnings: _start, ...household } = answers;
+    const { annualEarnings: _start, hasEmployerCoverage: _offer, employerPlanMonthly: _quote, ...household } = answers;
     const text = canonical({ host: new URL(peUrl()).host, modelVersion: null, answers: household, payload: buildPEPayload(answers), policy: {}, deriveHours: false, options: {} });
     expect(await curveCacheKey(answers, {})).toBe(createHash("sha256").update(text).digest("hex"));
   });

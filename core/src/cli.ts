@@ -36,7 +36,9 @@ const USAGE = `The Benefits Meter
                                   asylee, daca, tps, undocumented, deportation_withheld,
                                   cuban_haitian_entrant, conditional_entrant, paroled_one_year
     --years-in-us 3  --spouse-years-in-us 3       for a non-citizen (the five-year bar)
-    --head-start  --housing  --employer-coverage  take-up (default: not received)
+    --head-start  --housing       take-up (default: not received)
+    --employer-coverage           job offers a health plan
+    --employer-plan-cost 150      employee share per month ($0–$5,000, defaults to MEPS-IC)
     --childcare-subsidy           take-up of the state's CCDF child-care subsidy
                                   (default: not received; needs --childcare)
     --ccdf-enrolled               use the continuing subsidy limit at annual review
@@ -232,13 +234,19 @@ function report(ev: HouseholdEvaluation): string {
     out.push("", `${a.state}'s ${sp.program} is modeled by PolicyEngine and deducted from the premium here (up to ${money(sp.maxAnnual)}/yr on this curve).`);
   }
   if (ev.esi) {
-    const TIER_NAME = { single: "single", plusOne: "employee-plus-one", family: "family" } as const;
-    out.push(
-      "",
-      ev.esi.tier === null
-        ? `employer coverage: nothing charged at ${money(analysis.currentEarnings)}. At this pay the plan holder is on Medicaid${a.hoursPerWeek !== null && a.hoursPerWeek < 30 ? `, or works under 30 hours a week (26 U.S.C. 4980H(c)(4)), so no employer owes them a plan` : ""}.`
-        : `employer coverage: counted at ${money(ev.esi.annualContribution)}/yr, the average ${TIER_NAME[ev.esi.tier]} employee contribution (AHRQ MEPS-IC 2024), in place of the marketplace premium PolicyEngine would otherwise charge you. The tier follows who the plan has to cover at your pay, so it can change along the curve as children move on and off Medicaid.`,
-    );
+    const { tier, annualContribution, isUserQuote, affordable, affordabilityRate, usedMarketplaceBecauseUnaffordable } = ev.esi;
+    const tierName = { single: "single", plusOne: "employee-plus-one", family: "family" };
+    if (!tier) {
+      out.push("", `No job-plan premium applies at ${money(analysis.currentEarnings)} of pay.`);
+    } else {
+      const price = isUserQuote ? "your quote" : `the MEPS-IC 2024 ${tierName[tier]} estimate`;
+      const test = `${(affordabilityRate * 100).toFixed(2)}% of household income`;
+      const decision = affordable ? `The cost is within ${test}, so the calculation uses the job plan.`
+        : usedMarketplaceBecauseUnaffordable
+          ? `The cost exceeds ${test}. The calculation keeps your existing coverage estimate because it costs no more.`
+          : `The cost exceeds ${test}. The calculation uses the job plan because it costs less.`;
+      out.push("", `The job plan costs ${money(annualContribution)} a year using ${price}. ${decision}`);
+    }
   }
   if (a.hoursPerWeek === null) {
     out.push("", "hours: assumed full time (40 a week) because --hours was not given. SNAP's work rules for adults without young children, and some states' child-care activity tests, read this; pass --hours if you work less.");

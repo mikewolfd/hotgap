@@ -1,7 +1,7 @@
 import "@hotgap/design-system/styles.css";
 import "./page.css";
 import {
-  countyName, DEFAULT_HOURS, fromAnnual, resolveLocalOffice, STATE_CODES, stateDefaults, zipToCounty, zipToState,
+  countyName, DEFAULT_HOURS, reapplyEmployerCoverage, validEmployerPlanMonthly, fromAnnual, resolveLocalOffice, STATE_CODES, stateDefaults, zipToCounty, zipToState,
   type HouseholdEvaluation, type HouseholdFlags, type ImmigrationStatus, type PayUnit, type SummaryJson,
 } from "@hotgap/core";
 import { evaluate } from "../../editor/api.js";
@@ -81,13 +81,14 @@ function forCalculation(s: SetupState): SetupState {
 }
 
 type Valid = Extract<SetupValidationResult, { ok: true }>;
-function householdKey({ answers: a }: Valid) {
-  return JSON.stringify([a.spouseAnnualEarnings, a.spouseHoursPerWeek ?? DEFAULT_HOURS, a.hasEmployerCoverage,
-    a.monthlyChildcare, a.getsChildcareSubsidy, a.ccdfEnrolled]);
+function householdKey({ answers, flags }: Valid) {
+  // A form edit can change any answer. Only the offer and quote are local.
+  const { hasEmployerCoverage: _offer, employerPlanMonthly: _quote, ...inputs } = answers;
+  return JSON.stringify([inputs, flags["heavy-hours"]]);
 }
 
 function matchesHousehold(reply: HouseholdEvaluation, { answers: a }: Valid) {
-  if (reply.spousePreview || reply.answers.hasEmployerCoverage !== a.hasEmployerCoverage || !!reply.answers.ccdfEnrolled !== !!a.ccdfEnrolled ||
+  if (reply.spousePreview || !!reply.answers.ccdfEnrolled !== !!a.ccdfEnrolled ||
       reply.answers.monthlyChildcare !== a.monthlyChildcare || reply.answers.getsChildcareSubsidy !== a.getsChildcareSubsidy) return false;
   if (!a.married) return !reply.answers.married;
   if (reply.source === "live") return isExactSpouseMatch(reply, a.spouseAnnualEarnings, a.spouseHoursPerWeek ?? null);
@@ -108,8 +109,7 @@ function evaluationFlags(valid: Valid, continuing: boolean) {
 
 function needsHeavyEvaluation(s: SetupState): boolean {
   const usual = s.hoursPerWeek ?? DEFAULT_HOURS;
-  return s.payUnit === "hour" && s.heavyHours !== null && s.heavyHours > usual &&
-    (s.state === "MA" || s.hasEmployerCoverage && usual < 30 && s.heavyHours >= 30);
+  return s.payUnit === "hour" && s.heavyHours !== null && s.heavyHours > usual && s.state === "MA";
 }
 
 function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectElement, autoOvertime = true): SetupState {
@@ -156,6 +156,7 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
       else if (autoOvertime && s.payUnit === "hour" && !had) next.overtime = true;
       return next;
     }
+    case "employerPlanMonthly": return { ...s, employerPlanMonthly: n };
     case "monthlyRent": return { ...s, monthlyRent: n, userEnteredRent: n !== null };
     case "monthlyChildcare": return { ...s, monthlyChildcare: n, userEnteredChildcare: n !== null };
     case "getsChildcareSubsidy": return withChildcareSubsidy(s, checked);
@@ -224,9 +225,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   let compareObserver: ResizeObserver | null = null;
   let payRowObserver: ResizeObserver | null = null;
 
-  // The cache belongs to one submitted household. A new submission can change
-  // anything from county to child care, so it always starts a new cache.
-  let cache = new Map<string, HouseholdEvaluation>();
+  // Keep results through Edit answers. A new submission keeps only a matching live curve.
+  const cache = new Map<string, HouseholdEvaluation>();
   let inFlight = new Map<string, ReturnType<typeof evaluate>>();
   let original = setup, confirmed = setup;
   let baselineEvaluation: HouseholdEvaluation | null = null;
@@ -247,8 +247,12 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   function accept(reply: HouseholdEvaluation, heavy: HouseholdEvaluation | null, key: string) {
     cache.set(key, reply);
     if (heavy) cache.set(key + ":heavy", heavy);
-    evaluation = latest = reply;
-    heavyEvaluation = latestHeavy = heavy;
+    // Keep the response as received. The checkbox and quote share a single
+    // cached grid, including when the initial link already selected a plan.
+    const offer = { hasEmployerCoverage: setup.hasEmployerCoverage,
+      employerPlanMonthly: setup.hasEmployerCoverage ? setup.employerPlanMonthly : null };
+    evaluation = latest = reapplyEmployerCoverage(reply, offer);
+    heavyEvaluation = latestHeavy = heavy && reapplyEmployerCoverage(heavy, offer);
     confirmed = setup;
     pending = false;
     draw();
@@ -268,6 +272,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       ...(setup.married && Number(setup.spousePayAmount) !== Number(original.spousePayAmount) &&
         { spousePay: Number(setup.spousePayAmount) }),
       ...(setup.hasEmployerCoverage !== original.hasEmployerCoverage && { plan: setup.hasEmployerCoverage }),
+      ...(setup.hasEmployerCoverage && setup.employerPlanMonthly !== original.employerPlanMonthly && { planCost: setup.employerPlanMonthly }),
       ...(setup.monthlyChildcare !== null && setup.monthlyChildcare !== baselineCare && { childcare: setup.monthlyChildcare }),
       ...(setup.getsChildcareSubsidy && setup.ccdfEnrolled !== original.ccdfEnrolled && { ccdfEnrolled: setup.ccdfEnrolled }),
       ...(setup.overtime !== original.overtime && { overtime: setup.overtime }),
@@ -291,8 +296,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const needsHeavy = needsHeavyEvaluation(setup);
     if (cached) return accept(cached, cache.get(key + ":heavy") ?? null, key);
 
-    // Project from a Worker response, never from a prior projection. Coverage
-    // changes have no local approximation, so label the old costs while waiting.
+    // Approximate spouse pay only while waiting for a new household curve.
     const { spouseAnnualEarnings: annual, spouseHoursPerWeek: hours = null } = valid.answers;
     const preview = canPreviewSpouseShift(checked) && !isExactSpouseMatch(latest, annual, hours);
     evaluation = preview ? { ...projectDualEarnerEvaluation(latest, annual, hours),
@@ -350,6 +354,13 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       case "lever-hours": return selectSchedule(n, selected.wage);
       case "lever-pay": return selectSchedule(selected.hours, n);
       case "lever-coverage": return refreshHousehold({ ...setup, hasEmployerCoverage: field.checked });
+      case "lever-plan-cost": {
+        const quote = field.value.trim() === "" ? null : Number(field.value);
+        const valid = validEmployerPlanMonthly(quote);
+        field.setCustomValidity(valid ? "" : t("setup.errors.planCost"));
+        if (!field.reportValidity()) return;
+        return refreshHousehold({ ...setup, employerPlanMonthly: quote });
+      }
       case "lever-spouse-pay":
       case "lever-spouse-hours": {
         const changeHours = field.id === "lever-spouse-hours";
@@ -465,7 +476,6 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   function clearResult() {
     window.clearTimeout(refreshTimer);
     pending = false;
-    cache = new Map();
     inFlight = new Map();
     latest = latestHeavy = null;
     window.clearTimeout(typingTimer);
@@ -493,7 +503,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (!evaluation || signal.aborted) return;
     const focus = document.activeElement;
     const id = focus instanceof HTMLElement && root.contains(focus) ? focus.id : "";
-    const caret = focus instanceof HTMLInputElement && focus.id === "other-pay" ? focus.selectionStart : null;
+    const caret = focus instanceof HTMLInputElement && (focus.id === "other-pay" || focus.id === "lever-plan-cost") ? focus.selectionStart : null;
     const scroll = byId("pay-row")?.scrollLeft ?? 0;
     const open = [...content.querySelectorAll<HTMLDetailsElement>("details[open]")].map(d => d.id).filter(Boolean);
     // The sweep's version only identifies its stored curves. The live API
@@ -530,6 +540,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     main.insertAdjacentHTML("beforebegin", renderCompareStrip(facts, { typedValue, typedError, unit: setup.payUnit, customActive }));
     showResults(renderCalculatorMain(facts, t, {
       pending, employerCoverage: setup.hasEmployerCoverage, spouseHours: setup.spouseHoursPerWeek,
+      planCost: id === "lever-plan-cost" && focus instanceof HTMLInputElement ? focus.value : String(setup.employerPlanMonthly ?? ""),
       spousePay: Number(setup.spousePayAmount), spouseBase: Number(original.spousePayAmount), payBase: Number(original.payAmount),
     }));
     handout.innerHTML = renderHandout(facts, original, t, pending);
@@ -653,10 +664,16 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       main.focus();
       return;
     }
-    content.innerHTML = renderLoadingState();
     if (!fromLink) main.focus();
-    const flags = evaluationFlags(validated, setup.continueAnyway);
     const key = householdKey(validated);
+    const cached = cache.get(key), cachedHeavy = cache.get(key + ":heavy");
+    cache.clear();
+    if (!fromLink && cached?.source === "live" && (!needsHeavyEvaluation(setup) || cachedHeavy?.source === "live")) {
+      baselineEvaluation = reapplyEmployerCoverage(cached, validated.answers);
+      return accept(baselineEvaluation, cachedHeavy ?? null, key);
+    }
+    content.innerHTML = renderLoadingState();
+    const flags = evaluationFlags(validated, setup.continueAnyway);
     const [res, heavy] = await Promise.all([
       requestCurve(key, flags), needsHeavyEvaluation(setup) ? requestCurve(key + ":heavy", { ...flags, hours: String(setup.heavyHours) }) : null,
     ]);
@@ -678,6 +695,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     accept(res.evaluation, heavy?.ok ? heavy.evaluation : null, key);
     if (saved && Object.keys(saved).length) {
       let next = { ...original, hasEmployerCoverage: saved.plan ?? original.hasEmployerCoverage,
+        employerPlanMonthly: saved.planCost === undefined ? original.employerPlanMonthly : saved.planCost,
         overtime: saved.overtime ?? original.overtime };
       if (original.married && (saved.spousePay !== undefined || saved.spouseHours !== undefined)) {
         const pay = saved.spousePay?.toString() ?? original.spousePayAmount;
@@ -792,7 +810,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const hadOvertime = (previous.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (previous.heavyHours !== null && previous.heavyHours > 40);
     const hasOvertime = (setup.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (setup.heavyHours !== null && setup.heavyHours > 40);
     const needsCareGate = (s: SetupState) => s.childAges.some(age => age === null || age < 13);
-    const redraw = el.name === "paysForCare" || needsCareGate(previous) !== needsCareGate(setup) || el instanceof HTMLSelectElement || el.name === "getsChildcareSubsidy" ||
+    const redraw = el.name === "hasEmployerCoverage" || el.name === "paysForCare" || needsCareGate(previous) !== needsCareGate(setup) || el instanceof HTMLSelectElement || el.name === "getsChildcareSubsidy" ||
       el.name === "medicare-stop" || hadOvertime !== hasOvertime ||
       el.name === "zip" && (setup.state !== previous.state || el.value.length === 5);
     if (redraw) {

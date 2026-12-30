@@ -28,6 +28,15 @@ describe("rawAnswersFromFlags", () => {
 });
 
 describe("flags ⇄ URL query", () => {
+  it("round-trips a monthly employee quote via CLI and URL, preserving zero", () => {
+    for (const amount of ["0", "150.25", "5000"]) {
+      const { values } = parseArgs({ args: ["--employer-coverage", "--employer-plan-cost", amount], options: HOUSEHOLD_INPUT_FLAGS });
+      const flags = flagsFromSearchParams(searchParamsFromFlags(values));
+      expect(flags).toEqual(values);
+      expect(rawAnswersFromFlags(flags)).toMatchObject({ hasEmployerCoverage: true, employerPlanMonthly: Number(amount) });
+    }
+    expect(rawAnswersFromFlags({ "employer-plan-cost": " " }).employerPlanMonthly).toBeNull();
+  });
   it("shares spouse pay and hours across the CLI, URLs and API without using the first earner's hours", () => {
     const args = ["--state", "DC", "--married", "--pay", "17", "--hours", "30", "--spouse-pay", "20",
       "--spouse-unit", "hour", "--spouse-hours", "24", "--spouse-earnings", "9999"];
@@ -41,7 +50,7 @@ describe("flags ⇄ URL query", () => {
   });
   it("shares all household flags with the CLI and forwards only enrollment and the stop override from page choices", () => {
     const names = Object.keys(HOUSEHOLD_INPUT_FLAGS);
-    expect(names).toHaveLength(43);
+    expect(names).toHaveLength(44);
     expect(names.filter(k => ["compare", "pin", "whatif", "household", "anon", "hide-unclaimed", "lang", "json", "help", "offline", "family", "raise", "view", "with"].includes(k))).toEqual([]);
     const args = ["--heavy-hours", "48", "--medicare-stop", "--continue-anyway", "--ccdf-enrolled"];
     const { values } = parseArgs({ args, options: HOUSEHOLD_INPUT_FLAGS });

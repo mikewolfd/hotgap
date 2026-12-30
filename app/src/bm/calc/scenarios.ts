@@ -1,6 +1,6 @@
 import { HOUSEHOLD_INPUT_FLAGS, IMMIGRATION_STATUSES, PAY_UNITS, type HouseholdFlagName, type HouseholdFlags } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
-import { money, payInUnit, shortList, unitFigure } from "../../lib/format.js";
+import { money, payInUnit, quotedPrice, shortList, unitFigure } from "../../lib/format.js";
 import { localProgramName } from "../../lib/names.js";
 import type { BmTranslator } from "../model/index.js";
 
@@ -40,6 +40,7 @@ const labels: Record<HouseholdFlagName, string> = {
   savings: "more.savings", status: "more.youStatus", "spouse-status": "more.spouseStatus",
   "years-in-us": "more.yearsInUs", "spouse-years-in-us": "more.yearsInUs", "no-snap": "helpSnap",
   "no-tanf": "helpTanf", "no-medicaid": "helpMedicaid", "no-wic": "helpWic", "employer-coverage": "more.employerCoverage",
+  "employer-plan-cost": "more.planCost",
   "medicare-stop": "q3Title", "continue-anyway": "stop.continueAnyway", "ccdf-enrolled": "more.ccdfEnrolled",
 };
 const inverted = new Set(["no-snap", "no-tanf", "no-medicaid", "no-wic"]);
@@ -92,6 +93,7 @@ export function whatIfLabel(diff: Diff, flags: HouseholdFlags, t = bmT): string 
     else if (key === "pay") text = payInUnit(Number(value), unitOf(flags));
     else if (key === "spouse-pay") text = payInUnit(Number(value), unitOf(flags, "spouse-unit"));
     else if (key === "earnings") text = payInUnit(Number(value), "year");
+    else if (key === "employer-plan-cost") text = quotedPrice(Number(value));
     else if (monthly.has(key) || key === "spouse-earnings" || key === "savings") text = money(Number(value));
     else if (key === "kids") text = shortList(text.split(","));
     else if (key === "unit" || key === "spouse-unit") text = t("setup.units." + unitOf(flags, key));

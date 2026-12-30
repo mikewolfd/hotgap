@@ -86,9 +86,10 @@ it("distinguishes estimated rent, care and hours from an explicitly entered zero
 
 it("exposes every conditional field, including continuing rules, status years and each child's disability", () => {
   const s = withChildcareSubsidy(setupFromFlags({ state: "CT", county: "09110", married: true,
-    status: "lpr", "spouse-status": "tps", kids: "0,7", pay: "19" }), true);
+    status: "lpr", "spouse-status": "tps", kids: "0,7", pay: "19", "employer-coverage": true, "employer-plan-cost": "0" }), true);
   const html = render(s, { drawerOpen: true });
   expect(html).toContain("Capitol Planning Region");
+  expect(html).toMatch(/id="setup-employer-plan-cost"[^>]*value="0"/);
   // Connecticut shows only the 9 current Planning Regions, not abolished legacy counties.
   const countySelect = html.split('id="setup-county"')[1].split("</select>")[0];
   expect(countySelect.match(/<option /g)).toHaveLength(9);
@@ -101,7 +102,7 @@ it("exposes every conditional field, including continuing rules, status years an
     "zip", "state", "countyFips", "married", "childCount", "childAges", "medicare-stop", "payAmount", "payUnit",
     "hoursPerWeek", "heavyHours", "spousePayAmount", "spousePayUnit", "spouseHoursPerWeek", "getsSnap", "getsChildcareSubsidy", "getsMedicaid",
     "getsWic", "getsHousing", "getsTanf", "paysForCare", "monthlyChildcare", "monthlyRent", "age", "spouseAge", "childSupportMonthly",
-    "unemploymentMonthly", "savings", "selfEmployed", "hasEmployerCoverage", "getsHeadStart", "getsEnergyAssistance",
+    "unemploymentMonthly", "savings", "selfEmployed", "hasEmployerCoverage", "employerPlanMonthly", "getsHeadStart", "getsEnergyAssistance",
     "heatInRent", "ccdfEnrolled", "youDisabled", "spouseDisabled", "childDisabled", "youStatus", "spouseStatus",
     "youYearsInUs", "spouseYearsInUs",
   ].sort());

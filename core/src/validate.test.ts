@@ -19,6 +19,17 @@ describe("validateAnswers", () => {
     const result = validateAnswers({ ...good, ccdfEnrolled: undefined });
     expect(result.ok && result.value).not.toHaveProperty("ccdfEnrolled");
   });
+  it("accepts optional monthly employee premiums, including a free plan, and rejects invalid quotes", () => {
+    for (const employerPlanMonthly of [0, 141.66, 5000]) {
+      expect(validateAnswers({ ...good, employerPlanMonthly })).toMatchObject({ ok: true, value: { employerPlanMonthly } });
+    }
+    for (const employerPlanMonthly of [null, undefined]) {
+      expect(validateAnswers({ ...good, employerPlanMonthly }).ok).toBe(true);
+    }
+    for (const employerPlanMonthly of [-0.01, 5000.01, Infinity, NaN, "100", false]) {
+      expect(validateAnswers({ ...good, employerPlanMonthly })).toMatchObject({ ok: false, detail: "employerPlanMonthly" });
+    }
+  });
   it("accepts a valid payload and returns a normalized copy", () => {
     const r = validateAnswers(good);
     expect(r.ok).toBe(true);

@@ -1,0 +1,300 @@
+{
+  "source": "Urban Institute CCDF Policies Database (July 2026 release), sheet CopayAdmin, variable CopayCostExceedMaxRate (MajorityRec = -1, EndDat = 9999/12/31)",
+  "sourceUrl": "https://ccdf.urban.org/full-data-files",
+  "sourceFile": "CCDF Policies Database_Full Data Files_2026 07 (Jul) 22.xlsx",
+  "verifiedOn": "2026-12-30",
+  "peCopayVersion": "2.299.4",
+  "states": {
+    "AK": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2017-10-01"
+    },
+    "AL": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2007-06-20"
+    },
+    "AR": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2023-06-01",
+      "sourceNote": "A child care provider may charge maximum of 15 percent over the designated subsidy payment rate. Foster care and TANF recipients are exempt from paying the difference."
+    },
+    "AZ": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2007-07-01",
+      "sourceNote": "If the family uses a provider that charges higher rates, the provider may require the family to pay the difference."
+    },
+    "CA": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2007-07-01"
+    },
+    "CO": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2007-05-01",
+      "peCopayVariable": "co_ccap_capped_parent_fee",
+      "sourceNote": "Parents cannot be asked to pay more than the amount the county pays unless the parent chooses to have the child participate in optional activities, owes late fees, fails to give adequate notice of withdrawal from services to the provider, or has absences beyond the maximum number allowed by the county."
+    },
+    "CT": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2007-07-18",
+      "sourceNote": "The parent is responsible for all costs not paid by the state on behalf of the parent."
+    },
+    "DC": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2024-10-01",
+      "peCopayVariable": "dc_ccsp_copay"
+    },
+    "DE": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2021-01-11",
+      "sourceNote": "Families are only asked to pay the difference when using a Purchase of Care Plus provider."
+    },
+    "FL": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2022-06-14"
+    },
+    "GA": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2024-06-11",
+      "sourceNote": "For children with special needs and children in state custody, the subsidy can be reimbursed up to the full amount of the provider's published rate."
+    },
+    "HI": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2023-09-01"
+    },
+    "IA": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2022-07-01",
+      "sourceNote": "Providers may bill the family the difference between the subsidy and the provider's private pay rate if the parent and the provider agree in writing prior to care being provided."
+    },
+    "ID": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2008-05-01"
+    },
+    "IL": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2023-07-01",
+      "sourceNote": "Providers under the certificate program may require parents to pay the difference. Site-contracted providers cannot ask parents to pay the difference. The state will not pay for any child care charges over the maximum rate."
+    },
+    "IN": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2007-01-14",
+      "sourceNote": "The parent assumes responsibility for paying the difference unless the caregiver is willing to accept a lower rate of reimbursement."
+    },
+    "KS": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2007-01-01",
+      "sourceNote": "The parent and provider contract outlines the parent's responsibilities for making payments to the provider. The provider may choose to charge the parent the difference between the maximum reimbursement rate and the provider rate. What the parent pays for absences is dependent on the provider's policies, as outlined in the parent and provider contract."
+    },
+    "KY": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2022-12-01"
+    },
+    "LA": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2020-03-31"
+    },
+    "MA": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2022-02-01",
+      "peCopayVariable": "ma_ccfa_total_copay",
+      "sourceNote": "Families cannot be asked to pay the difference from the provider rate. The family may be required to pay the difference for optional services the family chooses to use or fees for late pick-ups."
+    },
+    "MD": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2018-08-01"
+    },
+    "ME": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2024-07-01",
+      "peCopayVariable": "me_ccap_parent_fee"
+    },
+    "MI": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2018-10-01"
+    },
+    "MN": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2021-08-01",
+      "sourceNote": "Payment of the difference is not a condition of child care eligibility."
+    },
+    "MO": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2015-04-01"
+    },
+    "MS": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2021-11-01"
+    },
+    "MT": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2021-06-01"
+    },
+    "NC": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2017-01-17",
+      "sourceNote": "If the parent selects a provider who charges more than the maximum reimbursement rate, the parent is responsible for paying the difference. The local purchasing agency cannot require the parent to pay the difference between the maximum reimbursement rate and the provider's rate and must allow the parent to select a different provider if the parent is unwilling to pay the difference."
+    },
+    "ND": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2022-10-01",
+      "sourceNote": "The agency may pay for registration fees that are required by the provider to enroll a child in the child care setting."
+    },
+    "NE": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2020-09-15",
+      "peCopayVariable": "ne_child_care_subsidy_family_fee",
+      "sourceNote": "Providers are not allowed to charge the parent the difference between what the agency pays and the provider's private pay rate, except late fees for parents who fail to pick their child up on time and care provided to children in foster care and children receiving guardianship or adoption subsidies."
+    },
+    "NH": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2023-09-11",
+      "sourceNote": "If the provider chooses to charge the family for the difference between the provider's rate and the maximum reimbursement rate, the family is required to pay the difference."
+    },
+    "NJ": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2021-12-01"
+    },
+    "NM": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2023-08-01",
+      "peCopayVariable": "nm_ccap_copay"
+    },
+    "NV": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2016-03-01"
+    },
+    "NY": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2023-10-01"
+    },
+    "OH": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2018-12-16",
+      "peCopayVariable": "oh_ccap_copay"
+    },
+    "OK": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2008-06-01",
+      "peCopayVariable": "ok_ccs_copay",
+      "sourceNote": "Allowable extra charges by the provider are limited to registration fees, transportation fees, late fees, and charges for time not approved by the agency. The family may be asked to pay additional costs if the family failed to correctly use the electronic benefit transfer (EBT) card to document service. The family cannot be charged for time covered by the agency if the EBT card was correctly used, even if the time exceeds the usual amount for full-time care."
+    },
+    "OR": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2022-03-11",
+      "sourceNote": "Parents may be responsible for paying the difference when the provider's rate exceeds the maximum reimbursement rate."
+    },
+    "PA": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2023-12-16",
+      "sourceNote": "If the provider chooses to charge the family for the difference between the provider's rate and the maximum reimbursement rate, the family is required to pay the difference, except when providers received tiered reimbursement rates based on their participation in the Quality Rating and Improvement System."
+    },
+    "RI": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2023-02-09",
+      "peCopayVariable": "ri_ccap_copay"
+    },
+    "SC": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2022-12-01"
+    },
+    "SD": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2024-01-01"
+    },
+    "TN": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2008-07-01",
+      "sourceNote": "Parents are responsible for paying the difference in cost when providers charge more than the state reimbursement rate, as long as the provider notifies the parent of the difference in cost and the parent agrees in writing to pay the difference."
+    },
+    "TX": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2007-01-29",
+      "sourceNote": "The local board may develop a policy that prohibits providers from charging the difference between their published rate and the reimbursement rate. Providers are prohibited from charging families who are exempt from copayments."
+    },
+    "UT": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2006-11-01",
+      "sourceNote": "If the child care subsidy is less than the amount charged by the provider selected, the parent is responsible to pay the difference."
+    },
+    "VA": {
+      "policy": "permitted_conditional",
+      "urbanCode": 2,
+      "effectiveFrom": "2011-07-01",
+      "sourceNote": "Parents who choose a provider with a rate above the maximum reimbursement rate are responsible for payment of any additional amount, unless the local department elects to pay additional child care costs with local funding. Child care subsidy funds may be used to pay up to a $100 annual registration fee. No child care subsidy funds may be used to pay provider activity fees."
+    },
+    "VT": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2024-06-30"
+    },
+    "WA": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2008-04-18",
+      "peCopayVariable": "wa_wccc_copay"
+    },
+    "WI": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2023-12-01",
+      "sourceNote": "What the family pays depends on the provider's policies. For each case on which the child is eligible, parents may receive up to $125 per child to pay the provider's registration fee, if a registration fee is required. Parents are limited to receiving funds for registration fees twice in a 12-month period for each child, regardless of the amount."
+    },
+    "WV": {
+      "policy": "prohibited",
+      "urbanCode": 1,
+      "effectiveFrom": "2006-01-01",
+      "peCopayVariable": "wv_ccap_copay",
+      "sourceNote": "Allowable extra charges by the provider are limited to registration fees, transportation fees, late fees, and charges for time not approved by the agency."
+    },
+    "WY": {
+      "policy": "family_pays_difference",
+      "urbanCode": 3,
+      "effectiveFrom": "2016-10-01"
+    }
+  }
+}

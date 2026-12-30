@@ -1,4 +1,4 @@
-import { CASH_PROGRAMS, childCoverageAt, esiTierAt, PROGRAM_END_MIN, type TaxBreakdown } from "@hotgap/core";
+import { CASH_PROGRAMS, childCoverageAt, PROGRAM_END_MIN, type TaxBreakdown } from "@hotgap/core";
 import type { CurvePoint, HouseholdAnswers, ProgramId } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
 
@@ -82,9 +82,9 @@ export const monthlyDelta = (fromAnnual: number, toAnnual: number) => perMonth(t
 
 type Income = HouseholdAnswers | Pick<HouseholdAnswers, "state" | "spouseAnnualEarnings" | "ssdiMonthly" | "childSupportMonthly" | "unemploymentMonthly">;
 
-function premiumBasis(p: CurvePoint, a: Income): MedicalOopAssumption {
+function premiumBasis(p: CurvePoint): MedicalOopAssumption {
   if (p.medicalOOP <= 0) return "none";
-  if ("hasEmployerCoverage" in a && esiTierAt(a, p)) return "employer_plan";
+  if (p.esiReplaced) return "employer_plan";
   return childCoverageAt(p) > PROGRAM_END_MIN ? "marketplace_adult_only" : "marketplace_family";
 }
 const taxIds: TaxSubLineId[] = [
@@ -172,7 +172,7 @@ export function buildReceipt(p: CurvePoint, a: Income, opts: { point0?: CurvePoi
       ...(steady || a.ssdiMonthly ? { noteKey: "receipt.rows.otherBenefitsWithNonWage" } : {}) },
     line("medicalOOP", "cost", -p.medicalOOP), line("childcareBill", "cost", -care, true),
   ];
-  return total(lines, credits, t ? "exact_2_294" : "legacy_residual_2_145", premiumBasis(p, a), p.netIncome);
+  return total(lines, credits, t ? "exact_2_294" : "legacy_residual_2_145", premiumBasis(p), p.netIncome);
 }
 
 /** Hold help and bills on one side of a discontinuity. Pay and tax still describe the typed pay. */

@@ -40,6 +40,23 @@ function example(flags: HouseholdFlags = {}, opts: Partial<BuildVerdictFactsInpu
   return { facts, setup, evaluation };
 }
 
+it("explains the capped provider bill and restores private tuition when the offline family declines help", () => {
+  const { setup, evaluation } = example({ pay: "40000", unit: "year" });
+  const points = evaluation.curve.points.map(p => ({
+    ...p, childcareBill: 13200, balanceBillingSaved: 10800, programs: { ...p.programs, childcare: 12000 },
+  }));
+  const facts = (takesAid: boolean) => buildVerdictFacts({
+    setup: { ...setup, getsChildcareSubsidy: takesAid }, surface: "citizen", t: bmT,
+    evaluation: { ...evaluation, answers: { ...evaluation.answers, monthlyChildcare: null, getsChildcareSubsidy: takesAid },
+      curve: { ...evaluation.curve, points } },
+  });
+  const on = facts(true), off = facts(false);
+  expect(renderMoneyTable(on)).toContain(bmT("receipt.rows.childcareBillCapped"));
+  expect(renderMoneyTable(off)).not.toContain(bmT("receipt.rows.childcareBillCapped"));
+  expect(off.now.receipt.lines.find(l => l.id === "childcareBill")!.annual).toBe(-24000);
+  expect(on.now.receipt.netIncomeAnnual - off.now.receipt.netIncomeAnnual).toBe(22800);
+});
+
 const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 // Keep each outer summary, but remove its closed body, including nested tax details.
 function fold(html: string): string {

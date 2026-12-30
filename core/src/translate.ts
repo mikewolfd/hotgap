@@ -1,7 +1,8 @@
+import { ccdfCopayVariable } from "./ccdfBalanceBilling.js";
 import { DEFAULT_HOURS } from "./income.js";
 import { liheapUpstreamVariable } from "./liheap.js";
 import { derivedHoursPerWeek } from "./minWage.js";
-import { ESI_EMPLOYEE_CONTRIBUTION, fpl2025 } from "./policyYear.js";
+import { fpl2025 } from "./policyYear.js";
 import { CHILDCARE_MAX_AGE, stateDefaults } from "./stateDefaults.js";
 import { statePremiumAssistanceFor } from "./statePremiumAssistance.js";
 import { householdSize, YEAR, type HouseholdAnswers, type ImmigrationStatus } from "./types.js";
@@ -270,6 +271,8 @@ function applyChildcareSubsidy(
   spmVars.childcare_expenses = y(null);
   // The aggregate is annual even for states with monthly program variables.
   spmVars.child_care_subsidies = y(null);
+  const copayVar = ccdfCopayVariable(a.state);
+  if (copayVar) spmVars[copayVar] = y(null);
   // Upstream's own switch for "the parents are in an approved activity"
   // (its docstring: use it for activities not individually modeled). Sent at
   // full time (`childcareFraction >= 1`) so older models where Nevada reads
@@ -378,31 +381,13 @@ function buildHouseholdEntities(
   if (a.childSupportMonthly > 0) you.child_support_received = y(a.childSupportMonthly * 12);
   if (a.unemploymentMonthly > 0) you.unemployment_compensation = y(a.unemploymentMonthly * 12);
   if (a.ssdiMonthly > 0) you.social_security_disability = y(a.ssdiMonthly * 12);
-  // Employer coverage requires all three inputs together to disqualify ACA
-  // subsidies (verified live 2026-07-11). Only the two flags do any work:
-  // the premium figure is inert — $6,500 and $13,000 produce byte-identical
-  // output (verified live 2026-09-14) — and PolicyEngine documents the
-  // variable as the EMPLOYER-paid premium, not the employee's share. We send
-  // the MEPS-IC single-tier employee contribution because that is the figure
-  // the money line uses; the tier the household actually pays is
-  // evaluate.ts's esiTierAt, so this field carries one figure only. If the
-  // variable ever starts doing work, switch this to the MEPS total premium
-  // minus that contribution.
-  //
-  // The plan reaches the spouse and children too (evaluate.ts charges the
-  // plus-one and family tiers), so the ACA firewall applies to them as well:
-  // without these flags PolicyEngine kept computing a premium credit for the
-  // rest of the family, and "ACA ends" could appear on a household that was
-  // never on the marketplace. Medicaid and CHIP for the children are
-  // untouched by the flags (verified 2026-09-16, both endpoints).
-  const esiFlags: Vars = a.hasEmployerCoverage ? { has_esi: y(true), offered_aca_disqualifying_esi: y(true) } : {};
-  if (a.hasEmployerCoverage) Object.assign(you, esiFlags, { employer_sponsored_insurance_premiums: y(ESI_EMPLOYEE_CONTRIBUTION.single) });
-
+  // Always request the Marketplace baseline. The same job offer can be
+  // unaffordable at one pay level and block premium credits at another.
   const people: Record<string, Vars> = { [youKey]: you };
   const adultKeys = new Set<string>([youKey]);
   if (a.married) {
     adultKeys.add(spouseKey);
-    people[spouseKey] = person({ age: y(a.spouseAge), employment_income: y(a.spouseAnnualEarnings), ...esiFlags });
+    people[spouseKey] = person({ age: y(a.spouseAge), employment_income: y(a.spouseAnnualEarnings) });
     applyImmigration(people[spouseKey], a.spouseStatus, a.spouseYearsInUs);
     // Only a spouse with earnings works the hours; a stay-at-home spouse at 40
     // hours a week would be a different household.
@@ -415,7 +400,7 @@ function buildHouseholdEntities(
   // live 2026-07-11).
   const hsValue = a.getsHeadStart ? null : 0;
   a.childAges.forEach((age, i) => {
-    const child = person({ age: y(age), early_head_start: y(hsValue), head_start: y(hsValue), ...esiFlags });
+    const child = person({ age: y(age), early_head_start: y(hsValue), head_start: y(hsValue) });
     // WIC has no take-up switch upstream; like Head Start, "off" forces the value.
     if (!a.getsWic) child.wic = y(0);
     applyDisability(child, a.childDisabled[i] ?? false, ssiPathway);

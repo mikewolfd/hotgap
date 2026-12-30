@@ -12,6 +12,12 @@ import type { MaTafdcCorrection } from "./maTafdc.js";
 import type { Coded } from "./messages.js";
 import type { CurvePoint, ProgramId } from "./types.js";
 
+/** Tables used by both the calculator and state pages. Only filenames ship with the code. */
+export const SHARED_CIVIC_FILES = [
+  "ccdf-balance-billing.json", "program-names.json", "reporting-rules.json", "local-offices.json", "unclaimed-rules.json",
+  "county-names.json", "state-defaults.json", "zip3-state.json", "zip5-county.json", "reach.json", "smi.json",
+] as const;
+
 export interface StateMetrics {
   maTafdc?: MaTafdcCorrection;
   biggestLoss: number;

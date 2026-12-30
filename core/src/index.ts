@@ -15,6 +15,7 @@
 // ladders, and ZIP → state / county crosswalks. See README.md.
 export * from "./types.js";
 export * from "./policyYear.js";
+export * from "./ccdfBalanceBilling.js";
 export * from "./policyOverrides.js";
 export * from "./maTafdc.js";
 export * from "./income.js";

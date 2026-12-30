@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersFor, ARCHETYPES, archetypeById, CASH_PROGRAMS, PROGRAM_IDS, STATE_CODES, type CurvePoint, type TaxBreakdown } from "@hotgap/core";
+import { answersFor, ARCHETYPES, archetypeById, CASH_PROGRAMS, employerCoverageAtPoint, PROGRAM_IDS, STATE_CODES, type CurvePoint, type TaxBreakdown } from "@hotgap/core";
 import { buildReceipt, evaluatedStateCurve, interpolateReceipt, monthlyDelta, perMonth, type ReceiptModel } from "./index.js";
 
 function check(r: ReceiptModel, expected: number, tolerance: number) {
@@ -146,7 +146,10 @@ describe("2.294.0 tax records", () => {
     const free = buildReceipt({ ...base, medicalOOP: 0 }, a);
     const adults = buildReceipt({ ...base, childPrograms: { chip: 4000 }, medicalOOP: 6300 }, a);
     const family = buildReceipt(base, a);
-    const job = buildReceipt(base, { ...a, hasEmployerCoverage: true });
+    const offer = { ...a, hasEmployerCoverage: true, employerPlanMonthly: 150 };
+    const job = buildReceipt(employerCoverageAtPoint(base, offer), offer);
+    const expensive = { ...offer, employerPlanMonthly: 5000 };
+    expect(buildReceipt(employerCoverageAtPoint(base, expensive), expensive).medicalOopAssumption).toBe("marketplace_family");
     expect(free.medicalOopAssumption).toBe("none");
     expect(adults.lines.find(l => l.id === "medicalOOP")?.monthly).toBe(-525);
     expect(adults.medicalOopAssumption).toBe("marketplace_adult_only");

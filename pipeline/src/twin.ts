@@ -8,11 +8,9 @@ import type { ResultsByStateArchetype } from "./build.js";
 // care and is not served, which is most eligible families. The committed
 // sweep predates it, so until a sweep runs it directly a `--from-data`
 // rebuild derives it from the stored `single-2` points: at each point, net
-// income less the subsidy the point carries, and the subsidy itself zeroed.
+// income less the subsidy and any discount tied to enrollment.
 //
-// The care bill stays charged exactly as it is on the base row (core's
-// net-income definition is the same for both), so this is the no-subsidy
-// family up to second-order interactions: SNAP's dependent-care deduction and
+// Restoring the private bill leaves second-order interactions: SNAP's dependent-care deduction and
 // the dependent-care credit both read the care the family pays itself, which
 // a direct sweep would recompute and this does not. The page says so
 // ("derived from the same run; will be swept directly"). Once a sweep carries
@@ -21,11 +19,16 @@ import type { ResultsByStateArchetype } from "./build.js";
 /** The id a twin is derived from: its own id without `-nosub`. */
 export const twinBase = (a: Pick<Archetype, "id">): string => a.id.replace(/-nosub$/, "");
 
-/** One curve with the child-care subsidy taken out: net income less the subsidy at each point, the subsidy zeroed. Pure. */
+/** Remove the subsidy and restore the full private bill, leaving the source points intact. */
 export function withoutSubsidy(points: readonly CurvePoint[]): CurvePoint[] {
-  return points.map((p) => {
+  return points.map(({ balanceBillingSaved = 0, ...p }) => {
     const subsidy = p.programs.childcare ?? 0;
-    return { ...p, netIncome: p.netIncome - subsidy, programs: { ...p.programs, childcare: 0 } };
+    return {
+      ...p,
+      ...(p.childcareBill !== undefined ? { childcareBill: p.childcareBill + balanceBillingSaved } : {}),
+      netIncome: p.netIncome - subsidy - balanceBillingSaved,
+      programs: { ...p.programs, childcare: 0 },
+    };
   });
 }
 

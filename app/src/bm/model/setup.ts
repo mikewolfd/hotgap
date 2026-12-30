@@ -79,6 +79,7 @@ export interface SetupState {
   getsEnergyAssistance: boolean;
   heatInRent: boolean;
   hasEmployerCoverage: boolean;
+  employerPlanMonthly: number | null;
 
   userEnteredCounty: boolean;
   userEnteredRent: boolean;
@@ -90,7 +91,7 @@ export interface SetupState {
 export interface SetupValidationError {
   field:
     | "zip" | "state" | "childAges" | "medicareStop" | "payAmount"
-    | "hoursPerWeek" | "heavyHours" | "monthlyRent" | "monthlyChildcare"
+    | "hoursPerWeek" | "heavyHours" | "monthlyRent" | "monthlyChildcare" | "employerPlanMonthly"
     | "age" | "spouseAge" | "spouseAnnualEarnings" | "spouseHoursPerWeek" | "savings"
     | "ssdiMonthly" | "childSupportMonthly" | "unemploymentMonthly"
     | "youYearsInUs" | "spouseYearsInUs" | "confirmedCurrentHelp" | "youStatus" | "spouseStatus";
@@ -115,7 +116,7 @@ export function emptySetup(): SetupState {
     spouseHoursPerWeek: DEFAULT_HOURS, userEnteredSpouseHours: false,
     ssdiMonthly: 0, childSupportMonthly: 0, unemploymentMonthly: 0, selfEmployed: false, savings: 0,
     youStatus: "citizen", spouseStatus: "citizen", youYearsInUs: null, spouseYearsInUs: null,
-    getsHeadStart: false, getsEnergyAssistance: false, heatInRent: false, hasEmployerCoverage: false,
+    getsHeadStart: false, getsEnergyAssistance: false, heatInRent: false, hasEmployerCoverage: false, employerPlanMonthly: null,
     userEnteredCounty: false, userEnteredRent: false, userEnteredChildcare: false, userEnteredHours: false,
   };
 }
@@ -223,6 +224,7 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
     youYearsInUs: numberOrNull(f["years-in-us"]), spouseYearsInUs: numberOrNull(f["spouse-years-in-us"]),
     getsHeadStart: !!f["head-start"], getsEnergyAssistance: !!f["energy-assistance"],
     heatInRent: !!f["heat-in-rent"], hasEmployerCoverage: !!f["employer-coverage"],
+    employerPlanMonthly: numberOrNull(f["employer-plan-cost"]),
     userEnteredCounty: !!(f.county || (zip && zipToCounty(zip, state))), userEnteredRent: !!f.rent, userEnteredChildcare: !!f.childcare, userEnteredHours: !!f.hours,
     confirmedCurrentHelp: complete,
   };
@@ -270,7 +272,10 @@ export function flagsFromSetup(s: SetupState): HouseholdFlags {
   if (s.childSupportMonthly !== 0) flags["child-support"] = String(s.childSupportMonthly);
   if (s.unemploymentMonthly !== 0) flags.unemployment = String(s.unemploymentMonthly);
   if (s.selfEmployed) flags["self-employed"] = true;
-  if (s.hasEmployerCoverage) flags["employer-coverage"] = true;
+  if (s.hasEmployerCoverage) {
+    flags["employer-coverage"] = true;
+    if (s.employerPlanMonthly !== null) flags["employer-plan-cost"] = String(s.employerPlanMonthly);
+  }
   if (s.heatInRent) flags["heat-in-rent"] = true;
   if (s.getsEnergyAssistance) flags["energy-assistance"] = true;
   if (s.getsHousing) flags.housing = true;
@@ -387,6 +392,9 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
   if (!validated.ok && !["annualEarnings", "childAges", "hoursPerWeek", "spouseAnnualEarnings", "spouseHoursPerWeek"].includes(validated.detail)) {
     if (validated.detail === "state" || validated.detail === "countyFips" || validated.message.code !== "validate.field") {
       errors.push({ field: s.zip ? "zip" : "state", message: { key: "setup.errors.place", fallback: "Enter a 5-digit ZIP code or pick a state." } });
+    } else if (validated.detail === "employerPlanMonthly") {
+      errors.push({ field: validated.detail, message: { key: "setup.errors.planCost",
+        fallback: "Enter a monthly cost from $0 to $5,000 or leave it blank." } });
     } else if (validated.detail === "age" || validated.detail === "spouseAge") {
       const field = validated.detail;
       errors.push({ field, message: { key: "setup.errors." + field,

@@ -284,11 +284,21 @@ describe.skipIf(!RUN)("PolicyEngine /us/calculate contract", () => {
     expect(on.childPrograms.medicaid).toBeGreaterThan(0);
   }, 200_000);
 
-  it("employer coverage: the ACA firewall reaches the spouse and children, so no premium credit is computed for anyone", async () => {
-    const family = await twoPoints({ married: true, spouseAge: 30, childAges: [3, 8], childDisabled: [false, false], hasEmployerCoverage: true }, 60000);
-    expect(family.programs.aca ?? 0).toBe(0);
-    const marketplace = await twoPoints({ married: true, spouseAge: 30, childAges: [3, 8], childDisabled: [false, false] }, 60000);
-    expect(marketplace.programs.aca).toBeGreaterThan(5000);
+  it("employer coverage preserves the Marketplace baseline for local quote changes", async () => {
+    const { fetchCurve, evaluateCurve, applyEmployerCoverageToEvaluation } = await import("../core/src/index.js");
+    const family = { ...answersFor("PA", archetypeById("married-2")), annualEarnings: 60000,
+      childAges: [3, 8], hasEmployerCoverage: true, employerPlanMonthly: 150 };
+    const raw = await fetchCurve(family, { timeoutMs: 90_000 });
+    const current = (points: CurvePoint[]) => points.find(p => p.earnings === family.annualEarnings)!;
+    const baseline = current(raw.points);
+    expect(baseline.programs.aca).toBeGreaterThan(5000);
+    const low = evaluateCurve(family, raw, "live");
+    expect(current(low.curve.points)).toMatchObject({ medicalOOP: 1800, programs: { aca: 0 } });
+    const high = applyEmployerCoverageToEvaluation(low, true, 800);
+    expect(high.esi?.usedMarketplaceBecauseUnaffordable).toBe(true);
+    expect(current(high.curve.points).programs.aca).toBe(baseline.programs.aca);
+    expect(applyEmployerCoverageToEvaluation(high, false, null).curve.points).toEqual(
+      evaluateCurve({ ...family, hasEmployerCoverage: false }, raw, "live").curve.points);
   }, 200_000);
 
   it.each([

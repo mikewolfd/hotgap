@@ -21,6 +21,9 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 const age16to110 = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 16 && v <= 110;
 
+export const validEmployerPlanMonthly = (v: unknown): v is number | null | undefined =>
+  v == null || (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 5000);
+
 export function validateAnswers(input: unknown): Validation {
   if (typeof input !== "object" || input === null) { const { message, text } = coded("validate.notObject"); return { ok: false, detail: text, message }; }
   const a = input as Record<string, unknown>;
@@ -51,6 +54,7 @@ export function validateAnswers(input: unknown): Validation {
   const money = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
   if (a.monthlyRent !== null && !money(a.monthlyRent)) return reject("monthlyRent");
   if (a.monthlyChildcare !== null && !money(a.monthlyChildcare)) return reject("monthlyChildcare");
+  if (!validEmployerPlanMonthly(a.employerPlanMonthly)) return reject("employerPlanMonthly");
   if (!money(a.annualEarnings)) return reject("annualEarnings");
   if (!money(a.spouseAnnualEarnings)) return reject("spouseAnnualEarnings");
   // Non-wage monthly income. Old clients send none of these, so `undefined`
@@ -138,6 +142,7 @@ export function validateAnswers(input: unknown): Validation {
       getsMedicaid: a.getsMedicaid !== false,
       getsWic: a.getsWic !== false,
       hasEmployerCoverage: a.hasEmployerCoverage === true,
+      ...(a.employerPlanMonthly != null ? { employerPlanMonthly: a.employerPlanMonthly } : {}),
       countyFips,
       ssdiMonthly,
       childSupportMonthly,

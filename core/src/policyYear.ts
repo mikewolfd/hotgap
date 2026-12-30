@@ -99,6 +99,12 @@ export function fpl2025(state: string, householdSize: number): number {
 // to the newer vintage; 2024 is what the methodology review specified.
 export const ESI_EMPLOYEE_CONTRIBUTION = { single: 1_789, plusOne: 4_707, family: 7_216 } as const;
 
+// IRS Rev. Proc. 2025-25 § 3.02, plan years beginning in 2026.
+// https://www.irs.gov/pub/irs-drop/rp-25-25.pdf
+// 26 USC § 36B(c)(2)(C), 26 CFR § 1.36B-2(c)(3)(v). The rate is the
+// same for workers (self-only cost) and relatives (family cost since 2023).
+export const ACA_AFFORDABILITY_RATE_2026 = 0.0996;
+
 // An employee counts as full-time — and so is the one an employer must offer
 // coverage to — at 30 hours a week, 26 U.S.C. 4980H(c)(4)(A) and 26 CFR
 // 54.4980H-1(a)(21). Below it HotGap charges no employee contribution, because

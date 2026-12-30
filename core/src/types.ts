@@ -2,6 +2,9 @@ import type { MaTafdcInputs } from "./maTafdc.js";
 // Policy year every calculation runs against (PolicyEngine variable period).
 export const YEAR = "2026" as const;
 
+/** A program counts as active above this many dollars a year, in parsing and analysis. */
+export const PROGRAM_END_MIN = 100;
+
 export type ProgramId =
   | "snap" | "medicaid" | "chip" | "eitc" | "ctc"
   | "aca" | "tanf" | "housing" | "wic" | "ssi"
@@ -117,6 +120,8 @@ export interface HouseholdAnswers {
   getsMedicaid: boolean;
   getsWic: boolean;
   hasEmployerCoverage: boolean;
+  /** Employee's monthly premium in dollars. Null or omitted uses the MEPS-IC tier estimate. */
+  employerPlanMonthly?: number | null;
   countyFips: string | null;
   // Monthly non-wage income, 0 when there is none. SSDI is modeled as ending
   // above substantial gainful activity rather than tapering — see client.ts.
@@ -164,10 +169,17 @@ export interface CurvePoint {
   // earnings level, net of the ACA subsidy (SPM medical out-of-pocket).
   // Surfaced for transparency; already subtracted from netIncome above.
   medicalOOP: number;
+  /** Values before taking the job plan. Preserve net income exactly across JSON and repeated edits. */
+  esiReplaced?: {
+    medicalOOP: number;
+    netIncome: number;
+    aca: number;
+    statePremiumAssistance?: number;
+    coverageGap?: true;
+  };
   /**
-   * The child-care bill charged at this point, BEFORE any subsidy — the
-   * household's `monthlyChildcare × 12` as sent to the engine, read back off
-   * its response — already subtracted from netIncome above. What the family
+   * The amount the provider can collect from the family and the subsidy
+   * together, already subtracted from netIncome above. What the family
    * pays out of pocket is this less `programs.childcare`; the subsidy is in
    * netIncome as help, so charging the whole bill is what nets the two.
    *
@@ -177,10 +189,11 @@ export interface CurvePoint {
    * every path arrives charged exactly once.
    */
   childcareBill?: number;
+  /** Annual private tuition above the permitted bill while CCDF pays. Absent if zero. */
+  balanceBillingSaved?: number;
   /**
-   * The state's own marketplace premium assistance as PolicyEngine modeled
-   * it, when the endpoint served it (statePremiumAssistance.ts). Not yet
-   * netted out of medicalOOP: evaluate.ts does that. Absent otherwise.
+   * State marketplace help when served. The raw curve has the modeled
+   * amount. Evaluation caps it at the premium and deducts it from medicalOOP.
    */
   statePremiumAssistance?: number;
   programs: Record<ProgramId, number>;

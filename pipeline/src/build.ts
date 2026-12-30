@@ -172,6 +172,10 @@ export function buildSummary(...args: Parameters<typeof buildArtifacts>): Summar
 // at ingestion so summary.json and states/*.json derive from identical points,
 // and `--from-data` rebuilds the summary as an exact identity.
 export function roundPoint(p: CurvePoint): CurvePoint {
+  // Round the two bills before differencing so restoring private tuition
+  // stays exact even when the copay ends in 50 cents.
+  const bill = p.childcareBill ?? 0;
+  const saved = Math.round(bill + (p.balanceBillingSaved ?? 0)) - Math.round(bill);
   return {
     ...(p.taxes ? { taxes: p.taxes } : {}),
     ...(p.marketIncome !== undefined ? { marketIncome: p.marketIncome } : {}),
@@ -182,6 +186,7 @@ export function roundPoint(p: CurvePoint): CurvePoint {
     // The child-care bill already charged in netIncome (types.ts): stored so a
     // reader of the file, and evaluate.ts on read, know the line is after care.
     ...(p.childcareBill !== undefined ? { childcareBill: Math.round(p.childcareBill) } : {}),
+    ...(saved > 0 ? { balanceBillingSaved: saved } : {}),
     // The state's modeled premium assistance, only where the endpoint served it (statePremiumAssistance.ts).
     ...(p.statePremiumAssistance !== undefined ? { statePremiumAssistance: Math.round(p.statePremiumAssistance) } : {}),
     programs: Object.fromEntries(

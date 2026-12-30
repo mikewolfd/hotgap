@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { analyzeCurve, type HouseholdEvaluation, type CurvePoint } from "@hotgap/core";
+import { point } from "../../core/src/testing.js";
+import { analyzeCurve, evaluateCurve, type HouseholdEvaluation, type CurvePoint } from "@hotgap/core";
 import { test, expect, visit, citizen, noOverflow, assertZeroForbiddenCopy, assertZeroPlacesLinks } from "./support.js";
 
 // Recompute this household's paycheck and refund from the two surrounding API samples.
@@ -460,28 +461,94 @@ test("spouse changes preview now, debounce into one matching refresh, cache visi
   expect(sent).toHaveLength(4);
 });
 
-test("a Marketplace premium links to the job plan switch and the Worker receives the choice without losing the receipt", async ({ page }) => {
-  await visit(page, "/?state=CO&pay=36&hours=40&kids=3,7&no-medicaid=1");
+test("job plan quotes and both switch directions use the original curve without another request", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 730 });
+  let requests = 0;
+  await page.route("**/api/evaluate", async route => {
+    requests++;
+    const response = await route.fetch();
+    const { answers, curve }: HouseholdEvaluation = await response.json();
+    // Give every run the same known $343 Marketplace premium after state help.
+    const points = curve.points.map(({ earnings }) => point(earnings, earnings - 4416, {
+      medicalOOP: 4416, programs: { aca: 5100 }, statePremiumAssistance: 300, childcareBill: 0,
+    }));
+    await route.fulfill({ response, json: evaluateCurve(answers, { ...curve, points, currentEarnings: answers.annualEarnings }, "live") });
+  });
+  const link = "/?state=CO&pay=59228&unit=year&hours=40&kids=3,7&no-medicaid=1";
+  await visit(page, link);
   await page.locator("#money > summary").click();
   await expect(page.locator("#money")).toContainText("local benchmark price");
   await page.locator("#update-plan").click();
-  const toggle = page.locator("#lever-coverage");
+  const toggle = page.locator("#lever-coverage"), quote = page.locator("#lever-plan-cost");
+  const note = page.locator("#lever-plan-note"), cash = page.locator("#lever-cash");
+  const original = await cash.innerText();
   await expect(toggle).toBeFocused();
-  const response = page.waitForResponse("**/api/evaluate");
   await toggle.check();
-  await expect(page.locator("#levers .calc-updating")).toBeVisible();
-  const reply: HouseholdEvaluation = await (await response).json();
-  expect(reply.answers.hasEmployerCoverage).toBe(true);
   await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
-  await expect(toggle).toBeChecked();
   await expect(page.locator("#money")).toHaveAttribute("open", "");
   await expect(page).toHaveURL(/compare-plan=1/);
   expect(new URL(page.url()).searchParams.has("employer-coverage")).toBe(false);
-  await expect(page.locator("#result-top")).toContainText("With a job health plan.");
+  await expect(page.locator("#result-top")).toContainText("With a job health plan offer.");
   await expect(page.locator("#compare-custom")).toHaveAttribute("aria-pressed", "true");
+  await expect(cash).toHaveText(original);
+  await expect(note).toContainText("9.96%");
+  await quote.pressSequentially("150.25");
+  await expect(quote).toHaveValue("150.25");
+  await expect(note).toContainText("$150.25/mo");
+  await expect(note).toContainText("We use the job plan.");
+  await expect(cash).not.toHaveText(original);
+  await expect(page).toHaveURL(/compare-plan-cost=150.25/);
+  await noOverflow(page);
+  await quote.fill("601");
+  const pay = page.locator("#other-pay");
+  await pay.fill("72409");
+  await pay.press("Enter");
+  await expect(note).toContainText("other coverage");
+  await pay.fill("72410");
+  await pay.press("Enter");
+  await expect(note).toContainText("We use the job plan.");
+  await pay.fill("59228");
+  await pay.press("Enter");
+  await quote.fill("800");
+  await expect(cash).toHaveText(original);
+  await expect(note).toContainText("other coverage");
   await toggle.uncheck();
-  await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
+  await expect(cash).toHaveText(original);
   await expect(page).not.toHaveURL(/employer-coverage|compare-plan/);
+  expect(requests).toBe(1);
+
+  await page.locator("#edit").click();
+  await page.locator("#setup-employer-coverage").check();
+  const setupQuote = page.locator("#setup-employer-plan-cost");
+  await setupQuote.fill("5001");
+  await page.locator("#setup-submit").click();
+  await expect(setupQuote).toHaveAttribute("aria-invalid", "true");
+  await setupQuote.fill("150");
+  await page.locator("#setup-submit").click();
+  await expect(quote).toHaveValue("150");
+  await expect(cash).not.toHaveText(original);
+  await expect(page).toHaveURL(/employer-plan-cost=150/);
+  expect(requests).toBe(1);
+
+  await visit(page, link + "&employer-coverage=1&employer-plan-cost=0");
+  await expect(quote).toHaveValue("0");
+  await expect(cash).not.toHaveText(original);
+  await toggle.uncheck();
+  await expect(cash).toHaveText(original);
+  await toggle.check();
+  await quote.fill("");
+  await expect(page).toHaveURL(/compare-plan-cost=estimate/);
+  await expect(cash).toHaveText(original);
+  expect(requests).toBe(2);
+  await page.reload();
+  await expect(quote).toHaveValue("");
+  await expect(cash).toHaveText(original);
+  expect(requests).toBe(3);
+  await page.locator("#edit").click();
+  await page.locator("#setup-pay").fill("60000");
+  await page.locator("#setup-submit").click();
+  await expect(quote).toHaveValue("0");
+  expect(requests).toBe(4);
 });
 
 test("shared schedules round-trip zero spouse hours and helper pins without losing either rate", async ({ page }) => {
@@ -679,6 +746,9 @@ test("the DC household keeps the submitted baseline through preview, refresh, sh
   await page.locator("#lever-coverage").check();
   await expect(page.locator("#reports")).toContainText("report a job health plan offer");
   await expect(page.locator("#reports")).toContainText("stop advance tax credits and end Marketplace coverage");
+  await expect(basic).toContainText("Healthy DC Plan");
+  await expect(page.locator("#lever-all-in")).toHaveText("$2,775");
+  await page.locator("#lever-plan-cost").fill("150");
   await expect(basic).toHaveCount(0);
   await page.locator("#pay-option-0").click();
   await expect(page.locator("#lever-hours")).toHaveValue("40");

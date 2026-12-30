@@ -15,7 +15,7 @@ import { escapeAnalysis, type EscapeAnalysis } from "./escape.js";
 import { loadStateFile, type StateFileJson } from "./data.js";
 import { archetypeCurveFrom, clampFallbackEarnings, pickArchetypeId } from "./fallback.js";
 import { fullTimeEarningsAt, minWageContext, minWageFor } from "./minWage.js";
-import { ESI_EMPLOYEE_CONTRIBUTION, ESI_FULL_TIME_HOURS, fpl2025, MEDICARE_PART_B_ANNUAL, NON_EXPANSION_STATES, fpl2026 } from "./policyYear.js";
+import { ACA_AFFORDABILITY_RATE_2026, ESI_EMPLOYEE_CONTRIBUTION, ESI_FULL_TIME_HOURS, fpl2025, MEDICARE_PART_B_ANNUAL, NON_EXPANSION_STATES, fpl2026 } from "./policyYear.js";
 import { stateDefaults } from "./stateDefaults.js";
 import { statePremiumAssistanceFor, type StatePremiumAssistance } from "./statePremiumAssistance.js";
 import { reachAtEarnings } from "./reachLookup.js";
@@ -23,6 +23,7 @@ import { answersFor, archetypeById } from "./archetypes.js";
 import { correctMaTafdc, type MaTafdcCorrection } from "./maTafdc.js";
 import { liheapAmount, liheapBoundary, type LiheapBoundary } from "./liheap.js";
 import { keepNext, roadSummary, type KeepNext, type RoadSummary } from "./road.js";
+import { validEmployerPlanMonthly } from "./validate.js";
 import { householdSize, YEAR, type CurvePoint, type CurveResponse, type HouseholdAnswers } from "./types.js";
 
 /** Where the curve came from: a live PolicyEngine call, or the committed sweep. */
@@ -89,9 +90,17 @@ export interface HeadStartSummary {
 export type EsiTier = keyof typeof ESI_EMPLOYEE_CONTRIBUTION;
 
 export interface EsiSummary {
-  /** null when nobody pays at this household's own earnings. */
+  /** The offer at current earnings, even when the household keeps its Marketplace plan. */
   tier: EsiTier | null;
   annualContribution: number;
+  isUserQuote: boolean;
+  affordable: boolean;
+  affordabilityRate: number;
+  /** First whole dollar of household MAGI at which this contribution is affordable. */
+  affordabilityThresholdAnnual: number;
+  /** Fraction of household MAGI, or null at nonpositive income. */
+  pctOfIncome: number | null;
+  usedMarketplaceBecauseUnaffordable: boolean;
 }
 
 export interface HouseholdEvaluation {
@@ -99,6 +108,8 @@ export interface HouseholdEvaluation {
   source: CurveSource;
   /** A local estimate from a different spouse input, never an exact engine reply. */
   spousePreview?: true;
+  /** Older curves lacked the adult/child split. Normalized zeros are not evidence of coverage. */
+  missingChildPrograms?: true;
   curve: CurveResponse;
   /**
    * The full reading of the real curve: every cliff, and the verdict, the
@@ -137,7 +148,7 @@ export interface HouseholdEvaluation {
   minWage: MinWageSummary | null;
   coverageGap: CoverageGapSummary | null;
   headStart: HeadStartSummary | null;
-  /** The employer-plan tier and charge at this household's own earnings. */
+  /** The employer offer at current earnings. The charge is on the curve. */
   esi: EsiSummary | null;
   maTafdc: MaTafdcCorrection | null;
   /** The state's modeled premium assistance netted out of the premium, when the endpoint served it. */
@@ -223,10 +234,8 @@ function minWageSummary(state: string, cliffs: Cliff[]): MinWageSummary | null {
  * was never charged its child-care bill (types.ts; parse.ts charges every
  * point it builds), so it is charged here — the bill of the household the
  * curve models, `annualCareBill`, the same `monthlyChildcare × 12` the engine
- * was sent — and marked, so no point is ever charged twice. That is what
- * keeps a live curve cached before 2026-09-26, the fallback and the pipeline
- * rebuild on the same line as a fresh call. The bill is constant across the
- * axis, so it moves every level by the bill and no step or slope at all.
+ * was sent. A stored bill already reflects the hours and any state copay
+ * limit at that pay level. Preserve it without charging the family twice.
  */
 export const normalizePoint = (p: CurvePoint, annualCareBill: number): CurvePoint => ({
   ...p,
@@ -259,10 +268,8 @@ const magiBesidesEarnings = (a: HouseholdAnswers): number =>
  * Which employer-plan tier this household has to buy at this earnings level,
  * or null when nobody pays.
  *
- * Decided per person, not per household, and about the PLAN HOLDER first: the
- * plan is the householder's (translate.ts sets `has_esi` on "you"), so the
- * question is whether the householder still needs it, and only then who else
- * they have to put on it. PolicyEngine reports one Medicaid figure for the two
+ * Start with the householder. If they need the plan, count the other people
+ * it must cover. PolicyEngine reports one Medicaid figure for the two
  * adults and HotGap cannot split it; but a married pair shares one MAGI and one
  * eligibility category, so they gain and lose Medicaid together EXCEPT through
  * the SSI-linked aged-blind-disabled pathway, which covers one adult and not
@@ -301,43 +308,54 @@ export function esiTierAt(a: HouseholdAnswers, p: CurvePoint): EsiTier | null {
 }
 
 /**
- * Finding 5 — employer coverage.
- *
- * PolicyEngine charges an ESI household the full *marketplace* premium. Live
- * decomposition 2026-09-14 (CA, one parent one child, $60k): medical
- * out-of-pocket $5,220, every dollar of it `marketplace_net_premium`, with
- * `other_health_insurance_premiums` — the slot an employee contribution would
- * occupy — at $0. Because `offered_aca_disqualifying_esi` zeroes the premium
- * tax credit, that $5,220 is an unsubsidized premium for coverage this
- * household does not buy. The `employer_sponsored_insurance_premiums` input
- * does not touch it: $6,500 and $13,000 give byte-identical output, and
- * PolicyEngine documents the variable as the employer's share anyway.
- *
- * So this REPLACES the premium rather than adding to it — adding would charge
- * the family a marketplace premium and a paycheck deduction at once. What they
- * really pay is the MEPS-IC employee contribution.
- *
- * Two guards, both of which exist to avoid inventing a charge. The
- * $0-earnings point is left alone: no job, no payroll deduction. And a point
- * where PolicyEngine charged nothing is left alone too — for an ESI household
- * its medical out-of-pocket is entirely `marketplace_net_premium`, so $0 there
- * means the family is on Medicaid or CHIP at that income and is not paying an
- * employer plan. Without that second guard the curve grew a false cliff the
- * full size of the contribution at the first dollar of pay.
+ * One quote describes the modeled tier. This household estimate cannot split
+ * a worker on self-only coverage from relatives on a Marketplace plan. The
+ * legal affordability tests use separate premiums for those two groups.
  */
-// WORKAROUND — remove when upstream models the employee ESI share
-// (policyengine-us #9473).
+function employerOffer(a: HouseholdAnswers, p: CurvePoint, earnings = p.earnings) {
+  const tier = esiTierAt(a, earnings === p.earnings ? p : { ...p, earnings });
+  const annualContribution = tier === null ? 0 : a.employerPlanMonthly != null
+    ? Math.round(a.employerPlanMonthly * 12) : ESI_EMPLOYEE_CONTRIBUTION[tier];
+  const magi = earnings + magiBesidesEarnings(a);
+  const affordable = tier !== null && annualContribution <= magi * ACA_AFFORDABILITY_RATE_2026;
+  const marketplaceCost = p.esiReplaced?.medicalOOP ?? p.medicalOOP;
+  const usedMarketplaceBecauseUnaffordable = tier !== null && !affordable && marketplaceCost <= annualContribution;
+  return { tier, annualContribution, magi, affordable, usedMarketplaceBecauseUnaffordable };
+}
+
+/** Last correction. Evaluate the offer against the cost after all other help.
+ * Use the exact pay for a sample between two points on the earnings grid. */
+export function employerCoverageAtPoint(point: CurvePoint, a: HouseholdAnswers, earnings = point.earnings): CurvePoint {
+  const p = restoreBeforeEmployerPlan(point);
+  if (!a.hasEmployerCoverage) return p;
+  const offer = employerOffer(a, p, earnings);
+  if (offer.tier === null || offer.usedMarketplaceBecauseUnaffordable) return p;
+  const { medicalOOP, netIncome, programs, statePremiumAssistance } = p;
+  return {
+    ...p,
+    netIncome: netIncome + medicalOOP - offer.annualContribution,
+    medicalOOP: offer.annualContribution,
+    programs: { ...programs, aca: 0 },
+    ...(statePremiumAssistance !== undefined ? { statePremiumAssistance: 0 } : {}),
+    coverageGap: false,
+    esiReplaced: {
+      medicalOOP, netIncome, aca: programs.aca,
+      ...(statePremiumAssistance !== undefined ? { statePremiumAssistance } : {}),
+      ...(p.coverageGap ? { coverageGap: true } : {}),
+    },
+  };
+}
+
 function applyEmployerCoverage(points: CurvePoint[], a: HouseholdAnswers): CurvePoint[] {
-  if (!a.hasEmployerCoverage) return points;
-  return points.map((p) => {
-    // Whether the household pays for the employer plan is a coverage question,
-    // not a "did PolicyEngine charge a premium" question — the marketplace
-    // premium switching on is unrelated to the employer plan.
-    const tier = esiTierAt(a, p);
-    if (tier === null) return p;
-    const contribution = ESI_EMPLOYEE_CONTRIBUTION[tier];
-    return { ...p, netIncome: p.netIncome + p.medicalOOP - contribution, medicalOOP: contribution };
-  });
+  if (!a.hasEmployerCoverage && !points.some(p => p.esiReplaced)) return points;
+  return points.map(p => employerCoverageAtPoint(p, a));
+}
+
+function restoreBeforeEmployerPlan(p: CurvePoint): CurvePoint {
+  if (!p.esiReplaced) return p;
+  const { esiReplaced, ...point } = p;
+  const { aca, ...original } = esiReplaced;
+  return { ...point, ...original, programs: { ...point.programs, aca } };
 }
 
 /**
@@ -364,9 +382,8 @@ function applyEmployerCoverage(points: CurvePoint[], a: HouseholdAnswers): Curve
  * programs, so an adult PolicyEngine puts on Medicaid is the adult a state
  * would be paying the premium for.
  *
- * Not modeled at all when the household has employer coverage: Medicare
- * alongside a plan from current work is a choice about which pays first, and
- * HotGap does not ask. Their employee contribution stands unchanged.
+ * Compute this baseline even with a job offer. Taking the job plan then
+ * replaces this cost. HotGap does not model simultaneous enrollment.
  */
 // WORKAROUND — remove when upstream models Medicare enrollment for SSDI
 // beneficiaries (no issue filed; PolicyEngine has no Medicare enrollment input).
@@ -376,7 +393,7 @@ function applyEmployerCoverage(points: CurvePoint[], a: HouseholdAnswers): Curve
 // $2,435 they may not owe; MSP take-up is low and asset-tested, so charging
 // is the conservative direction.
 function applyMedicare(points: CurvePoint[], a: HouseholdAnswers): CurvePoint[] {
-  if (a.excludeMedicareSsi || a.ssdiMonthly <= 0 || a.hasEmployerCoverage) return points;
+  if (a.excludeMedicareSsi || a.ssdiMonthly <= 0) return points;
   return points.map((p) => {
     const partB = adultOnMedicaidAt(p) ? 0 : MEDICARE_PART_B_ANNUAL;
     // PolicyEngine reports ONE medical-out-of-pocket figure for the whole SPM
@@ -451,7 +468,7 @@ function applyHeadStart(points: CurvePoint[], a: HouseholdAnswers): CurvePoint[]
  * covers the whole household and no marketplace premium or gap applies.
  */
 function medicareCoversWholeHousehold(p: CurvePoint, a: HouseholdAnswers): boolean {
-  return a.ssdiMonthly > 0 && !a.hasEmployerCoverage && !a.married && (a.childAges.length === 0 || childrenCoveredAt(p));
+  return a.ssdiMonthly > 0 && !a.married && (a.childAges.length === 0 || childrenCoveredAt(p));
 }
 
 /**
@@ -479,7 +496,7 @@ function applyCoverageGap(points: CurvePoint[], a: HouseholdAnswers): CurvePoint
   const barred = (status: HouseholdAnswers["youStatus"], years: number | null) =>
     status === "lpr" ? years !== null && years < 5 : status !== "citizen";
   const nonCitizenBar = barred(a.youStatus, a.youYearsInUs) || (a.married && barred(a.spouseStatus, a.spouseYearsInUs));
-  if (!a.getsMedicaid || a.hasEmployerCoverage || !(NON_EXPANSION_STATES.has(a.state) || nonCitizenBar)) return points;
+  if (!a.getsMedicaid || !(NON_EXPANSION_STATES.has(a.state) || nonCitizenBar)) return points;
   const povertyLine = fpl2025(a.state, householdSize(a));
   const otherMagi = magiBesidesEarnings(a);
   return points.map((p) => {
@@ -499,17 +516,21 @@ export interface StatePremiumAssistanceSummary extends Omit<StatePremiumAssistan
 }
 
 /** The state payment can cover at most the remaining premium. */
-function applyStatePremiumAssistance(points: CurvePoint[], a: HouseholdAnswers): { points: CurvePoint[]; assistance: StatePremiumAssistanceSummary | null } {
-  const program = statePremiumAssistanceFor(a.state);
-  if (!program || a.hasEmployerCoverage || !points.every((p) => p.statePremiumAssistance !== undefined)) return { points, assistance: null };
-  let maxAnnual = 0;
-  const out = points.map((p) => {
-    const netted = Math.min(p.statePremiumAssistance!, p.medicalOOP);
-    if (netted <= 0) return p;
-    maxAnnual = Math.max(maxAnnual, netted);
-    return { ...p, netIncome: p.netIncome + netted, medicalOOP: p.medicalOOP - netted };
+function applyStatePremiumAssistance(points: CurvePoint[], a: HouseholdAnswers): CurvePoint[] {
+  if (!statePremiumAssistanceFor(a.state) || !points.every(p => p.statePremiumAssistance !== undefined)) return points;
+  return points.map(p => {
+    const netted = Math.max(0, Math.min(p.statePremiumAssistance!, p.medicalOOP));
+    if (!netted && !p.statePremiumAssistance) return p;
+    return { ...p, statePremiumAssistance: netted, netIncome: p.netIncome + netted, medicalOOP: p.medicalOOP - netted };
   });
-  return { points: out, assistance: maxAnnual > 0 ? { ...program, maxAnnual: Math.round(maxAnnual) } : null };
+}
+
+/** Count only the assistance still used after the job-plan decision. */
+function premiumAssistanceSummary(points: CurvePoint[], state: string): StatePremiumAssistanceSummary | null {
+  const program = statePremiumAssistanceFor(state);
+  if (!program || !points.every(p => p.statePremiumAssistance !== undefined)) return null;
+  const maxAnnual = Math.max(...points.map(p => p.statePremiumAssistance!));
+  return maxAnnual > 0 ? { ...program, maxAnnual: Math.round(maxAnnual) } : null;
 }
 
 /**
@@ -569,10 +590,16 @@ function headStartSummary(raw: CurvePoint[], a: HouseholdAnswers): HeadStartSumm
 }
 
 /** The employer-plan charge at this household's own pay, for the report. */
-function esiSummary(a: HouseholdAnswers, points: CurvePoint[], currentEarnings: number): EsiSummary | null {
+export function esiSummaryAt(a: HouseholdAnswers, points: CurvePoint[], currentEarnings: number): EsiSummary | null {
   if (!a.hasEmployerCoverage) return null;
-  const tier = esiTierAt(a, pointAtOrBelow(points, currentEarnings));
-  return { tier, annualContribution: tier === null ? 0 : ESI_EMPLOYEE_CONTRIBUTION[tier] };
+  const { magi, ...offer } = employerOffer(a, pointAtOrBelow(points, currentEarnings), currentEarnings);
+  return {
+    ...offer,
+    isUserQuote: a.employerPlanMonthly != null,
+    affordabilityRate: ACA_AFFORDABILITY_RATE_2026,
+    affordabilityThresholdAnnual: Math.ceil(offer.annualContribution / ACA_AFFORDABILITY_RATE_2026),
+    pctOfIncome: magi > 0 ? offer.annualContribution / magi : null,
+  };
 }
 
 function personalEscape(analysis: CurveAnalysis, points: CurvePoint[]): PersonalEscape {
@@ -629,17 +656,46 @@ export function evaluateCurve(
   // so they apply to a live curve only. The coverage gap is a
   // property of the state and the income, so it applies to both.
   const tafdc = correctMaTafdc(modeled, raw);
-  const corrected = source === "live" ? applyLiheap(applyHeadStart(applyEmployerCoverage(tafdc.points, answers), answers), answers) : tafdc.points;
+  const corrected = source === "live" ? applyLiheap(applyHeadStart(tafdc.points, answers), answers) : tafdc.points;
   // The archetype path measures the swept household, not the caller's: its
   // spouse pay, SSDI, unemployment and size decide the poverty-line tests.
   const gapped = knowsWhoHolds ? applyCoverageGap(corrected, modeled) : corrected;
-  const { points: assisted, assistance: statePremiumAssistance } = knowsWhoHolds ? applyStatePremiumAssistance(gapped, modeled) : { points: gapped, assistance: null };
-  const points = source === "live" ? applyMedicare(assisted, answers) : assisted;
+  const assisted = knowsWhoHolds ? applyStatePremiumAssistance(gapped, modeled) : gapped;
+  const points = source === "live" ? applyEmployerCoverage(applyMedicare(assisted, answers), answers) : assisted;
   return summarizeAdjustedCurve(answers, { ...curve, points }, source, {
     modeled, knowsWhoHolds,
     headStart: source === "live" ? headStartSummary(raw, answers) : null,
-    maTafdc: tafdc.correction, statePremiumAssistance,
+    maTafdc: tafdc.correction,
   });
+}
+
+/**
+ * Change only the offer and quote on a live evaluation, including a JSON
+ * response that already chose the job plan. All other corrections have run
+ * once. An offline archetype continues to describe the swept household.
+ */
+export function reapplyEmployerCoverage(
+  base: HouseholdEvaluation,
+  { hasEmployerCoverage, employerPlanMonthly }: Pick<HouseholdAnswers, "hasEmployerCoverage" | "employerPlanMonthly">,
+): HouseholdEvaluation {
+  if (!validEmployerPlanMonthly(employerPlanMonthly)) throw new RangeError("Invalid employerPlanMonthly");
+  const { employerPlanMonthly: previous, ...rest } = base.answers;
+  if (rest.hasEmployerCoverage === hasEmployerCoverage && (previous ?? null) === (employerPlanMonthly ?? null)) return base;
+  const answers = { ...rest, hasEmployerCoverage, ...(employerPlanMonthly != null ? { employerPlanMonthly } : {}) };
+  if (base.source !== "live") return { ...base, answers };
+  const points = applyEmployerCoverage(base.curve.points, answers);
+  const updated = summarizeAdjustedCurve(answers, { ...base.curve, points }, base.source, {
+    modeled: answers, knowsWhoHolds: !base.missingChildPrograms,
+    headStart: base.headStart, maTafdc: base.maTafdc,
+  });
+  return { ...base, ...updated, unclaimed: base.unclaimed };
+}
+
+/** Convenience form for a checkbox and a monthly dollar input. */
+export function applyEmployerCoverageToEvaluation(
+  base: HouseholdEvaluation, hasEmployerCoverage: boolean, employerPlanMonthly: number | null,
+): HouseholdEvaluation {
+  return reapplyEmployerCoverage(base, { hasEmployerCoverage, employerPlanMonthly });
 }
 
 /** Recompute thresholds and summaries from final dollar amounts without charging bills or applying corrections twice. */
@@ -647,7 +703,7 @@ export function summarizeAdjustedCurve(
   answers: HouseholdAnswers,
   curve: CurveResponse,
   source: CurveSource,
-  corrections?: Pick<HouseholdEvaluation, "headStart" | "maTafdc" | "statePremiumAssistance"> & {
+  corrections?: Pick<HouseholdEvaluation, "headStart" | "maTafdc"> & {
     modeled: HouseholdAnswers;
     knowsWhoHolds: boolean;
   },
@@ -700,6 +756,7 @@ export function summarizeAdjustedCurve(
     answers,
     source,
     curve,
+    ...(!knowsWhoHolds ? { missingChildPrograms: true as const } : {}),
     analysis,
     deferred,
     // The modeled household's road, for the same reason its positions are:
@@ -711,9 +768,9 @@ export function summarizeAdjustedCurve(
     minWage: minWageSummary(answers.state, analysis.cliffs),
     coverageGap: coverageGapSummary(points),
     headStart: corrections?.headStart ?? null,
-    esi: source === "live" ? esiSummary(answers, points, curve.currentEarnings) : null,
+    esi: source === "live" ? esiSummaryAt(answers, points, curve.currentEarnings) : null,
     maTafdc: corrections?.maTafdc ?? null,
-    statePremiumAssistance: corrections?.statePremiumAssistance ?? null,
+    statePremiumAssistance: knowsWhoHolds ? premiumAssistanceSummary(points, modeled.state) : null,
     // The swept household on the archetype path, this one on the live path —
     // the same choice every poverty-line test above makes.
     liheap: liheapBoundary(modeled, curve),

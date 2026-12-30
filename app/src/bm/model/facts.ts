@@ -1,9 +1,9 @@
 import {
   ccdfContinuingSupport, childCoverageAt, countyName, DEFAULT_HOURS, ENTITLEMENT_TAKE_UP, evaluateUnclaimedSuppression,
-  fpl2026, fromAnnual, heldByAdults, hoursPerWeekAt, householdSize, modeledAnswers, PROGRAM_END_MIN, PROGRAM_IDS,
+  employerCoverageAtPoint, esiSummaryAt, fpl2026, fromAnnual, heldByAdults, hoursPerWeekAt, householdSize, modeledAnswers, PROGRAM_END_MIN, PROGRAM_IDS,
   programDisplayName, programRegisterPair, reportingRuleFor, resolveLocalOffice, SGA_ANNUAL, smiLimit, STATE_NAMES,
   summarizeAdjustedCurve, toAnnual,
-  type CurvePoint, type HouseholdAnswers, type PayUnit,
+  type CurvePoint, type EsiSummary, type HouseholdAnswers, type PayUnit,
 } from "@hotgap/core";
 import en from "../../i18n/en.json" with { type: "json" };
 import { civicProgramKey, inBand, lastIndexMatching, money, payBands, renderMessage } from "./index.js";
@@ -42,6 +42,8 @@ export interface PointSnapshot {
   adultCovered: boolean;
   kidsCovered: boolean;
   inCoverageGap: boolean;
+  usesJobPlan: boolean;
+  careBillCapped: boolean;
 }
 
 export interface DropItem {
@@ -212,6 +214,8 @@ export interface LeverFacts {
   spousePayUnit: PayUnit | null;
   spouseAnnual: number;
   hasEmployerCoverage: boolean;
+  employerPlanMonthly: number | null;
+  offer: EsiSummary | null;
   optimal: (MonthlyAmounts & {
     hours: number;
     wage: number;
@@ -399,6 +403,7 @@ function shiftedPoint(a: CurvePoint, b: CurvePoint, sampleAt: number, earnings: 
     netIncome: mix(a.netIncome, b.netIncome),
     medicalOOP: mix(a.medicalOOP, b.medicalOOP),
     childcareBill: optional(a.childcareBill, b.childcareBill),
+    balanceBillingSaved: optional(a.balanceBillingSaved, b.balanceBillingSaved),
     marketIncome: optional(a.marketIncome, b.marketIncome),
     statePremiumAssistance: optional(a.statePremiumAssistance, b.statePremiumAssistance),
     otherBenefits: mix(a.otherBenefits, b.otherBenefits),
@@ -425,13 +430,18 @@ export function projectDualEarnerEvaluation(base: HouseholdEvaluation, nextSpous
   const delta = nextSpouseAnnual - base.answers.spouseAnnualEarnings;
   if (!delta && (base.answers.spouseHoursPerWeek ?? null) === nextSpouseHours) return base;
   const answers = { ...base.answers, spouseAnnualEarnings: nextSpouseAnnual, spouseHoursPerWeek: nextSpouseHours };
-  const grid = base.curve.points;
+  // Shift the Marketplace amounts together. A saved premium from the nearer
+  // sample cannot undo a blend of two different coverage choices.
+  const priceOffer = delta !== 0 && !!base.esi;
+  const noOffer = { ...answers, hasEmployerCoverage: false };
+  const grid = priceOffer ? base.curve.points.map(p => employerCoverageAtPoint(p, noOffer)) : base.curve.points;
   // Both the grid and the requested samples are ordered, so one pass suffices.
   let i = 0;
   const points = !delta ? grid : grid.map(({ earnings }) => {
     const at = earnings + delta;
     while (i < grid.length - 2 && grid[i + 1].earnings < at) i++;
-    return shiftedPoint(grid[i], grid[i + 1], at, earnings);
+    const p = shiftedPoint(grid[i], grid[i + 1], at, earnings);
+    return priceOffer ? employerCoverageAtPoint(p, answers) : p;
   });
   const preview = summarizeAdjustedCurve(answers, { ...base.curve, points }, base.source);
   return { ...preview, spousePreview: true };
@@ -533,13 +543,16 @@ function reportedPoints(ev: HouseholdEvaluation): CurvePoint[] {
       programs.medicaid = 0;
       if (childPrograms?.medicaid !== undefined) childPrograms = { ...childPrograms, medicaid: 0 };
     }
-    const childcareBill = annualCare ?? p.childcareBill;
-    if (annualCare !== null) {
-      const excessAid = Math.max(0, (programs.childcare ?? 0) - annualCare);
+    const billed = p.childcareBill ?? 0;
+    const privateBill = annualCare ?? (billed + (p.balanceBillingSaved ?? 0));
+    const childcareBill = p.balanceBillingSaved && a.getsChildcareSubsidy
+      ? Math.min(privateBill, billed) : privateBill;
+    if (childcareBill !== billed) {
+      const excessAid = Math.max(0, (programs.childcare ?? 0) - childcareBill);
       if (excessAid) programs.childcare -= excessAid;
-      netIncome += (p.childcareBill ?? 0) - annualCare - excessAid;
+      netIncome += billed - childcareBill - excessAid;
     }
-    return { ...p, childcareBill, netIncome, programs, childPrograms };
+    return { ...p, childcareBill, netIncome, programs, childPrograms, balanceBillingSaved: privateBill - childcareBill || undefined };
   });
 }
 
@@ -552,12 +565,16 @@ function adultCoverage(ev: HouseholdEvaluation) {
     (unclaimedCurve?.[i]?.adultMedicaid ?? heldByAdults(p, "medicaid")) > PROGRAM_END_MIN);
   const state = answers.state;
   const plan = en.bm.profile.bhp[state as keyof typeof en.bm.profile.bhp];
-  if (!plan || answers.hasEmployerCoverage || (!medicaid.length && !answers.getsMedicaid &&
+  if (!plan || (!medicaid.length && !answers.getsMedicaid &&
       !unclaimedCurve?.some(p => p.adultMedicaid !== undefined))) return { medicaid, basic: null };
 
   const from = medicaid.at(-1)?.through ?? 0;
-  const start = points.findIndex(p => p.earnings > from && p.programs.aca > PROGRAM_END_MIN);
-  if (start < 1) return { medicaid, basic: null };
+  // Locate the underlying Marketplace boundary even when a job plan
+  // replaces every paid premium. Stop the free band if the family switches.
+  const marketplace = points.findIndex(p => p.earnings > from && (p.esiReplaced?.aca ?? p.programs.aca) > PROGRAM_END_MIN);
+  if (marketplace < 1) return { medicaid, basic: null };
+  const job = points.findIndex(p => p.earnings > from && p.esiReplaced);
+  const start = job < 0 ? marketplace : Math.min(job, marketplace);
   const until = points[start].earnings;
   const covers = (pay: number) => (pay > from || !medicaid.length && pay === from) && pay < until;
   const free = points.filter(p => covers(p.earnings));
@@ -576,15 +593,23 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
   const step = points[1].earnings - points[0].earnings;
   const receipts: ReceiptModel[] = [];
   const at = (i: number) => receipts[i] ??= buildReceipt(points[i], income, { point0: points[0] });
+  // Price both sides at the selected pay and hours. Averaging the job
+  // premium with a Marketplace premium would charge for a blend of plans.
+  function priced(p: CurvePoint, pay: number, hours: number): CurvePoint {
+    if (!income.hasEmployerCoverage || !ev.esi) return p;
+    return employerCoverageAtPoint(p, { ...income, hoursPerWeek: hours }, pay);
+  }
   function sample(pay: number, hours: number, displayPayOverride?: number): PointSnapshot {
     const annualPay = Math.max(points[0].earnings, Math.min(axisTop, pay));
     const i = Math.min(points.length - 2, Math.floor((annualPay - points[0].earnings) / step));
-    const a = points[i], b = points[i + 1];
+    const a = priced(points[i], annualPay, hours), b = priced(points[i + 1], annualPay, hours);
     const share = (annualPay - a.earnings) / step;
     const bracket = share > 1e-6 && share < 1 - 1e-6 && a.netIncome - b.netIncome >= step;
-    const receipt = share === 0 ? at(i) : share === 1 ? at(i + 1)
-      : interpolateReceipt(at(i), at(i + 1), share, bracket ? "far" : undefined);
-    const nearSideReceipt = bracket ? interpolateReceipt(at(i), at(i + 1), share, "near") : null;
+    const left = a === points[i] ? at(i) : buildReceipt(a, income, { point0: points[0] });
+    const right = b === points[i + 1] ? at(i + 1) : buildReceipt(b, income, { point0: points[0] });
+    const receipt = share === 0 ? left : share === 1 ? right
+      : interpolateReceipt(left, right, share, bracket ? "far" : undefined);
+    const nearSideReceipt = bracket ? interpolateReceipt(left, right, share, "near") : null;
     const point = bracket || share === 1 ? b : a;
     return {
       annualPay, hoursPerWeek: hours, displayPay: displayPayOverride ?? fromAnnual(annualPay, unit, hours), receipt, nearSideReceipt,
@@ -593,10 +618,11 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
         nearMonthly: nearSideReceipt.keptMonthly, farMonthly: receipt.keptMonthly,
       } : null,
       adultCovered: heldByAdults(point, "medicaid") > PROGRAM_END_MIN,
-      kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap,
+      kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap, usesJobPlan: !!point.esiReplaced,
+      careBillCapped: (point.balanceBillingSaved ?? 0) > 0,
     };
   }
-  return { axisTop, step, points, sample, at, modeled: income, coverage: adultCoverage(ev) };
+  return { axisTop, step, points, sample, at, priced, modeled: income, coverage: adultCoverage(ev) };
 }
 
 function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, overtime: boolean): DropItem[] {
@@ -659,6 +685,7 @@ function householdChanged(input: BuildVerdictFactsInput): boolean {
   const base = input.baseline?.setup;
   const s = input.setup;
   return !!base && (spouseChanged(input) || s.hasEmployerCoverage !== base.hasEmployerCoverage ||
+    (s.hasEmployerCoverage && s.employerPlanMonthly !== base.employerPlanMonthly) ||
     s.getsChildcareSubsidy !== base.getsChildcareSubsidy || s.ccdfEnrolled !== base.ccdfEnrolled || s.monthlyChildcare !== base.monthlyChildcare ||
     s.paysForCare !== base.paysForCare || (input.overtime ?? s.overtime) !== base.overtime);
 }
@@ -688,7 +715,7 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
     const snapshot = source.sample(annual, worked, unit === "hour" ? amount : undefined);
     const a = now.receipt, b = snapshot.receipt;
     const change = leadingChange(a, b, evaluation.answers.state, false, locale, t, true);
-    const needsEnrollment = !evaluation.answers.getsMedicaid && !evaluation.answers.hasEmployerCoverage &&
+    const needsEnrollment = !evaluation.answers.getsMedicaid && !snapshot.usesJobPlan &&
       !snapshot.inCoverageGap && a.lines.some(row => row.id === "medicalOOP" && row.monthly < 0) &&
       b.lines.some(row => row.id === "medicalOOP" && row.monthly === 0) &&
       annual + evaluation.answers.spouseAnnualEarnings < now.annualPay + (input.baseline?.evaluation ?? evaluation).answers.spouseAnnualEarnings;
@@ -904,7 +931,9 @@ function scheduleFacts(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
     householdChanged: householdChanged(input),
     youWage: now.displayPay, youHours: now.hoursPerWeek, youPayUnit: setup.payUnit, married,
     spouseWage, spouseHours, spouseAnnual, spousePayUnit: married ? spousePayUnit : null,
-    hasEmployerCoverage: answers.hasEmployerCoverage,
+    hasEmployerCoverage: answers.hasEmployerCoverage, employerPlanMonthly: setup.employerPlanMonthly,
+    offer: input.evaluation.source === "live"
+      ? esiSummaryAt({ ...answers, hoursPerWeek: selected.hoursPerWeek }, grid.points, selected.annualPay) : null,
     selected: {
       hours: selected.hoursPerWeek, wage: selected.displayPay, spouseHours, spouseWage, householdAnnualPay,
       ...monthlyAmounts(selected.receipt), annualTaxCredits: selected.receipt.atTaxTimeAnnual,
@@ -1046,7 +1075,8 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
   // interpolate between the same two points as the monthly receipt.
   const pay = now.besideDrop?.stepToAnnual ?? now.annualPay;
   const i = lastIndexMatching(points, p => p.earnings <= pay);
-  const current = points[i], next = points[i + 1] ?? current;
+  const current = grid.priced(points[i], pay, now.hoursPerWeek);
+  const next = grid.priced(points[i + 1] ?? points[i], pay, now.hoursPerWeek);
   const share = (pay - current.earnings) / grid.step;
   const mix = (a = 0, b = 0) => a + (b - a) * share;
   const gap = points.find(p => p.coverageGap);
@@ -1272,9 +1302,8 @@ function reports(programs: ProgramLadderItem[], selectedPrograms: ProgramLadderI
     }
   }
   const marketplace = selectedPrograms.find(p => p.programId === "aca" && p.status === "on");
-  if (answers.hasEmployerCoverage) byId.delete("aca");
-  const endingMarketplace = byId.has("aca") && levers.hasEmployerCoverage;
-  if (marketplace && !levers.hasEmployerCoverage) byId.set("aca", marketplace.displayName);
+  const newOffer = byId.has("aca") && !answers.hasEmployerCoverage && levers.hasEmployerCoverage;
+  if (marketplace) byId.set("aca", marketplace.displayName);
   // Keep every program the user checked in Step 5 even if the model shows $0 at current pay.
   const checkedZeroIds = new Set<ProgramId>();
   for (const { id, flag } of CHECKED_REPORT_PROGRAMS) {
@@ -1296,7 +1325,7 @@ function reports(programs: ProgramLadderItem[], selectedPrograms: ProgramLadderI
     const universalMeals = programId === "schoolmeals" && fullUniversalMeals;
     const scope = rule.scope === "state_verified" ? state.toLowerCase() + "." : "";
     const key = universalMeals ? "reports.rules.schoolmealsUniversal" : "reports.rules." + scope + programId.toLowerCase();
-    const jobPlanOffer = programId === "aca" && endingMarketplace;
+    const jobPlanOffer = programId === "aca" && newOffer;
     const questionWithoutPay = jobPlanOffer
       ? t?.("reports.jobPlanQuestion") ?? "How do I report a job health plan offer? When should I stop advance tax credits and end Marketplace coverage if I switch?"
       : t?.(key + ".question") ?? (universalMeals
@@ -1598,8 +1627,8 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
     const base = input.baseline?.setup;
     if (base && setup.hasEmployerCoverage !== base.hasEmployerCoverage) {
       additionalDetails.push(setup.hasEmployerCoverage
-        ? { key: "verdict.planOn", fallback: "With a job health plan." }
-        : { key: "verdict.planOff", fallback: "Without a job health plan." });
+        ? { key: "verdict.planOn", fallback: "With a job health plan offer." }
+        : { key: "verdict.planOff", fallback: "Without a job health plan offer." });
     }
     const amount = (n: number, other?: number, translate?: BmTranslator) => other !== undefined && n !== other
       ? translate?.("verdict.alternatives", { first: money(other), second: money(n) }) ?? `${money(other)} or ${money(n)}` : money(n);

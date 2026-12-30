@@ -5,7 +5,7 @@ import { applyDiff, diffFlags, sameDiff, whatIfLabel, whatIfTag } from "./scenar
 
 it("round-trips changes and removals for every household flag without editing the base", () => {
   const keys = Object.keys(HOUSEHOLD_INPUT_FLAGS) as HouseholdFlagName[];
-  expect(keys).toHaveLength(43);
+  expect(keys).toHaveLength(44);
   for (const key of keys) {
     const value = HOUSEHOLD_INPUT_FLAGS[key].type === "boolean" ? true : "42";
     const next: HouseholdFlags = { [key]: value };

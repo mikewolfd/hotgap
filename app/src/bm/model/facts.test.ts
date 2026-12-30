@@ -94,6 +94,24 @@ function couple(flags: HouseholdFlags = {}) {
   return { setup, evaluation, surface: "citizen" as const, t: bmT };
 }
 
+it("switches premiums at the exact quoted threshold between two $1,000 samples", () => {
+  const args = couple({ "spouse-pay": "0", "employer-coverage": true, "employer-plan-cost": "601" });
+  const points = args.evaluation.curve.points;
+  const at = (pay: number) => buildVerdictFacts({ ...args, evaluation: {
+    ...args.evaluation, curve: { ...args.evaluation.curve, currentEarnings: pay },
+  } });
+  expect(points[72].esiReplaced).toBeUndefined();
+  expect(points[73].esiReplaced).toBeDefined();
+  const below = at(72409), above = at(72410);
+  expect(below.levers.offer?.usedMarketplaceBecauseUnaffordable).toBe(true);
+  expect(below.now.receipt.lines.find(l => l.id === "medicalOOP")!.annual).toBeCloseTo(-6724.09);
+  expect(above.levers.offer?.affordable).toBe(true);
+  expect(above.now.receipt.lines.find(l => l.id === "medicalOOP")!.annual).toBe(-7212);
+  const preview = projectDualEarnerEvaluation(args.evaluation, 500, 16).curve.points[72];
+  expect(preview.esiReplaced?.medicalOOP).toBe(6725);
+  expect(preview.medicalOOP).toBe(7212);
+});
+
 it("previews combined pay synchronously, shifts cutoffs, and keeps the original grid and each earner separate", () => {
   const args = couple(), base = args.evaluation;
   base.unclaimed = [{ program: "wic", annual: 1000 }];

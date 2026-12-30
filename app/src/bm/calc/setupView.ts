@@ -160,7 +160,9 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     when(hourly, input("heavy-hours", "heavyHours", copy("heavyHoursLabel"), s.heavyHours)),
   ) + when(showsOvertime, check("overtime", "overtime", copy("overtimeLabel")))
     + basis("hours") + when(hourly, caption(copy(helper ? "heavyHoursHintHelper" : "heavyHoursHint"))) : "") + spousePayBlock
-    + check("employer-coverage", "hasEmployerCoverage", t(s.married ? "levers.eitherPlan" : "levers.plan")));
+    + check("employer-coverage", "hasEmployerCoverage", t(s.married ? "levers.eitherPlan" : "levers.plan"))
+    + when(s.hasEmployerCoverage, input("employer-plan-cost", "employerPlanMonthly", copy("more.planCost"),
+      s.employerPlanMonthly, decimal) + caption(copy("more.planCostHint"))));
   const local = (key: string, program: string) => s.state
     ? t("setup." + key, { name: localProgramName(s.state, program, lang) })
     : copy(key + "Generic");

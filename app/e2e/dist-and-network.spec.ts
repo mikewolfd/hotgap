@@ -21,7 +21,7 @@ test("the distribution contains only the local fonts, three shells and the publi
   expect(states).toHaveLength(51);
   expect(states.every(f => /^[A-Z]{2}\.json$/.test(f))).toBe(true);
   expect(files("data/curves")).toEqual(states);
-  expect(files("data")).toEqual(["county-names.json", "curves", "local-offices.json", "program-names.json",
+  expect(files("data")).toEqual(["ccdf-balance-billing.json", "county-names.json", "curves", "local-offices.json", "program-names.json",
     "reach.json", "reporting-rules.json", "smi.json", "state-defaults.json", "state-empirical.json", "states",
     "summary.json", "unclaimed-rules.json", "zip3-state.json", "zip5-county.json"]);
   for (const name of [...files("data").filter(f => f.endsWith(".json")), ...states.flatMap(f => ["states/" + f, "curves/" + f])]) {

@@ -1,11 +1,10 @@
 import type { CurvePoint, ProgramId } from "./types.js";
-import { CASH_PROGRAMS, COVERAGE_PROGRAMS, NET_INCOME_CREDITS, PROGRAM_IDS } from "./types.js";
+import { CASH_PROGRAMS, COVERAGE_PROGRAMS, NET_INCOME_CREDITS, PROGRAM_END_MIN, PROGRAM_IDS } from "./types.js";
 import { message } from "./messages.js";
 import { PERSON_LEVEL_PROGRAMS } from "./parse.js";
 
 export const CLIFF_MIN = 200;
-/** A program counts as "on" above this many dollars a year. */
-export const PROGRAM_END_MIN = 100;
+export { PROGRAM_END_MIN };
 // A program is named on a cliff only if its own loss is at least this share of the drop.
 const LOSS_SHARE_MIN = 0.2;
 

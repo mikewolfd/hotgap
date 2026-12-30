@@ -1,12 +1,8 @@
-import { provideData } from "@hotgap/core";
+import { provideData, SHARED_CIVIC_FILES } from "@hotgap/core";
 
 export type CivicDataSet = "calc" | "places" | "all";
 
-const calcFiles = [
-  "program-names.json", "reporting-rules.json", "local-offices.json", "unclaimed-rules.json",
-  "county-names.json", "state-defaults.json", "zip3-state.json", "zip5-county.json", "reach.json", "smi.json",
-];
-const allFiles = [...calcFiles, "state-empirical.json"];
+const allFiles = [...SHARED_CIVIC_FILES, "state-empirical.json"];
 const requests = new Map<string, Promise<boolean>>();
 
 async function loadFile(file: string, fetchImpl: typeof fetch): Promise<boolean> {
@@ -25,7 +21,7 @@ async function loadFile(file: string, fetchImpl: typeof fetch): Promise<boolean>
 
 /** Share in-flight requests as well as their results for the lifetime of the page. */
 export async function hydrateCivicData(set: CivicDataSet, fetchImpl: typeof fetch = fetch): Promise<Record<string, boolean>> {
-  const files = set === "calc" ? calcFiles : allFiles;
+  const files = set === "calc" ? SHARED_CIVIC_FILES : allFiles;
   const results = await Promise.all(files.map(async file => {
     let request = requests.get(file);
     if (!request) {

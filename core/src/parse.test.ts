@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseMultiPointResponse, parsePEResponse, PEParseError, PERSON_LEVEL_PROGRAMS } from "./parse.js";
-import { CASH_PROGRAMS } from "./types.js";
+import { ccdfCopayVariable } from "./ccdfBalanceBilling.js";
+import { CASH_PROGRAMS, PROGRAM_END_MIN } from "./types.js";
 
 // Recorded from policyengine-us 2.5.0 (fixtures/README.md). The household is
 // a CA single parent of a 5-year-old on a 101-point axis to $100k.
@@ -285,6 +286,47 @@ describe("the child-care bill (policy-data review R1)", () => {
     });
     return b;
   };
+
+  it.each(["CO", "DC", "MA", "ME", "NE", "NM", "OH", "OK", "RI", "WA", "WV"])(
+    "limits charges in %s to the copay only until the subsidy ends", state => {
+      const b = withBill(state, [4000, 0], [5553, 0]);
+      const stale = state === "ME" ? 1040 : state === "RI" ? 2450 : 2100;
+      Object.assign(b.result.spm_units.s, { [ccdfCopayVariable(state)!]: { "2026": [1200, stale] } });
+      const [on, off] = parsePEResponse(b, 2);
+      expect(on).toMatchObject({ childcareBill: 5200, balanceBillingSaved: 4400, netIncome: 45226 - 5200 });
+      expect(on.childcareBill! - on.programs.childcare).toBe(1200);
+      expect(off).toMatchObject({ childcareBill: 9600, netIncome: 45928 - 3169 - 9600 });
+      expect(off).not.toHaveProperty("balanceBillingSaved");
+    },
+  );
+
+  it("respects Colorado's lower native charge even without a copay and never subtracts it twice", () => {
+    const b = withBill("CO", [4000, 4000], [5553, 4000]);
+    Object.assign(b.result.spm_units.s, { childcare_expenses: { "2026": [800, 1200] } });
+    expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([4800, 5200]);
+    Object.assign(b.result.spm_units.s, { co_ccap_capped_parent_fee: { "2026": [1200, -1] } });
+    expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([4800, 4000]);
+  });
+
+  it("handles missing bill fields and the exact program activity boundary", () => {
+    const b = withBill("DC", [PROGRAM_END_MIN, PROGRAM_END_MIN + 1], [1653, 101]);
+    const spm = b.result.spm_units.s as Record<string, unknown>;
+    spm.dc_ccsp_copay = { "2026": 0 };
+    delete spm.childcare_expenses;
+    expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([9600, PROGRAM_END_MIN + 1]);
+    delete spm.spm_unit_pre_subsidy_childcare_expenses;
+    spm.childcare_expenses = { "2026": [9500, 9499] };
+    expect(parsePEResponse(b, 2)[1]).toMatchObject({ childcareBill: 101, balanceBillingSaved: 9499 });
+  });
+
+  it.each(["VA", "CA", "TX"])("keeps full tuition in %s despite a lower reported out-of-pocket cost", state => {
+    const b = withBill(state, [4000, 0], [5553, 0]);
+    Object.assign(b.result.spm_units.s, { childcare_expenses: { "2026": [100, 0] }, dc_ccsp_copay: { "2026": 0 } });
+    for (const p of parsePEResponse(b, 2)) {
+      expect(p.childcareBill).toBe(9600);
+      expect(p).not.toHaveProperty("balanceBillingSaved");
+    }
+  });
 
   it("charges the whole bill against a net income that holds the subsidy, in either kind of state", () => {
     // $8,850 of help against a $9,600 bill: the family pays $750 at $25,000
