@@ -18,6 +18,7 @@ export interface StoryRenderOptions {
   activeTileCode?: string;
   versionLagNote?: string;
   briefTeaser?: string;
+  briefTeaserMeta?: string;
   t?: BmTranslator;
 }
 
@@ -35,12 +36,16 @@ export function familyLabel(familyId: string, t: BmTranslator = bmT): string {
   return [a.married ? couple : t("setup.oneAdult"), children, ...extras].join(", ");
 }
 
-export function assumptions(familyId: string, status?: StoryStateRecord["ccdfModelStatus"], t: BmTranslator = bmT): string {
+export function assumptions(familyId: string, status?: StoryStateRecord["ccdfModelStatus"], t: BmTranslator = bmT, code?: string): string {
   const family = archetypeById(familyId);
   const pay = family.spouseWorks ? t("places.secondPay", { pay: money(archetypeSpousePay(family)) }) + " " : "";
-  if (!hasCare(familyId)) return pay + t("places.noCoverage");
+  if (!hasCare(familyId)) {
+    return pay + (family.childAges.length === 0
+      ? t("places.noCoverageNoKids", { married: family.married ? "yes" : "no" })
+      : t("places.noCoverage"));
+  }
   if (status === "entry_only_model_gap") return pay + t("places.newFamilies");
-  return pay + t("method.assumes");
+  return pay + t(code === "DC" ? "method.assumesDc" : "method.assumes");
 }
 
 export function rulesLine(meta: { rulesDate: string; modelVersion: string | null }, t: BmTranslator = bmT) {
@@ -64,7 +69,7 @@ export function publicStory(vm: StoryViewModel, t: BmTranslator = bmT, titleOver
   const title = renderMessage(titleOverride ?? finding.title, t);
   const where = shown.length ? listOf(shown.map(s => s.where)) : t("places.counties");
   const citationText = [t("brand.name") + ".", title, ...(title.includes(where) ? [] : [where + "."]), familyLabel(familyId, t) + ".",
-    assumptions(familyId, shown.length === 1 ? shown[0].ccdfModelStatus : undefined, t), rulesLine(provenance, t), provenance.canonicalHref].join(" ");
+    assumptions(familyId, shown.length === 1 ? shown[0].ccdfModelStatus : undefined, t, shown.length === 1 ? shown[0].code : undefined), rulesLine(provenance, t), provenance.canonicalHref].join(" ");
   return { ...vm, finding, provenance: { ...provenance, citationText } };
 }
 
@@ -296,7 +301,7 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
     <div class="bm-frame"><p class="bm-gains__key" aria-hidden="true">
       <span><span class="bm-gains__dot"></span> ${esc(t("places.keptAt", { pay: money(from) }))}</span>
       <span><span class="bm-gains__dot bm-gains__dot--after"></span> ${esc(t("places.afterKey", { pay: money(to) }))}</span>
-      <span>${esc(t("places.centsKey"))}</span><span class="bm-gains__row--loss"><span class="bm-gains__value">${esc(t("places.red"))}</span> ${esc(t("places.lossKey"))}</span>
+      <span>${esc(t("places.centsKey"))}</span><span class="bm-gains__row--loss"><span class="bm-gains__value">${esc(t("places.red"))}</span> ${esc(t("places.lossKey"))}</span>${when(gapCodes.size, `<span>${esc(t("places.entryGapLegend", { states: [...gapCodes].join(", ") }))}</span>`)}
     </p><div class="places-gains-axes" aria-hidden="true">${tickRow()}${tickRow(" places-gains-axis--second")}</div>
     <div class="bm-gains" id="raise-bars" role="img" aria-label="${esc(label)}">${each(rows, r =>
       `<span class="bm-gains__row${when(r.isLoss, " bm-gains__row--loss")}" data-state="${esc(r.code)}" style="--from:${pos(r.beforeMonthly)};--to:${pos(r.afterMonthly)}"><span>${esc(r.name)}${when(gapCodes.has(r.code), "*")}</span><span class="bm-gains__track">${trackGuides}<span class="bm-gains__span"></span><span class="bm-gains__dot"></span><span class="bm-gains__dot bm-gains__dot--after"></span></span><span class="bm-gains__amount">${esc(money(r.afterMonthly))}</span><span class="bm-gains__value">${esc(formatOfADollar(r.shareOfExtraDollar))}</span></span>`)}
@@ -469,7 +474,7 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
         return `<span class="bm-chart__name${cls} ${lineColor(n.position)}" style="--x:${n.x};--y:${n.y}">${esc(n.name)}</span>`;
       })}${pin}</div>
     </div>${payAxis(top, t)}
-    <p class="bm-caption">${esc(shown.map(s => s.where).join(" · "))}. ${esc(assumptions(vm.familyId, pair ? undefined : shown[0].ccdfModelStatus, t))} ${esc(rulesLine(vm.provenance, t))}</p>
+    <p class="bm-caption">${esc(shown.map(s => s.where).join(" · "))}. ${esc(assumptions(vm.familyId, pair ? undefined : shown[0].ccdfModelStatus, t, pair ? undefined : shown[0].code))} ${esc(rulesLine(vm.provenance, t))}</p>
     ${when(hasCare(vm.familyId), modelGap(shown, t))}</figure>`;
 }
 
@@ -520,9 +525,9 @@ export function tryItBand(href: string, t: BmTranslator) {
     <a class="bm-button" id="to-calculator" href="${esc(cleanTryIt(href))}">${esc(t("nav.tryWithYourPay"))}</a></section>`;
 }
 
-export function renderTakeAway(country: boolean, t: BmTranslator, includePrint = false): string {
+export function renderTakeAway(country: boolean, t: BmTranslator, includePrint = false, isDc = false): string {
   const first = includePrint
-    ? explainedButton("print-profile", t("places.printProfile"), t("places.printProfileNote"), "bm-button--primary")
+    ? explainedButton("print-profile", t(isDc ? "places.printProfileDc" : "places.printProfile"), t(isDc ? "places.printProfileNoteDc" : "places.printProfileNote"), "bm-button--primary")
     : explainedButton("save-image", t(country ? "places.saveMap" : "places.saveChart"), t("places.imageNote"), "bm-button--primary");
   return card(t("places.takeAwayTitle"), `<div class="bm-card__body"><div class="bm-grid places-takeaway-grid">
     ${first}
@@ -554,6 +559,6 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
     <div class="places-finding"><h1 class="bm-page-title">${esc(titleText)}</h1>
       <p class="places-summary">${esc(detailText)}</p>
       <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(showSingleCounty, ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p>
-      ${when(vm.mode === "single" && vm.shown[0], `<p class="places-no-print"><button type="button" class="bm-button bm-button--text places-brief-link places-brief-top-link" data-open-profile="1">${esc(opts.briefTeaser || t("places.seeFullBriefTop", { state: vm.shown[0]?.name ?? "" }))}</button></p>`)}${lag}</div>
+      ${when(vm.mode === "single" && vm.shown[0], `<p class="places-no-print places-brief-bar"><button type="button" class="bm-button bm-button--text places-brief-link places-brief-top-link" data-open-profile="1">${esc(opts.briefTeaser || t(vm.shown[0]?.code === "DC" ? "places.seeFullBriefActionDc" : "places.seeFullBriefAction", { state: vm.shown[0]?.name ?? "" }))}</button>${when(opts.briefTeaserMeta, `<span class="places-brief-meta">${esc(opts.briefTeaserMeta ?? "")}</span>`)}</p>`)}${lag}</div>
     ${pages}${take}<div>${tables}${method}</div>${tryItBand(opts.tryItHref, t)}</div>`;
 }

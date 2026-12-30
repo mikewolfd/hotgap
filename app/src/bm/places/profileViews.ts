@@ -92,8 +92,8 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     ? t("profile.bandDual", { line: money(fplAnnual), spouse: money(spousePay), from: money(lineAnnual), to: money(twiceAnnual) })
     : t("profile.band", { from: money(lineAnnual), to: money(twiceAnnual) });
   const heroAssumptions = [
-    assumptions(vm.familyId, vm.ccdfModelStatus, t),
-    vm.hasCareCapGap && vm.ccdfModelStatus === "entry_only_model_gap" ? t("places.careCapNote") : "",
+    assumptions(vm.familyId, vm.ccdfModelStatus, t, vm.code),
+    vm.hasCareCapGap && vm.ccdfModelStatus === "entry_only_model_gap" ? t(vm.code === "DC" ? "places.careCapNoteDc" : "places.careCapNote") : "",
   ].filter(Boolean).join(" ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept", { who: vm.hasKids ? "family" : "household" }))}</h2>
@@ -186,7 +186,9 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
         head: rendered.slice(0, -1).join(", "),
         last: rendered[rendered.length - 1],
       });
-    return t("profile.noDropsDetail", { items: joined });
+    return vm && !vm.hasKids && card.phaseHasMarketplace
+      ? t("profile.noDropsDetailNoKids", { items: joined, married: vm.familySize >= 2 ? "yes" : "no" })
+      : t("profile.noDropsDetail", { items: joined });
   })() : "";
   const detailText = card.answerDetail ? renderMessage(card.answerDetail, t) : phaseDetail;
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";
@@ -231,6 +233,6 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
     ${renderProfileFigure(vm, t)}
     <div class="bm-profile-grid">${each(vm.questions, q => renderProfileCard(q, t, vm))}</div>
     <p class="places-no-print"><a class="bm-button" id="see-all" href="${esc(all)}">${esc(t("places.seeEveryState"))}</a></p>
-    ${renderTakeAway(false, t, true)}
+    ${renderTakeAway(false, t, true, vm.code === "DC")}
     ${tryItBand(opts.tryItHref, t)}</div>`;
 }

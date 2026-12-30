@@ -56,6 +56,7 @@ export interface ProfileQuestionCard {
   answer: BmMessage | null;
   answerDetail?: BmMessage | null;
   phaseItems?: readonly BmMessage[];
+  phaseHasMarketplace?: boolean;
   rows: readonly ProfileBarRow[];
   callout?: ProfileCallout | null;
   notes: readonly BmMessage[];
@@ -214,8 +215,13 @@ function participation(code: string, empirical: StateEmpiricalRecord | null, t?:
   ];
   if (snap?.value === 100) notes.push({ key: "profile.snapCapNote",
     fallback: "USDA caps SNAP participation estimates at 100%, so 100% does not mean every qualifying person is enrolled." });
-  if (care?.value != null && care.status !== "not_yet") notes.push({ key: "profile.ccdfDenomNote",
-    fallback: "Child care share divides children served by all children meeting the income limit, including families who do not need paid care." });
+  if (care?.value != null && care.status !== "not_yet") {
+    notes.push({ key: "profile.ccdfDenomNote",
+      fallback: "Child care share divides children served by all children meeting the income limit, including families who do not need paid care." });
+  } else {
+    notes.push({ key: "profile.ccdfBudgetCapNote",
+      fallback: "Unlike SNAP and EITC, child care assistance is capped by annual budgets rather than guaranteed to every qualifying family; most qualifying families nationwide do not receive a slot." });
+  }
   return card(4, rows.some(row => row.status && row.status !== "not_yet") ? "partial" : "not_yet", rows, {
     callout, notes, missingNotes, citations: sources(empirical?.eitcParticipation, snap, care, co?.ccdfWaitlist, cost),
   });
@@ -265,7 +271,7 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
   if (below?.value != null && below.threshold.value !== null) {
     const span = below.sensitivityRange;
     rows.push(textRow(t?.("profile.shareBelow", { amount: money(below.threshold.value) }) ?? `Share earning below ${money(below.threshold.value)} (2× poverty line)`, percent(below.value),
-      span ? t?.("profile.sensitivity", { low: percent(span[0]), high: percent(span[1]) }) ?? `Conservative range from 5-percentile earnings brackets: ${percent(span[0])} to ${percent(span[1])}` : undefined));
+      span ? t?.("profile.sensitivity", { low: percent(span[0]), high: percent(span[1]) }) ?? `Rounded to 5-percentage-point Census earnings bands: ${percent(span[0])} to ${percent(span[1])}` : undefined));
   }
   const hasKids = kids > 0;
   notes.push({
@@ -340,11 +346,14 @@ function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: B
   };
 }
 
-function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord | null, t?: BmTranslator): ProfileQuestionCard {
+function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord | null, familyId: string, t?: BmTranslator): ProfileQuestionCard {
   const { points, code } = curve;
+  const family = archetypeById(familyId);
+  const hasKids = family.childAges.length > 0;
   const rows: ProfileBarRow[] = [];
   const compactK = (n: number) => `$${Math.round(n / 1000)}k`;
-  function add(label: string, who: string, has: (p: CurvePoint) => boolean, gapMode: "none" | "pre" | "post" = "none") {
+  function add(label: string, who: string, has: (p: CurvePoint) => boolean, gapMode: "none" | "pre" | "post" = "none",
+    opts: { adultOnlyInternalGap?: boolean; nonRefundableCtcPhaseout?: string | null } = {}) {
     const first = points.findIndex(has);
     const last = lastIndexMatching(points, has);
     if (last < 0) return;
@@ -376,35 +385,43 @@ function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord 
       }
       if (gapStart !== null && gapEnd !== null) covGaps.push({ from: gapStart, to: gapEnd });
     }
-    const gaps: { from: number; to: number }[] = [];
+    const gaps: { from: number; to: number; kidsCovered: boolean }[] = [];
     if (first >= 0 && last > first) {
       let gapStart: number | null = null;
       let gapEnd: number | null = null;
+      let allKidsCovered = true;
       for (let i = first + 1; i < last; i++) {
         if (!has(points[i])) {
-          if (gapStart === null) gapStart = points[i].earnings;
+          if (gapStart === null) { gapStart = points[i].earnings; allKidsCovered = true; }
           gapEnd = points[i].earnings;
+          if (childCoverageAt(points[i]) <= PROGRAM_END_MIN) allKidsCovered = false;
         } else if (gapStart !== null && gapEnd !== null) {
-          gaps.push({ from: gapStart, to: gapEnd });
+          gaps.push({ from: gapStart, to: gapEnd, kidsCovered: allKidsCovered });
           gapStart = gapEnd = null;
         }
       }
-      if (gapStart !== null && gapEnd !== null) gaps.push({ from: gapStart, to: gapEnd });
+      if (gapStart !== null && gapEnd !== null) gaps.push({ from: gapStart, to: gapEnd, kidsCovered: allKidsCovered });
     }
     const fmtSpan = (g: { from: number; to: number }) => g.from === g.to ? compactK(g.from) : `${compactK(g.from)}–${compactK(g.to)}`;
     const preGapText = covGaps.map(fmtSpan).join(", ");
     const gapsText = gaps.map(fmtSpan).join(", ");
+    const adultOnlyGap = !!opts.adultOnlyInternalGap && hasKids && gaps.length > 0 && gaps.every(g => g.kidsCovered);
     const nextPoint = points[last + 1];
     let value: string;
     if (nextPoint) {
       const end = money(nextPoint.earnings);
-      value = preGapText && gapsText
-        ? (t?.("profile.coverageGapEndAlso", { end, gap: preGapText, gaps: gapsText }) ?? `${end} (coverage gap ${preGapText}; also ${gapsText})`)
-        : preGapText
-        ? (t?.("profile.coverageGapEnd", { end, gap: preGapText }) ?? `${end} (coverage gap ${preGapText})`)
-        : gapsText
-        ? (t?.("profile.alsoGap", { end, gaps: gapsText }) ?? `${end} (also ${gapsText})`)
-        : end;
+      if (opts.nonRefundableCtcPhaseout) {
+        value = t?.("profile.nonRefundableCtcEnd", { end, phaseout: opts.nonRefundableCtcPhaseout })
+          ?? `${end} (refundable part; non-refundable Child Tax Credit continues in taxes to ${opts.nonRefundableCtcPhaseout})`;
+      } else {
+        value = preGapText && gapsText
+          ? (t?.("profile.coverageGapEndAlso", { end, gap: preGapText, gaps: gapsText }) ?? `${end} (coverage gap ${preGapText}; also ${gapsText})`)
+          : preGapText
+          ? (t?.("profile.coverageGapEnd", { end, gap: preGapText }) ?? `${end} (coverage gap ${preGapText})`)
+          : gapsText
+          ? (t?.(adultOnlyGap ? "profile.alsoGapAdult" : "profile.alsoGap", { end, gaps: gapsText }) ?? (adultOnlyGap ? `${end} (also ${gapsText}, adult-only plan)` : `${end} (also ${gapsText})`))
+          : end;
+      }
     } else {
       const top = money(curve.axisTop);
       value = preGapText && gapsText
@@ -412,30 +429,55 @@ function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord 
         : preGapText
         ? (t?.("profile.coverageGapAboveAxis", { axisTop: top, gap: preGapText }) ?? `Above ${top} (top of chart; coverage gap ${preGapText})`)
         : gapsText
-        ? (t?.("profile.aboveAxisAlso", { axisTop: top, gaps: gapsText }) ?? `Above ${top} (top of chart; also ${gapsText})`)
+        ? (t?.(adultOnlyGap ? "profile.aboveAxisAlsoAdult" : "profile.aboveAxisAlso", { axisTop: top, gaps: gapsText }) ?? (adultOnlyGap ? `Above ${top} (top of chart; also ${gapsText}, adult-only plan)` : `Above ${top} (top of chart; also ${gapsText})`))
         : (t?.("profile.aboveAxis", { axisTop: top }) ?? `Above ${top} (top of chart)`);
     }
     rows.push(textRow(label, value, who));
   }
   const isDc = code === "DC";
-  const universalMeals = lastIndexMatching(points, p => p.programs.schoolmeals > 0) === points.length - 1;
+  const lastMeals = points[points.length - 1].programs.schoolmeals ?? 0;
+  const peakMeals = Math.max(0, ...points.map(p => p.programs.schoolmeals ?? 0));
+  const universalFullMeals = lastMeals > 0 && lastMeals >= peakMeals * 0.9;
+  const universalBreakfastOnly = lastMeals > 0 && lastMeals < peakMeals * 0.9;
+  const hasStateCredits = points.some(p => (p.taxes ? p.taxes.stateRefundableCredits + p.taxes.localRefundableCredits : p.stateCredits ?? 0) > 0);
+  const nonRefundableCtcPhaseout = hasKids && (points[points.length - 1].totalCtc ?? 0) > 0
+    ? (family.married ? "$400k" : "$200k")
+    : null;
   add(helpLabel("care", t), t?.(isDc ? "profile.dcLimits" : "profile.stateLimits") ?? (isDc ? "District rules within federal limits" : "State rules within federal limits"), p => (p.programs.childcare ?? 0) > 0);
   add(t?.("profile.foodMoney") ?? "Food money (SNAP)", t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies"), p => p.programs.snap > 0);
-  add(
-    t?.("receipt.rows.schoolmeals") ?? "School meals",
-    universalMeals
-      ? (t?.(isDc ? "profile.dcLegislatures" : "profile.stateLaw") ?? (isDc ? "Congress and DC Council" : "Congress and state law"))
-      : (t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies")),
-    p => p.programs.schoolmeals > 0,
-  );
+  if (universalBreakfastOnly) {
+    const lunchEndPt = points.find(p => (p.programs.schoolmeals ?? 0) <= lastMeals + 1);
+    const lunchEnd = money(lunchEndPt?.earnings ?? curve.axisTop);
+    const axisTop = money(curve.axisTop);
+    const who = t?.(isDc ? "profile.dcLegislatures" : "profile.stateLaw") ?? (isDc ? "Congress and DC Council" : "Congress and state law");
+    const val = t?.("profile.schoolMealsBreakfastOnly", { lunchEnd, axisTop })
+      ?? `${lunchEnd} (free/reduced lunch; universal breakfast above ${axisTop})`;
+    rows.push(textRow(t?.("receipt.rows.schoolmeals") ?? "School meals", val, who));
+  } else {
+    add(
+      t?.("receipt.rows.schoolmeals") ?? "School meals",
+      universalFullMeals
+        ? (t?.(isDc ? "profile.dcLegislatures" : "profile.stateLaw") ?? (isDc ? "Congress and DC Council" : "Congress and state law"))
+        : (t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies")),
+      p => p.programs.schoolmeals > 0,
+    );
+  }
   add(t?.("receipt.rows.wic") ?? "WIC", t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies"), p => (p.programs.wic ?? 0) > 0);
-  add(helpLabel("credits", t), t?.(isDc ? "profile.dcLegislatures" : "profile.legislatures") ?? (isDc ? "Congress and DC Council" : "Congress and state legislatures"), p => help(p, "credits") > 0);
+  add(
+    helpLabel("credits", t),
+    !hasStateCredits
+      ? (t?.("profile.federalLaw") ?? "Federal law (Congress)")
+      : (t?.(isDc ? "profile.dcLegislatures" : "profile.legislature") ?? (isDc ? "Congress and DC Council" : "Congress and state legislature")),
+    p => help(p, "credits") > 0,
+    "none",
+    { nonRefundableCtcPhaseout },
+  );
   add(t?.("profile.assistance") ?? "Cash assistance", t?.(isDc ? "profile.dcFunding" : "profile.funding") ?? (isDc ? "District rules with federal funding" : "State rules with federal funding"), p => p.programs.tanf > 0);
   for (const { id, label, has } of coverage(code, t)) {
     const who = id === "premiums"
       ? (t?.("profile.federalLaw") ?? "Federal law (Congress)")
       : (t?.(isDc ? "profile.dcFederal" : "profile.federal") ?? (isDc ? "District and federal rules" : "State and federal rules"));
-    add(label, who, has, id === "premiums" ? "pre" : id === "adults" ? "post" : "none");
+    add(label, who, has, id === "premiums" ? "pre" : id === "adults" ? "post" : "none", { adultOnlyInternalGap: id === "premiums" });
   }
   return card(6, "partial", rows, {
     missingNotes: [missing(isDc ? "dcCostGap" : "costGap", isDc
@@ -525,12 +567,12 @@ export function buildStateProfileViewModel(input: {
       ? (careHelpDelta < 0
         ? (rampFromHours !== null
           ? { key: "profile.heroCareHoursGrossNoteWage", params: { amount: money(careBillIncrease), fromHours: rampFromHours, state: name, wage: wageLabel, fullTimePay: money(fullTimeAnnual), topWage: topWageLabel, risesAboveMin },
-            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage (to ${money(fullTimeAnnual)}/yr)${risesAboveMin === "yes" ? `; then hourly pay rises to ${topWageLabel}/hr` : ""}, adding ${money(careBillIncrease)}/mo in prorated child care costs.` }
+            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage (to ${money(fullTimeAnnual)}/yr, adding ${money(careBillIncrease)}/mo in prorated child care costs)${risesAboveMin === "yes" ? `; then hourly pay rises to ${topWageLabel}/hr` : ""}.` }
           : { key: "profile.heroCareHoursGrossNote", params: { amount: money(careBillIncrease) },
             fallback: `Includes ${money(careBillIncrease)}/mo more in child care costs as modeled hours rise to 40 hours/week.` })
         : (rampFromHours !== null
           ? { key: "profile.heroCareHoursNoteWage", params: { amount: money(netCareIncrease), fromHours: rampFromHours, state: name, wage: wageLabel, fullTimePay: money(fullTimeAnnual), topWage: topWageLabel, risesAboveMin },
-            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage (to ${money(fullTimeAnnual)}/yr)${risesAboveMin === "yes" ? `; then hourly pay rises to ${topWageLabel}/hr` : ""}, adding ${money(netCareIncrease)}/mo in prorated out-of-pocket child care.` }
+            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage (to ${money(fullTimeAnnual)}/yr, adding ${money(netCareIncrease)}/mo in prorated out-of-pocket child care)${risesAboveMin === "yes" ? `; then hourly pay rises to ${topWageLabel}/hr` : ""}.` }
           : { key: "profile.heroCareHoursNote", params: { amount: money(netCareIncrease) },
             fallback: `Includes ${money(netCareIncrease)}/mo more in out-of-pocket child care as modeled hours rise to 40 hours/week.` }))
       : null,
@@ -566,10 +608,13 @@ export function buildStateProfileViewModel(input: {
       });
     }
   }
+  const isDcProfile = code === "DC";
   if (hasCareCapGap) {
     enoughNotes.push({
-      key: "places.careCapNote",
-      fallback: "Assumes the family pays any gap between county market child care rates and the state's provider payment cap; participating providers that don't balance-bill charge only the state copay.",
+      key: isDcProfile ? "places.careCapNoteDc" : "places.careCapNote",
+      fallback: isDcProfile
+        ? "This model charges any gap between market child care rates and the District's provider payment cap; participating providers accepting the District rate charge only the District copay."
+        : "This model charges any gap between county market child care rates and the state's provider payment cap; where state rules bar balance-billing, participating providers charge only the state copay.",
     });
   }
   const abawdNote: BmMessage | null = !hasKids ? (() => {
@@ -623,17 +668,22 @@ export function buildStateProfileViewModel(input: {
         fallback: `Includes ${money(cashAtLo)}/mo in cash and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.` }
       : null)
     : headlineListsBreakdown
-    ? (foodAtLo > 0 && creditsAtLo > 0
-      ? { key: "profile.leftCashShortDetailBoth",
-        params: { food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent) },
-        fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` }
-      : foodAtLo > 0
-      ? { key: "profile.leftCashShortDetailFood",
-        params: { food: money(foodAtLo), amount: money(afterRent) },
-        fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month.` }
-      : { key: "profile.leftCashShortDetailCredits",
-        params: { credits: money(creditsAtLo), amount: money(afterRent) },
-        fallback: `Counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` })
+    ? ((): BmMessage => {
+      const careOopAtLo = checkCapGap(lo) ? Math.max(0, perMonth((lo.childcareBill ?? 0) - (lo.programs.childcare ?? 0))) : 0;
+      const hasCareCap = careOopAtLo > 0 ? "yes" : "no";
+      const careOop = money(careOopAtLo);
+      return foodAtLo > 0 && creditsAtLo > 0
+        ? { key: "profile.leftCashShortDetailBoth",
+          params: { food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent), hasCareCap, careOop },
+          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care above the provider cap)` : ""}.` }
+        : foodAtLo > 0
+        ? { key: "profile.leftCashShortDetailFood",
+          params: { food: money(foodAtLo), amount: money(afterRent), hasCareCap, careOop },
+          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care above the provider cap)` : ""}.` }
+        : { key: "profile.leftCashShortDetailCredits",
+          params: { credits: money(creditsAtLo), amount: money(afterRent), hasCareCap, careOop },
+          fallback: `Counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care above the provider cap)` : ""}.` };
+    })()
     : null;
   const enough = card(0, "partial", samples.map(p => {
     const keptNow = Math.max(0, kept(p));
@@ -683,6 +733,8 @@ export function buildStateProfileViewModel(input: {
   const climbRows = [{ label: t?.("profile.extra") ?? "Extra pay", change: extra }, ...changes.filter(m => m.change).sort((a, b) => a.change - b.change),
     { label: t?.("profile.netChange") ?? "Change in money kept", change: gain }];
   const careChanged = monthlyDelta(hi.childcareBill ?? 0, lo.childcareBill ?? 0) !== 0;
+  const fixedFullTimeGain = gain + netCareIncrease;
+  const showFixedCareGain = gain < 0 && careHelpDelta >= 0 && netCareIncrease > 0 && Math.abs(gain) - netCareIncrease <= 50;
   const climbCareNote: BmMessage | null = careChanged
     ? (rampFromHours !== null && careBillIncrease > 0
       ? {
@@ -692,8 +744,10 @@ export function buildStateProfileViewModel(input: {
           bill: money(careBillIncrease),
           hasNet: careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? "yes" : "no",
           net: money(netCareIncrease),
+          hasFixed: showFixedCareGain ? "yes" : "no",
+          fixed: money(fixedFullTimeGain),
         },
-        fallback: `Modeled work hours rise from about ${rampFromHours} to 40 hours/week here, adding ${money(careBillIncrease)}/mo in prorated child care costs${careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? ` (${money(netCareIncrease)}/mo net of the child care help change)` : ""}.`,
+        fallback: `Modeled work hours rise from about ${rampFromHours} to 40 hours/week here, adding ${money(careBillIncrease)}/mo in prorated child care costs${careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? ` (${money(netCareIncrease)}/mo net of the child care help change${showFixedCareGain ? `; at fixed full-time child care, the monthly change would be ${money(fixedFullTimeGain)}` : ""})` : ""}.`,
       }
       : { key: "profile.partTimeCareNote", fallback: "Child care cost rises as modeled work hours increase toward 40 hours/week." })
     : null;
@@ -735,19 +789,20 @@ export function buildStateProfileViewModel(input: {
       };
     });
   })() : [];
+  const phaseHasMarketplace = !drops.length && points.some(p => (p.programs.aca ?? 0) > PROGRAM_END_MIN);
   const ends = card(3, "known", drops.map(d => ({
     label: money(d.toAnnual), sublabel: d.causeLabel, amountText: money(-d.lossMonthly), segments: bar(d.lossMonthly, peak, "drop"),
     strong: true,
   })), { answer: drops.length
     ? { key: "profile.drops", params: { n: drops.length, who }, fallback: `${hasKids ? "The family" : "This household"} loses at least $100 a month at ${drops.length} ${drops.length === 1 ? "point" : "points"} as pay rises.` }
     : { key: "profile.noDrops", params: { who }, fallback: `${hasKids ? "The family" : "This household"} never loses $100 or more a month in a single pay increase shown here.` },
-  ...(phaseItems.length ? { phaseItems } : {}) });
+  ...(phaseItems.length ? { phaseItems, phaseHasMarketplace } : {}) });
   const figure = figureFor(curve, marked, t);
   const hasBhp = code in BHP_FALLBACK && points.some(isBhpPoint);
   return {
     code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, hasCareCapGap, hasBhp, abawdNote, ccdfModelStatus,
     reach, lead, figure,
-    questions: [enough, adds, climb, ends, participation(code, empirical, t), reachCard(curve, familyId, reach, empirical, t), decisions(curve, empirical, t)],
+    questions: [enough, adds, climb, ends, participation(code, empirical, t), reachCard(curve, familyId, reach, empirical, t), decisions(curve, empirical, familyId, t)],
     provenance: { rulesDate: rulesMeta.date, modelVersion: rulesMeta.version, reachVintage: reach?.vintage ?? null },
   };
 }

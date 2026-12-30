@@ -97,11 +97,13 @@ it("uses the selected pay range, one second line, permanent endpoints, and disti
   expect(renderStateChart(comparison)).toContain(`>${money(comparison.finding.leadMonthly)} more</span>`);
   expect(cmpHtml).toContain("places-compare-gap");
   expect(cmpHtml).toContain("$4,052/mo in Texas vs. $2,922/mo in Colorado.");
-  expect(cmpHtml.match(/don't balance-bill/g)).toHaveLength(1);
-  // National H1 drops the double-meaning * and places * only on NC* and WV*.
+  expect(cmpHtml).toContain("Texas has an adult health-coverage gap ($5k–$26k), while Colorado covers adults on Medicaid to $37k.");
+  expect(cmpHtml.match(/bar balance-billing/g)).toHaveLength(1);
+  // National H1 drops the double-meaning * and places * only on NC* and WV*, plus * legend in #raise key.
   const countryHtml = renderStoryMain(country, opts);
   expect(countryHtml).toContain("In 45 of 49 places, child care help ends in a sharp drop as pay rises.");
   expect(countryHtml).toContain("NC* and WV*");
+  expect(countryHtml).toContain("* Entry limit only (NC, WV)");
   expect(countryHtml).toContain("of 49 at continuing limits");
   expect(countryHtml).toContain("Each state is modeled in its largest county.");
   expect(countryHtml).not.toContain("Assumes they already have");
@@ -122,10 +124,18 @@ it("uses the selected pay range, one second line, permanent endpoints, and disti
 });
 
 it("shows entry limits only when the story counts child care help", () => {
-  for (const familyId of ["single-0", "married-0", "married-1", "married-2", "married-3", "single-2-nosub"]) {
+  for (const familyId of ["married-1", "married-2", "married-3", "single-2-nosub"]) {
     for (const states of [["NC"], ["NC", "WV"]]) {
       const html = renderStoryMain(story(states, familyId), opts);
       expect(html).toContain("No child care help");
+      expect(html).not.toContain("entry limit");
+    }
+  }
+  for (const [familyId, who] of [["single-0", "an adult age 30"], ["married-0", "two adults age 30"]] as const) {
+    for (const states of [["NC"], ["NC", "WV"]]) {
+      const html = renderStoryMain(story(states, familyId), opts);
+      expect(html).toContain(`Modeled for ${who} with no health plan through work.`);
+      expect(html).not.toContain("No child care help");
       expect(html).not.toContain("entry limit");
     }
   }

@@ -471,8 +471,21 @@
 }
 
 .places-root .places-brief-top-link {
-  padding-block: 0;
+  padding-block: var(--bm-space-1);
   font-size: var(--bm-size-figure);
+}
+
+.places-brief-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--bm-space-2);
+  font-size: var(--bm-size-figure);
+  line-height: 1.45;
+}
+
+.places-brief-meta {
+  color: var(--bm-text-soft);
 }
 
 .places-mark {

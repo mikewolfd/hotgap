@@ -64,7 +64,8 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 .calc-setup__cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24em), 1fr)); align-items: start; }
 .calc-setup .bm-row:has(.bm-field) { align-items: start; }
 .calc-setup__checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr)); gap: var(--bm-space-2); align-items: start; }
-.calc-medicare-gate {
+.calc-medicare-gate,
+.calc-spouse-pay {
   margin: var(--bm-space-2) 0 0;
   padding: var(--bm-space-3) 0 0;
   border: 0;
@@ -157,9 +158,13 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 .calc-gap-banner .bm-row {
   gap: 0 var(--bm-space-3);
 }
-.calc-page .calc-gap-banner .bm-button--text {
+.calc-page .calc-gap-banner .bm-button--text,
+.calc-page .calc-gap-verdict-help .bm-button--text {
   padding-block: 0;
   text-align: left;
+}
+.calc-gap-verdict-help {
+  margin-top: var(--bm-space-1);
 }
 .calc-report-group {
   margin: var(--bm-space-3) 0 var(--bm-space-1);

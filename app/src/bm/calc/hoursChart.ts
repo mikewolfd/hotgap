@@ -31,7 +31,9 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
   const placeBelow = now.nearSideMonthly !== null || (now.hours > best.hours && now.hours - best.hours <= 12 && y < 70) ||
     (avoidsDropHours !== null && now.hours > avoidsDropHours && y < 70);
   const toggle = `<label class="bm-choice calc-hours__overtime"><input class="bm-choice__input" id="hours-overtime" data-overtime-toggle="1" type="checkbox"${when(overtime, " checked")}>${esc(t("setup.overtimeLabel"))}</label>`;
-  const caveat = t(overtime ? "hours.footnoteOvertime" : "hours.footnote");
+  const ccdfNote = facts.meta.ccdfMode === "off" ? ""
+    : " " + t(facts.ccdfModelGap ? "hours.ccdfModeEntryGap" : facts.meta.ccdfMode === "continuing" ? "hours.ccdfModeContinuing" : "hours.ccdfModeNew");
+  const caveat = t(overtime ? "hours.footnoteOvertime" : "hours.footnote") + ccdfNote;
   const extraDotHours = avoidsDropHours ?? (facts.compared?.isHeavy ? heavyHours : null);
   const extraPoint = extraDotHours && extraDotHours !== now.hours ? points.find(p => p.hours === extraDotHours) : null;
   const extraDot = extraPoint

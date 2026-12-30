@@ -97,17 +97,24 @@ it("exposes every conditional field, including continuing rules, status years an
   const fields = new Set([...html.matchAll(/<(?:input|select) [^>]* name="([^"]+)"/g)].map(m => m[1]));
   expect([...fields].sort()).toEqual([
     "zip", "state", "countyFips", "married", "childCount", "childAges", "medicare-stop", "payAmount", "payUnit",
-    "hoursPerWeek", "heavyHours", "getsSnap", "getsChildcareSubsidy", "getsMedicaid", "getsWic", "getsHousing", "getsTanf",
-    "monthlyChildcare", "monthlyRent", "age", "spouseAge", "spouseAnnualEarnings", "childSupportMonthly",
+    "hoursPerWeek", "heavyHours", "spousePayAmount", "spousePayUnit", "getsSnap", "getsChildcareSubsidy", "getsMedicaid",
+    "getsWic", "getsHousing", "getsTanf", "monthlyChildcare", "monthlyRent", "age", "spouseAge", "childSupportMonthly",
     "unemploymentMonthly", "savings", "selfEmployed", "hasEmployerCoverage", "getsHeadStart", "getsEnergyAssistance",
     "heatInRent", "ccdfEnrolled", "youDisabled", "spouseDisabled", "childDisabled", "youStatus", "spouseStatus",
     "youYearsInUs", "spouseYearsInUs",
   ].sort());
-  // One extra count selector. Legacy earnings uses pay + year, continue-anyway lives on the stop card, and SSDI is screened in Card 2.
-  expect(fields.size + 2).toBe(Object.keys(HOUSEHOLD_FLAGS).length);
+  // Spouse pay lives in Card 3 (before Card 4), not duplicated inside More details, and includes a pay-period selector.
+  expect(html.indexOf('id="setup-spouse-earnings"')).toBeLessThan(html.indexOf("4. Help you get now"));
+  expect(html.match(/id="setup-spouse-earnings"/g)).toHaveLength(1);
+  expect(html).toContain('id="setup-spouse-unit"');
+  expect(html).toContain("Your pay before taxes (job changing, $)");
+  expect(html).toContain("Held steady while testing your raise");
+  // One extra count selector and spouse pay-period selector. Legacy earnings uses pay + year, continue-anyway lives on the stop card, and SSDI is screened in Card 2.
+  expect(fields.size + 1).toBe(Object.keys(HOUSEHOLD_FLAGS).length);
   expect(html).toContain("Full provider price before assistance");
   expect(render({ ...s, heavyHours: 50 })).toContain('id="setup-overtime"');
-  expect(render(emptySetup())).not.toMatch(/setup-(spouse-age|ccdf-enrolled|years-in-us|childcare|overtime)"/);
+  expect(render(emptySetup())).not.toMatch(/setup-(spouse-age|spouse-earnings|spouse-unit|ccdf-enrolled|years-in-us|childcare|overtime)"/);
+  expect(renderHouseholdSummary(setupFromFlags({ zip: "80903", married: true, kids: "3", pay: "19", "spouse-earnings": "30000" }))).toContain("spouse $30,000/yr");
 });
 
 it("associates submitted errors with invalid controls and escapes raw answers and messages", () => {

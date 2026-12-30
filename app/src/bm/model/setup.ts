@@ -1,6 +1,6 @@
 import {
   axisSpec, childcareMonthlyFor, countyName, DEFAULT_HOURS, fromAnnual, PAY_UNITS, rawAnswersFromFlags,
-  stateDefaults, stateDefaultsProvenance, validateAnswers, zipToCounty, zipToState,
+  stateDefaults, stateDefaultsProvenance, toAnnual, validateAnswers, zipToCounty, zipToState,
 } from "@hotgap/core";
 import type { HouseholdAnswers, HouseholdFlags, ImmigrationStatus, PayUnit, StateDefaults } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
@@ -59,6 +59,8 @@ export interface SetupState {
   spouseDisabled: boolean;
   childDisabled: boolean[];
   spouseAnnualEarnings: number;
+  spousePayAmount: string;
+  spousePayUnit: PayUnit;
   ssdiMonthly: number;
   childSupportMonthly: number;
   unemploymentMonthly: number;
@@ -104,7 +106,7 @@ export function emptySetup(): SetupState {
     getsSnap: false, getsChildcareSubsidy: false, ccdfEnrolled: false, getsMedicaid: false,
     getsWic: false, getsHousing: false, getsTanf: false, confirmedCurrentHelp: false,
     monthlyRent: null, monthlyChildcare: null, age: 30, spouseAge: null,
-    youDisabled: false, spouseDisabled: false, spouseAnnualEarnings: 0,
+    youDisabled: false, spouseDisabled: false, spouseAnnualEarnings: 0, spousePayAmount: "", spousePayUnit: "hour",
     ssdiMonthly: 0, childSupportMonthly: 0, unemploymentMonthly: 0, selfEmployed: false, savings: 0,
     youStatus: "citizen", spouseStatus: "citizen", youYearsInUs: null, spouseYearsInUs: null,
     getsHeadStart: false, getsEnergyAssistance: false, heatInRent: false, hasEmployerCoverage: false,
@@ -122,6 +124,14 @@ export function withChildCount(s: SetupState, childCount: number): SetupState {
 
 export function withChildcareSubsidy(s: SetupState, checked: boolean): SetupState {
   return { ...s, getsChildcareSubsidy: checked, ccdfEnrolled: checked };
+}
+
+export function spouseAnnualFrom(amount: string, unit: PayUnit): number {
+  const trimmed = amount.trim();
+  if (!trimmed) return 0;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) return NaN;
+  return Math.round(toAnnual({ amount: n, unit, hoursPerWeek: DEFAULT_HOURS }));
 }
 
 function defaultsFor(state: string): StateDefaults | null {
@@ -170,7 +180,10 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
     monthlyRent: numberOrNull(f.rent), monthlyChildcare: numberOrNull(f.childcare),
     age: Number(f.age ?? 30), spouseAge: f.married ? Number(f["spouse-age"] ?? 30) : null,
     youDisabled: !!f.disabled, spouseDisabled: !!f["spouse-disabled"],
-    spouseAnnualEarnings: Number(f["spouse-earnings"] ?? 0), ssdiMonthly: Number(f.ssdi ?? 0),
+    spouseAnnualEarnings: Number(f["spouse-earnings"] ?? 0),
+    spousePayAmount: f["spouse-earnings"] !== undefined && f["spouse-earnings"].trim() !== "" ? f["spouse-earnings"].trim() : "",
+    spousePayUnit: f["spouse-earnings"] !== undefined && f["spouse-earnings"].trim() !== "" ? "year" : "hour",
+    ssdiMonthly: Number(f.ssdi ?? 0),
     childSupportMonthly: Number(f["child-support"] ?? 0), unemploymentMonthly: Number(f.unemployment ?? 0),
     selfEmployed: !!f["self-employed"], savings: Number(f.savings ?? 0),
     youStatus: (f.status ?? "citizen") as ImmigrationStatus, spouseStatus: (f["spouse-status"] ?? "citizen") as ImmigrationStatus,
@@ -192,7 +205,8 @@ export function flagsFromSetup(s: SetupState): HouseholdFlags {
     flags.married = true;
     if (s.spouseAge !== null && s.spouseAge !== 30) flags["spouse-age"] = String(s.spouseAge);
     if (s.spouseDisabled) flags["spouse-disabled"] = true;
-    if (s.spouseAnnualEarnings !== 0) flags["spouse-earnings"] = String(s.spouseAnnualEarnings);
+    const spouseAnnual = s.spousePayAmount.trim() ? spouseAnnualFrom(s.spousePayAmount, s.spousePayUnit) : s.spouseAnnualEarnings;
+    if (Number.isFinite(spouseAnnual) && spouseAnnual !== 0) flags["spouse-earnings"] = String(spouseAnnual);
     if (s.spouseStatus !== "citizen") flags["spouse-status"] = s.spouseStatus;
     if (s.spouseYearsInUs !== null) flags["spouse-years-in-us"] = String(s.spouseYearsInUs);
   }
@@ -326,7 +340,7 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
     errors.push({ field: "heavyHours", message: { key: "setup.errors.heavyHoursRange",
       fallback: "Enter a heavy week longer than your usual week, up to 80 hours, or leave it blank." } });
   }
-  if (!validated.ok && !["annualEarnings", "childAges", "hoursPerWeek"].includes(validated.detail)) {
+  if (!validated.ok && !["annualEarnings", "childAges", "hoursPerWeek", "spouseAnnualEarnings"].includes(validated.detail)) {
     if (validated.detail === "state" || validated.detail === "countyFips" || validated.message.code !== "validate.field") {
       errors.push({ field: s.zip ? "zip" : "state", message: { key: "setup.errors.place", fallback: "Enter a 5-digit ZIP code or pick a state." } });
     } else if (validated.detail === "age" || validated.detail === "spouseAge") {
@@ -354,6 +368,15 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
     const unitSuffix = s.payUnit === "hour" ? "/hr" : `/${s.payUnit}`;
     errors.push({ field: "payAmount", message: { key: "setup.errors.payRange", params: { min: "$0", max, unit: s.payUnit, axisTop },
       fallback: `Enter pay between $0 and ${max}${unitSuffix}. This page covers yearly pay up to ${axisTop}.` } });
+  }
+  if (s.married) {
+    const spouseAnnual = s.spousePayAmount.trim() ? spouseAnnualFrom(s.spousePayAmount, s.spousePayUnit) : s.spouseAnnualEarnings;
+    if (!PAY_UNITS.includes(s.spousePayUnit) || !Number.isFinite(spouseAnnual) || spouseAnnual < 0 || spouseAnnual > 500_000) {
+      errors.push({ field: "spouseAnnualEarnings", message: {
+        key: "setup.errors.spousePayRange",
+        fallback: "Enter 0 or more for spouse's pay (up to $500,000 a year).",
+      } });
+    }
   }
   return validated.ok && errors.length === 0
     ? { ok: true, flags, answers: validated.value, provenance }

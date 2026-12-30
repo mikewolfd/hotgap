@@ -34,7 +34,8 @@ export function renderCompareStrip(facts: VerdictFacts, opts: { typedValue?: str
     </div><p class="bm-error" id="other-pay-error" role="alert">${esc(typedError)}</p></section>`;
 }
 
-export function renderVerdictBand({ headline }: VerdictFacts, t = bmT, separateHeavyCaveats = false): string {
+export function renderVerdictBand(facts: VerdictFacts, t = bmT, separateHeavyCaveats = false, extraHtml = ""): string {
+  const { headline } = facts;
   const tone = { good: "bm-band--good", bad: "bm-band--bad", warn: "bm-band--warn" }[headline.tone];
   const movedKeys = separateHeavyCaveats
     ? new Set(["verdict.heavyWithOvertime", "verdict.heavyStraightTime", "verdict.heavyFixedCare"])
@@ -42,7 +43,7 @@ export function renderVerdictBand({ headline }: VerdictFacts, t = bmT, separateH
   const detail = [headline.detail, ...headline.additionalDetails.filter(m => !movedKeys?.has(m.key))]
     .map(msg => renderMessage(msg, t)).join(" ");
   return `<div class="bm-band ${tone}"><div class="bm-band__body">
-    <h1 class="bm-band__title">${esc(renderMessage(headline.title, t))}</h1><p>${esc(detail)}</p></div></div>`;
+    <h1 class="bm-band__title">${esc(renderMessage(headline.title, t))}</h1><p>${esc(detail)}</p>${extraHtml}</div></div>`;
 }
 
 export function renderNotCountedBanner(facts: VerdictFacts, t = bmT, print = false, compact = false): string {
@@ -201,11 +202,14 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
   const isChangeRule = (rule: ReportingRuleItem) =>
     rule.program === "medicaid" || rule.program === "chip" || rule.program === "aca" || rule.program === "tanf" || rule.program === "ssi" || rule.program === "ssdi";
   const changeRules = rules.filter(isChangeRule);
-  const thresholdRules = rules.filter(r => !isChangeRule(r));
+  const noReportRules = rules.filter(r => !isChangeRule(r) && !!r.schoolmealsUniversal);
+  const thresholdRules = rules.filter(r => !isChangeRule(r) && !r.schoolmealsUniversal);
   const list = each(rules, renderRuleItem);
-  const groupedList = !print && changeRules.length > 0 && thresholdRules.length > 0
-    ? `<h3 class="calc-report-group">${esc(t("reports.groupChangeRules"))}</h3><ul class="bm-reports" role="list">${each(changeRules, renderRuleItem)}</ul>` +
-      `<h3 class="calc-report-group">${esc(t("reports.groupThresholdRules"))}</h3><ul class="bm-reports" role="list">${each(thresholdRules, renderRuleItem)}</ul>`
+  const groupCount = [changeRules, thresholdRules, noReportRules].filter(g => g.length > 0).length;
+  const groupedList = !print && groupCount > 1
+    ? (changeRules.length ? `<h3 class="calc-report-group">${esc(t("reports.groupChangeRules"))}</h3><ul class="bm-reports" role="list">${each(changeRules, renderRuleItem)}</ul>` : "") +
+      (thresholdRules.length ? `<h3 class="calc-report-group">${esc(t("reports.groupThresholdRules"))}</h3><ul class="bm-reports" role="list">${each(thresholdRules, renderRuleItem)}</ul>` : "") +
+      (noReportRules.length ? `<h3 class="calc-report-group">${esc(t("reports.groupNoReportRules"))}</h3><ul class="bm-reports" role="list">${each(noReportRules, renderRuleItem)}</ul>` : "")
     : when(list, `<ul class="bm-reports" role="list">${list}</ul>`);
   const floorNote = t("reports.federalFloorNote");
   const floor = rules.some(r => r.scope === "federal_floor") ? esc(neutralize ? neutralizeAnon(floorNote) : floorNote) : "";
@@ -389,8 +393,12 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
       ${trackHtml}
       <span class="bm-programs__value${when(off, " bm-programs__value--none")}">${twice(value, spoken)}</span></li>`;
   });
-  const legend = [["bm-legend__swatch--on", t("programs.legendOn", { who: who(facts) })],
-    ["bm-legend__swatch--off", t("programs.legendOff")], ["bm-legend__swatch--could", t("programs.legendCould")]];
+  const hasMappedCould = facts.programs.some(p => p.status === "could" && p.untilKnown !== false);
+  const legend = [
+    ["bm-legend__swatch--on", t("programs.legendOn", { who: who(facts) })],
+    ["bm-legend__swatch--off", t("programs.legendOff")],
+    ...(hasMappedCould ? [["bm-legend__swatch--could", t("programs.legendCould")]] : []),
+  ];
   return card(t("programs.title"), `<ul class="bm-programs" role="list">${rows}</ul>
     <p class="bm-card__footnote bm-legend" aria-hidden="true">${each(legend, ([style, text]) =>
       `<span class="bm-legend__item"><span class="bm-legend__swatch ${style}"></span>${esc(text)}</span>`)}</p>`,
@@ -530,10 +538,13 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
   const escapePoint = facts.compared?.isHeavy ? heavySafe : avoidsPoint;
   const escapePay = facts.compared?.isHeavy ? facts.compareOptions[0].detail : facts.compared?.label ?? "";
   const compareUpper = facts.compared?.snapshot.besideDrop?.stepToAnnual ?? facts.compared?.snapshot.annualPay ?? 0;
-  const gapHitsChildcare = !!facts.ccdfModelGap?.enrolled && !!facts.compared &&
-    facts.drops.some(d => d.isAhead && d.isChildcare && d.toAnnual <= compareUpper);
-  const prominentGap = gapHitsChildcare ? renderCcdfGapNotice(facts, t, false, true) : "";
-  const verdict = renderNotCountedBanner(facts, t) + prominentGap + renderVerdictBand(facts, t, heavyOvertime);
+  const crossesChildcareDrop = !!facts.compared && facts.drops.some(d => d.isAhead && d.isChildcare && d.toAnnual <= compareUpper);
+  const gapHitsChildcare = !!facts.ccdfModelGap?.enrolled && crossesChildcareDrop;
+  const askKey = facts.surface === "helper" ? "reports.askEachHelper" : "reports.askEach";
+  const mergedGapFooter = gapHitsChildcare
+    ? `<span class="calc-not-counted__help calc-gap-verdict-help">${officeLinks(facts.office, t, false, false, true, true)}</span><p class="bm-caption">${esc(t(askKey, { question: t("programs.ccdfModelGapQuestion") }))}</p>`
+    : "";
+  const verdict = renderNotCountedBanner(facts, t) + renderVerdictBand(facts, t, heavyOvertime, mergedGapFooter);
   const heavyBetter = facts.compared?.isHeavy ? facts.weeks?.heavyBetterPoint ?? null : null;
   const hasFixedCare = (facts.now.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
   const recoverIdx = facts.compareOptions.findIndex(o => o.label.key === "compare.keepsMoreAgain" && !o.active);
@@ -573,8 +584,10 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
   const heavyOvertimeBar = heavyOvertime
     ? `<div class="calc-overtime-bar"><label class="bm-choice"><input class="bm-choice__input" id="verdict-overtime" data-overtime-toggle="1" type="checkbox"${when(facts.meta.overtime, " checked")}>${esc(t("setup.overtimeLabel"))}</label>${when(heavyCareCaveat, `<p class="bm-caption">${esc(heavyCareCaveat ? renderMessage(heavyCareCaveat, t) : "")}</p>`)}</div>` : "";
   const newApplicantCliffNote = facts.meta.ccdfMode === "new_applicant" && !facts.ccdfModelGap && facts.compared &&
-    facts.headline.tone === "bad" && facts.drops.some(d => d.isAhead && d.isChildcare && d.toAnnual <= compareUpper)
-    ? `<div class="bm-notice calc-care-switch" role="note"><p>${esc(t("verdict.newApplicantCareNote"))}</p><button type="button" class="bm-button" id="enable-ccdf-enrolled">${esc(t("verdict.switchContinuingCare"))}</button></div>` : "";
+    facts.headline.tone === "bad" && crossesChildcareDrop
+    ? `<div class="bm-notice calc-care-switch" role="note"><p>${esc(t("verdict.newApplicantCareNote"))}</p><button type="button" class="bm-button" id="enable-ccdf-enrolled">${esc(t("verdict.switchContinuingCare"))}</button></div>`
+    : facts.ccdfModelGap && !facts.ccdfModelGap.enrolled && crossesChildcareDrop
+    ? `<div class="bm-notice" role="note"><p>${esc(t("verdict.newApplicantGapCareNote", { state: String(facts.ccdfModelGap.message.params?.state ?? facts.state), who: who(facts) }))}</p></div>` : "";
   if (!helper) {
     const moneyTitle = t("receipt.titleSelf"), dropsTitle = t("drops.title");
     // Long local names and two-answer headlines vary by household. Keep the

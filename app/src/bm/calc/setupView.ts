@@ -2,7 +2,7 @@ import {
   ccdfContinuingSupport, childcareMonthlyFor, DEFAULT_HOURS, FIPS_TO_USPS, IMMIGRATION_STATUSES, isLegacyCtCounty, PAY_UNITS, readData, type StateDefaults,
 } from "@hotgap/core";
 import { bmT, locale, withLang } from "../../lib/copy.js";
-import { payInUnit, shortList } from "../../lib/format.js";
+import { money, payInUnit, shortList } from "../../lib/format.js";
 import { countyWords, localProgramName, stateName } from "../../lib/names.js";
 import { renderMessage, type BmTranslator, type CalcSurface, type ProvenanceEntry, type SetupProvenance,
   type SetupState, type SetupValidationError } from "../model/index.js";
@@ -35,6 +35,7 @@ export function renderHouseholdSummary(s: SetupState, t = bmT): string {
     ages.length && t("places.children", { n: ages.length, ages: shortList(ages) }),
     s.payAmount && payInUnit(Number(s.payAmount), s.payUnit),
     s.payUnit === "hour" && `${s.hoursPerWeek ?? DEFAULT_HOURS}h`,
+    s.married && s.spouseAnnualEarnings > 0 && t("setup.spouseSummary", { amount: money(s.spouseAnnualEarnings) }),
   ].filter(Boolean).join(", "));
 }
 
@@ -82,7 +83,8 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const placeError = fieldError(s.zip ? "zip" : "state", "place");
   const input = (id: string, key: keyof SetupState, title: string, value: string | number | null,
     attrs = 'inputmode="numeric"', index?: number) => {
-    const error = key === "zip" ? placeError : fieldError(key, id, index);
+    const errorKey = key === "spousePayAmount" ? "spouseAnnualEarnings" : key;
+    const error = key === "zip" ? placeError : fieldError(errorKey, id, index);
     return `<label class="bm-field">${esc(title)}
       <input class="bm-field__input" id="setup-${id}" name="${key}" ${attrs} value="${esc(Number.isNaN(value) ? "" : value ?? "")}"${error.attrs}>
       ${key === "zip" ? "" : error.html}</label>`;
@@ -141,14 +143,22 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       `inputmode="numeric" placeholder="${esc(copy("kidAgePlaceholder"))}"`, i))) + caption(copy("kidsHint")) : "") + medicareGate);
   const hourly = s.payUnit === "hour";
   const showsOvertime = hourly && ((s.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (s.heavyHours !== null && s.heavyHours > 40));
+  const payLabelKey = s.married
+    ? (helper ? "payAmountLabelMarriedHelper" : "payAmountLabelMarried")
+    : "payAmountLabel";
+  const spousePayValue = s.spousePayAmount || (s.spouseAnnualEarnings > 0 ? String(s.spouseAnnualEarnings) : "");
+  const spousePayBlock = when(s.married, `<div class="calc-spouse-pay">${row(
+    input("spouse-earnings", "spousePayAmount", copy(helper ? "spousePayLabelHelper" : "spousePayLabel"), spousePayValue, decimal + ' placeholder="0"'),
+    select("spouse-unit", "spousePayUnit", copy("payUnitLabel"), PAY_UNITS.map(code => ({ code, name: copy("units." + code) }))),
+  )}${caption(copy(helper ? "spousePayHintHelper" : "spousePayHint"))}</div>`);
   const pay = question("q4Title", row(
-    input("pay", "payAmount", copy("payAmountLabel"), s.payAmount, decimal),
+    input("pay", "payAmount", copy(payLabelKey), s.payAmount, decimal),
     select("unit", "payUnit", copy("payUnitLabel"), PAY_UNITS.map(code => ({ code, name: copy("units." + code) }))),
   ) + when(blankLanding, caption(copy("payRaiseHint"))) + (hourly || s.hoursPerWeek !== null ? row(
     input("hours", "hoursPerWeek", copy("hoursLabel"), s.hoursPerWeek ?? DEFAULT_HOURS, decimal),
     when(hourly, input("heavy-hours", "heavyHours", copy("heavyHoursLabel"), s.heavyHours)),
   ) + when(showsOvertime, check("overtime", "overtime", copy("overtimeLabel")))
-    + basis("hours") + when(hourly, caption(copy(helper ? "heavyHoursHintHelper" : "heavyHoursHint"))) : ""));
+    + basis("hours") + when(hourly, caption(copy(helper ? "heavyHoursHintHelper" : "heavyHoursHint"))) : "") + spousePayBlock);
   const local = (key: string, program: string) => s.state
     ? t("setup." + key, { name: localProgramName(s.state, program, lang) })
     : copy(key + "Generic");
@@ -188,8 +198,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     <div class="bm-drawer__body"><div class="bm-grid">
       ${counties.length ? select("county", "countyFips", t("setup.county"), counties) : ""}
       ${input("age", "age", more(helper ? "ageHelper" : "age"), s.age)}
-      ${s.married ? input("spouse-age", "spouseAge", more("spouseAge"), s.spouseAge ?? 30)
-        + input("spouse-earnings", "spouseAnnualEarnings", more("spousePay"), s.spouseAnnualEarnings, decimal) : ""}
+      ${s.married ? input("spouse-age", "spouseAge", more("spouseAge"), s.spouseAge ?? 30) : ""}
       ${input("child-support", "childSupportMonthly", more("childSupport"), s.childSupportMonthly, decimal)}
       ${input("unemployment", "unemploymentMonthly", more("unemployment"), s.unemploymentMonthly, decimal)}
       ${input("savings", "savings", more("savings"), s.savings, decimal)}

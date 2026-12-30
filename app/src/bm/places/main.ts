@@ -221,6 +221,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
         }
         story = vm;
         let briefTeaser: string | undefined;
+        let briefTeaserMeta: string | undefined;
         if (vm.mode === "single" && curves[0]) {
           const profile = buildStateProfileViewModel({
             curve: curves[0], familyId: next.family, monthlyRent: stateDefaults(curves[0].code).monthlyRent,
@@ -233,6 +234,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
           const share = loPt && hiPt && profile.twiceAnnual > profile.lineAnnual
             ? (hiPt.netIncome - loPt.netIncome) / (profile.twiceAnnual - profile.lineAnnual)
             : null;
+          const hasHoursRamp = !!profile.lead.careHoursNote;
           const parts: string[] = [];
           if (share !== null) {
             parts.push(bmT("places.briefTeaserClimb", {
@@ -240,6 +242,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
               amount: formatOfADollar(Math.abs(share)),
               from: `$${Math.round(profile.lineAnnual / 1000)}k`,
               to: `$${Math.round(profile.twiceAnnual / 1000)}k`,
+              ramp: hasHoursRamp ? "yes" : "no",
             }));
           }
           if (hasCare(next.family) && emp?.ccdfTakeUp.value != null) {
@@ -249,11 +252,12 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
             const millions = Math.round(emp.ccdfWaitlistCost.value / 1_000_000);
             parts.push(bmT("places.briefTeaserWaitlist", { amount: `$${millions}M` }));
           }
+          briefTeaser = bmT(curves[0].code === "DC" ? "places.seeFullBriefActionDc" : "places.seeFullBriefAction", { state: curves[0].name });
           if (parts.length) {
-            briefTeaser = bmT("places.seeFullBriefData", { state: curves[0].name, highlights: parts.join(", ") });
+            briefTeaserMeta = bmT("places.seeFullBriefHighlights", { highlights: parts.join(", ") });
           }
         }
-        main.innerHTML = renderStoryMain(vm, { hrefForStates, tryItHref, activeTileCode, versionLagNote, briefTeaser });
+        main.innerHTML = renderStoryMain(vm, { hrefForStates, tryItHref, activeTileCode, versionLagNote, briefTeaser, briefTeaserMeta });
         title = renderMessage(vm.finding.title, bmT);
       }
       for (const id of open) main.querySelector("details#" + id)?.setAttribute("open", "");

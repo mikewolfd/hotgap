@@ -420,15 +420,43 @@ it("supports 1.5x overtime, splits cash vs food aid when divergent, and reconcil
     setup: setupFromFlags({ state: "NC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true, "ccdf-enrolled": true }),
     pick: { kind: "pay", amount: 27 },
   });
-  expect(ncEnrolled.headline.title.fallback).toContain("Under North Carolina's entry limit");
+  expect(ncEnrolled.headline.title.fallback).toContain("Check North Carolina's continuing child care limit before deciding on $27/hr");
   expect(ncEnrolled.headline.title.fallback).not.toContain("new-applicant limit");
+  expect(ncEnrolled.headline.tone).toBe("warn");
+  expect(ncEnrolled.headline.detail.fallback).toContain("entry limit for new applicants");
   const ncDetails = ncEnrolled.headline.additionalDetails.map(m => m.fallback);
-  const cashIdx = ncDetails.findIndex(s => s.includes("Monthly cash for rent and bills"));
-  const gapIdx = ncDetails.findIndex(s => s.includes("If continuing child care covers this pay"));
-  expect(cashIdx).toBeGreaterThanOrEqual(0);
-  expect(gapIdx).toBeGreaterThan(cashIdx);
-  expect(ncDetails[gapIdx]).toContain("Food and Nutrition Services");
-  expect(ncDetails[gapIdx]).not.toContain("SNAP");
+  expect(ncDetails[0]).toContain("Enrolled families can earn more; if continuing child care covers this pay");
+  expect(ncDetails[0]).toContain("Food and Nutrition Services");
+  expect(ncDetails[0]).not.toContain("SNAP");
+  // Medicare bypass uses warn tone and "rules and income" wording.
+  const bypassed = buildVerdictFacts({
+    ...args,
+    setup: { ...baseSetup, medicareStop: true, continueAnyway: true },
+  });
+  expect(bypassed.headline.tone).toBe("warn");
+  // Refundable CTC ladder notes non-refundable continuation to $200k.
+  expect(raise.programs.find(p => p.programId === "ctc")?.note.fallback).toContain("non-refundable CTC continues in Taxes to $200k");
+  // Universal breakfast-only states (AR, DC, DE, PA) NEVER show full universal school meals reporting copy — even on a live high-spouse-pay curve with constant $371 breakfast.
+  const dcRaise = buildVerdictFacts({
+    ...example("DC", 18.27 * 2080, "single-2"),
+    setup: setupFromFlags({ state: "DC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true, "ccdf-enrolled": true }),
+    pick: { kind: "pay", amount: 20.27 },
+  });
+  expect(dcRaise.reportingRules.find(r => r.program === "schoolmeals")?.schoolmealsUniversal).not.toBe(true);
+  const dcHighSpouseSetup = setupFromFlags({ state: "DC", married: true, kids: "3,7", pay: "18.27", hours: "40", "spouse-earnings": "65000" });
+  const dcBase = example("DC", 18.27 * 2080, "single-2");
+  const dcConstBreakfastPts = dcBase.evaluation.curve.points.map(p => ({ ...p, programs: { ...p.programs, schoolmeals: 371 } }));
+  const dcHighSpouseEval = evaluateCurve(
+    { ...dcBase.evaluation.answers, married: true, spouseAnnualEarnings: 65000 },
+    { year: "2026", currentEarnings: 18.27 * 2080, points: dcConstBreakfastPts },
+    "live",
+  );
+  const dcHighSpouseFacts = buildVerdictFacts({
+    setup: dcHighSpouseSetup, surface: "citizen", evaluation: dcHighSpouseEval, pick: { kind: "pay", amount: 20.27 },
+  });
+  expect(dcHighSpouseFacts.reportingRules.find(r => r.program === "schoolmeals")?.schoolmealsUniversal).toBe(false);
+  // Full universal meals state (CO) marks schoolmealsUniversal = true.
+  expect(raise.reportingRules.find(r => r.program === "schoolmeals")?.schoolmealsUniversal).toBe(true);
   // Now CO enrolled splits net child care deduction and updates plateau hint accurately.
   const coNow = buildVerdictFacts({ ...args, setup: { ...baseSetup, ccdfEnrolled: true } });
   expect(coNow.headline.detail.key).toBe("verdict.nowAverageSplitCare");

@@ -17,7 +17,7 @@ import { watchScrollEdges } from "../../lib/scroll.js";
 import { loadSummary } from "../../lib/summary.js";
 import {
   buildBlankCalcHref, buildCalcHref, buildVerdictFacts, emptySetup, isCompleteUrlFlags, parseCalcUrl, renderMessage,
-  setupFromFlags, setupProvenance, validateSetup, withChildCount, withChildcareSubsidy,
+  setupFromFlags, setupProvenance, spouseAnnualFrom, validateSetup, withChildCount, withChildcareSubsidy,
   type CalcSurface, type ComparePick, type SetupState, type SetupValidationError, type VerdictFacts,
 } from "../model/index.js";
 import { renderHandout } from "./handout.js";
@@ -99,7 +99,14 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     case "spouseYearsInUs": s[name] = n; break;
     case "age":
     case "spouseAge": s[name] = n ?? NaN; break;
+    case "spousePayAmount":
+      return { ...s, spousePayAmount: value, spouseAnnualEarnings: spouseAnnualFrom(value, s.spousePayUnit) };
+    case "spousePayUnit": {
+      const unit = value as PayUnit;
+      return { ...s, spousePayUnit: unit, spouseAnnualEarnings: spouseAnnualFrom(s.spousePayAmount, unit) };
+    }
     case "spouseAnnualEarnings":
+      return { ...s, spouseAnnualEarnings: n ?? 0, spousePayAmount: value, spousePayUnit: "year" };
     case "childSupportMonthly":
     case "unemploymentMonthly":
     case "ssdiMonthly":
@@ -206,7 +213,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     byId("compare")?.remove();
     content.replaceChildren();
     handout.replaceChildren();
-    footer.setSummary(null);
+    footer.setSummary(summary);
     body.dataset.print = "view";
   }
 
@@ -621,6 +628,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       return;
     }
     summary = meta;
+    if (!facts) footer.setSummary(summary);
     if (!userTouched) setup = { ...setupFromFlags(url.flags, defaultsFor), overtime: url.overtime };
     else if (setup.zip || setup.state) {
       const state = setup.state || zipToState(setup.zip) || "";

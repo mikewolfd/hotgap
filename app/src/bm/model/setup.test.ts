@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { buildPEPayload, childcareMonthlyFor, HOUSEHOLD_FLAGS, stateDefaults, validateAnswers, type HouseholdFlags } from "@hotgap/core";
 import { buildCalcHref, parseCalcUrl } from "./url.js";
-import { emptySetup, flagsFromSetup, isCompleteUrlFlags, setupFromFlags, validateSetup, withChildCount, withChildcareSubsidy } from "./setup.js";
+import { emptySetup, flagsFromSetup, isCompleteUrlFlags, setupFromFlags, spouseAnnualFrom, validateSetup, withChildCount, withChildcareSubsidy } from "./setup.js";
 
 it("requires each age, a Medicare answer and confirmation of current help", () => {
   const draft = withChildCount({ ...emptySetup(), zip: "80903", payAmount: "18.27" }, 2);
@@ -87,4 +87,25 @@ it("shares only entered costs and hours while evaluating the same defaults after
   expect(v.flags).not.toHaveProperty("childcare");
   expect(v.answers).toMatchObject({ monthlyRent: defaults.monthlyRent, monthlyChildcare: childcare });
   expect(validateSetup(setupFromFlags(v.flags)).provenance).toEqual(v.provenance);
+});
+
+it("converts spouse pay across pay periods and validates spouse pay bounds", () => {
+  expect(spouseAnnualFrom("", "hour")).toBe(0);
+  expect(spouseAnnualFrom("18", "hour")).toBe(37440);
+  expect(spouseAnnualFrom("600", "week")).toBe(31200);
+  expect(spouseAnnualFrom("2500", "month")).toBe(30000);
+  expect(spouseAnnualFrom("32000", "year")).toBe(32000);
+  expect(Number.isNaN(spouseAnnualFrom("-5", "hour"))).toBe(true);
+  const marriedHourly = {
+    ...setupFromFlags({ state: "CO", married: true, kids: "3,7", pay: "19", hours: "40" }),
+    spousePayAmount: "18", spousePayUnit: "hour" as const, spouseAnnualEarnings: 37440,
+  };
+  expect(flagsFromSetup(marriedHourly)["spouse-earnings"]).toBe("37440");
+  const valid = validateSetup(marriedHourly);
+  expect(valid.ok && valid.answers.spouseAnnualEarnings).toBe(37440);
+  const bad = validateSetup({ ...marriedHourly, spousePayAmount: "-10", spouseAnnualEarnings: NaN });
+  expect(!bad.ok && bad.errors.some(e => e.field === "spouseAnnualEarnings")).toBe(true);
+  const hydrated = setupFromFlags({ state: "CO", married: true, kids: "3,7", pay: "19", "spouse-earnings": "25000" });
+  expect(hydrated.spousePayAmount).toBe("25000");
+  expect(hydrated.spousePayUnit).toBe("year");
 });

@@ -1,6 +1,7 @@
 import {
-  answersFor, archetypeById, archetypeSpousePay, CASH_PROGRAMS, ccdfContinuingSupport, countyName, evaluateCurve, loadStateFile,
-  readData, STATE_NAMES, stateDefaults, stateDefaultsProvenance, type StateFileJson, type TaxBreakdown,
+  answersFor, archetypeById, archetypeSpousePay, CASH_PROGRAMS, ccdfContinuingSupport, countyName, evaluateCurve,
+  heldByAdults, loadStateFile, PROGRAM_END_MIN, readData, STATE_NAMES, stateDefaults, stateDefaultsProvenance,
+  type StateFileJson, type TaxBreakdown,
 } from "@hotgap/core";
 import { lastIndexMatching, money, renderMessage } from "./index.js";
 import { leadingChange, secondaryDropChange } from "./facts.js";
@@ -348,9 +349,32 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, spousePay = 
   const noStateIncomeTaxA = hasTaxesA && a.points.every(p => (p.taxes?.stateIncomeTax ?? 0) === 0);
   const stateTaxB = pointB.taxes?.stateIncomeTax ?? null;
   const noTaxLeader = noStateIncomeTaxA && stateTaxB !== null && stateTaxB > 0;
-  const taxNote = noTaxLeader
-    ? (t?.("places.pairNoStateIncomeTax", { state: a.name }) ?? ` ${a.name} also has no state income tax.`)
+  const taxNoteEn = noTaxLeader ? ` ${a.name} also has no state income tax.` : "";
+  const taxNote = noTaxLeader ? (t?.("places.pairNoStateIncomeTax", { state: a.name }) ?? taxNoteEn) : "";
+  const covGapSpan = (s: StoryStateRecord) => {
+    const first = s.points.find(p => p.coverageGap);
+    if (!first) return null;
+    const lastIdx = lastIndexMatching(s.points, p => !!p.coverageGap);
+    const last = s.points[lastIdx];
+    const k = (n: number) => `$${Math.round(n / 1000)}k`;
+    return first.earnings === last.earnings ? k(first.earnings) : `${k(first.earnings)}–${k(last.earnings)}`;
+  };
+  const gapSpanA = covGapSpan(a), gapSpanB = covGapSpan(b);
+  const gapInfo = (gapSpanA && !gapSpanB) || (gapSpanB && !gapSpanA)
+    ? (() => {
+      const gapState = gapSpanA ? a : b;
+      const expState = gapSpanA ? b : a;
+      const gapSpan = gapSpanA ?? gapSpanB!;
+      const lastMedIdx = lastIndexMatching(expState.points, p => heldByAdults(p, "medicaid") > PROGRAM_END_MIN);
+      const medEnd = lastMedIdx >= 0 ? `$${Math.round(expState.points[lastMedIdx].earnings / 1000)}k` : null;
+      if (!medEnd) return null;
+      return { gapState: gapState.name, gapSpan, expState: expState.name, medEnd };
+    })()
+    : null;
+  const gapNoteEn = gapInfo
+    ? ` ${gapInfo.gapState} has an adult health-coverage gap (${gapInfo.gapSpan}), while ${gapInfo.expState} covers adults on Medicaid to ${gapInfo.medEnd}.`
     : "";
+  const gapNote = gapInfo ? (t?.("places.pairCoverageGap", gapInfo) ?? gapNoteEn) : "";
   const finding: StoryViewModel["finding"] = {
     aheadCode: lead ? a.code : null, behindCode: lead ? b.code : null, leadMonthly: lead,
     title: { key: lead ? (noCarePair ? "places.pairLeadNoCare" : "places.pairLead") : "places.pairSame",
@@ -359,20 +383,20 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, spousePay = 
         ? `At ${money(pay)} a year, this family keeps ${money(lead)} more each month in ${a.name} than in ${b.name} (before rent${noCarePair ? "" : ", with child care help"}).`
         : `Before rent, this family keeps about the same each month in ${a.name} and ${b.name} at ${money(pay)} a year.` },
     detail: noCarePair
-      ? { key: "places.pairMonthly", params: { first: a.name, second: b.name, a: money(monthly(a, pay)), b: money(monthly(b, pay)) },
-      fallback: `The family keeps ${money(monthly(a, pay))} a month in ${a.name} and ${money(monthly(b, pay))} in ${b.name}.` }
+      ? { key: "places.pairMonthly", params: { first: a.name, second: b.name, a: money(monthly(a, pay)), b: money(monthly(b, pay)), gapNote },
+      fallback: `The family keeps ${money(monthly(a, pay))} a month in ${a.name} and ${money(monthly(b, pay))} in ${b.name}.${gapNoteEn}` }
       : whyAheadCare
       ? { key: "places.pairCareMarketAndEnds",
         params: {
           first: a.name, second: b.name, monthlyA: money(monthly(a, pay)), monthlyB: money(monthly(b, pay)),
           a: money(expense(a)), b: money(expense(b)),
           billA: money(billA), billB: money(billB), capGapA: capGapA ? "yes" : "no", capGapB: capGapB ? "yes" : "no",
-          taxNote,
+          taxNote, gapNote,
           firstEnd: renderMessage(endingWords(a), t), secondEnd: renderMessage(endingWords(b), t),
         },
-        fallback: `${money(monthly(a, pay))}/mo in ${a.name} vs. ${money(monthly(b, pay))}/mo in ${b.name}. Child care after help is modeled at ${money(expense(a))}/mo in ${a.name} (of ${money(billA)} market rate${capGapA ? ", including any gap above the state payment cap" : ""}) and ${money(expense(b))}/mo in ${b.name} (of ${money(billB)} market rate${capGapB ? ", including any gap above the state payment cap" : ""}). Help ${endingWords(a).fallback} in ${a.name}; it ${endingWords(b).fallback} in ${b.name}.${taxNote}` }
-      : { key: "places.pairEnds", params: { first: a.name, second: b.name, monthlyA: money(monthly(a, pay)), monthlyB: money(monthly(b, pay)), a: renderMessage(endingWords(a), t), b: renderMessage(endingWords(b), t) },
-      fallback: `${money(monthly(a, pay))}/mo in ${a.name} vs. ${money(monthly(b, pay))}/mo in ${b.name}. In ${a.name}, child care help ${endingWords(a).fallback}. In ${b.name}, it ${endingWords(b).fallback}.` },
+        fallback: `${money(monthly(a, pay))}/mo in ${a.name} vs. ${money(monthly(b, pay))}/mo in ${b.name}. Child care after help is modeled at ${money(expense(a))}/mo in ${a.name} (of ${money(billA)} market rate${capGapA ? ", including any modeled gap above the state payment cap" : ""}) and ${money(expense(b))}/mo in ${b.name} (of ${money(billB)} market rate${capGapB ? ", including any modeled gap above the state payment cap" : ""}). Help ${endingWords(a).fallback} in ${a.name}; it ${endingWords(b).fallback} in ${b.name}.${taxNoteEn}${gapNoteEn}` }
+      : { key: "places.pairEnds", params: { first: a.name, second: b.name, monthlyA: money(monthly(a, pay)), monthlyB: money(monthly(b, pay)), a: renderMessage(endingWords(a), t), b: renderMessage(endingWords(b), t), gapNote },
+      fallback: `${money(monthly(a, pay))}/mo in ${a.name} vs. ${money(monthly(b, pay))}/mo in ${b.name}. In ${a.name}, child care help ${endingWords(a).fallback}. In ${b.name}, it ${endingWords(b).fallback}.${gapNoteEn}` },
   };
   return { finding, pairNotes: { whyAheadCare: null, changesOverAt } };
 }

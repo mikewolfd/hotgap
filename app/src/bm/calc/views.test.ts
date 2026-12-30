@@ -95,16 +95,22 @@ it("keeps the default citizen answer including summary labels and one offer unde
   expect(ncHtml).toContain("(entry limit)");
   expect(ncHtml.indexOf('class="bm-notice"')).toBeLessThan(ncHtml.indexOf('<figure class="bm-card bm-chart'));
   expect(renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": true }, { pick: { kind: "pay", amount: 27 } }).facts)).toContain("cutoff (entry limit):");
-  // Real cliffs surface Past the drop inside the action strip with aligned lower bound; enrolled NC gap omits it.
+  // Real cliffs surface Past the drop inside the action strip with aligned lower bound; enrolled NC gap merges into one decision-led amber card.
   const ncNewCliff = renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": false, "no-wic": true, "no-tanf": true }, { pick: { kind: "pay", amount: 27 } }).facts);
   expect(ncNewCliff).toContain('id="jump-recover"');
   expect(ncNewCliff).toContain("($53k–$55k)");
+  expect(ncNewCliff).toContain("Already receiving child care help?");
   const ncEnrolledCliff = renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": true, "no-wic": true, "no-tanf": true }, { pick: { kind: "pay", amount: 27 } }).facts);
   expect(ncEnrolledCliff).not.toContain('id="jump-recover"');
-  // Universal school meals states (e.g. CO) show universal reporting copy instead of "when do we apply again?", including on anonymous handouts.
+  expect(ncEnrolledCliff).toContain("Check North Carolina's continuing child care limit before deciding on $27/hr");
+  expect(ncEnrolledCliff).not.toContain("calc-gap-banner");
+  expect(ncEnrolledCliff).toContain("calc-gap-verdict-help");
+  // Universal school meals states (e.g. CO) move school meals to "No income report needed" and clarify participating public schools.
   const coRaise = renderCalculatorMain(example({ state: "CO" }, { pick: { kind: "pay", amount: 20.27 } }).facts);
-  expect(coRaise).toContain("Free in public schools (no income report)");
-  expect(coRaise).toContain("Public-school meals stay free here regardless of income.");
+  expect(coRaise).toContain("No income report needed");
+  expect(coRaise).toContain("Free in participating public schools");
+  expect(coRaise).toContain("Meals stay free at participating public schools here regardless of income.");
+  expect(coRaise).toContain("Federal FY2026 85% state median income table");
   expect(coRaise).not.toContain("Will our meal benefits last through this school year");
   const coHigh = example({ state: "CO", pay: "55", "childcare-subsidy": false, "no-snap": true, "no-medicaid": true, "no-tanf": true }, { surface: "helper", pick: { kind: "pay", amount: 60 }, anonymousHandout: true });
   const coAnonHandout = renderHandout(coHigh.facts, coHigh.setup);
@@ -114,6 +120,13 @@ it("keeps the default citizen answer including summary labels and one offer unde
   const txRaise = renderCalculatorMain(example({ state: "TX" }, { pick: { kind: "pay", amount: 20.27 } }).facts);
   expect(txRaise).toContain("Usually no mid-year report");
   expect(txRaise).toContain("Will our meal benefits last through this school year");
+  // Helper program bars hide the unused striped "Could get" legend swatch when no unmapped offer exists.
+  const helperNoUnclaimed = renderCalculatorMain(example({ state: "CO", "no-wic": false, "no-tanf": false }, { surface: "helper" }).facts);
+  expect(helperNoUnclaimed).not.toContain("Could get, not signed up");
+  // Hours summary states straight-time pay and active child care limit mode.
+  const coCliff = renderCalculatorMain(example({ state: "CO", "ccdf-enrolled": true }, { pick: { kind: "pay", amount: 25 } }).facts);
+  expect(coCliff).toContain("at straight-time pay");
+  expect(coCliff).toContain("continuing-enrollment child care limits");
 });
 
 it("preserves every headline sentence, receipt total, loss and reporting deadline for the same raise", () => {
