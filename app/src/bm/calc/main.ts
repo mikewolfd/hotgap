@@ -267,22 +267,28 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       const syncCompareHeight = () => {
         const isSticky = getComputedStyle(compareStrip).position === "sticky";
         const h = isSticky ? Math.round(compareStrip.getBoundingClientRect().height) : 0;
-        const cardEl = content.querySelector<HTMLElement>(".calc-money-card");
-        const scrollEl = cardEl?.querySelector<HTMLElement>(".bm-table-scroll");
-        const tableEl = scrollEl?.querySelector<HTMLElement>(".bm-table");
-        if (cardEl && scrollEl && tableEl) {
-          cardEl.classList.remove("calc-money-card--scroll-x");
-          const overflows = tableEl.scrollWidth > scrollEl.clientWidth + 1;
-          cardEl.classList.toggle("calc-money-card--scroll-x", overflows);
-        }
-        for (const th of content.querySelectorAll<HTMLElement>(".calc-money-card .bm-table thead th")) {
-          th.style.top = cardEl?.classList.contains("calc-money-card--scroll-x") ? "0px" : `${h}px`;
+        const hosts = content.querySelectorAll<HTMLElement>(".calc-money-card, #money");
+        for (const host of hosts) {
+          const scrollEl = host.id === "money"
+            ? host.querySelector<HTMLElement>(":scope > .bm-disclosure__body > .bm-table-scroll")
+            : host.querySelector<HTMLElement>(":scope > .bm-table-scroll");
+          const tableEl = scrollEl?.querySelector<HTMLElement>(":scope > .bm-table");
+          if (scrollEl && tableEl) {
+            host.classList.remove("calc-money-card--scroll-x");
+            const overflows = tableEl.scrollWidth > scrollEl.clientWidth + 1;
+            host.classList.toggle("calc-money-card--scroll-x", overflows);
+            for (const th of tableEl.querySelectorAll<HTMLElement>(":scope > thead th")) {
+              th.style.top = overflows ? "0px" : `${h}px`;
+            }
+          }
         }
       };
       compareObserver = new ResizeObserver(syncCompareHeight);
       compareObserver.observe(compareStrip);
-      const moneyCard = content.querySelector<HTMLElement>(".calc-money-card");
-      if (moneyCard) compareObserver.observe(moneyCard);
+      for (const host of content.querySelectorAll<HTMLElement>(".calc-money-card, #money")) {
+        compareObserver.observe(host);
+        if (host instanceof HTMLDetailsElement) host.addEventListener("toggle", syncCompareHeight);
+      }
       syncCompareHeight();
     }
     const scrollPayItemIntoView = (row: HTMLElement, active: HTMLElement) => {

@@ -93,7 +93,18 @@ it("pairs monthly dollars with each extra dollar in descending order of actual m
 
 it("uses the selected pay range, one second line, permanent endpoints, and distinct comparison strokes", () => {
   const comparison = story(["CO", "TX"]);
+  const cmpHtml = renderStoryMain(comparison, opts);
   expect(renderStateChart(comparison)).toContain(`>${money(comparison.finding.leadMonthly)} more</span>`);
+  expect(cmpHtml).toContain("places-compare-gap");
+  expect(cmpHtml).toContain("$4,052/mo in Texas vs. $2,922/mo in Colorado.");
+  expect(cmpHtml.match(/don't balance-bill/g)).toHaveLength(1);
+  // National H1 drops the double-meaning * and places * only on NC* and WV*.
+  const countryHtml = renderStoryMain(country, opts);
+  expect(countryHtml).toContain("In 45 of 49 places, child care help ends in a sharp drop as pay rises.");
+  expect(countryHtml).toContain("NC* and WV*");
+  expect(countryHtml).toContain("of 49 at continuing limits");
+  expect(countryHtml).toContain("Each state is modeled in its largest county.");
+  expect(countryHtml).not.toContain("Assumes they already have");
   const coNm = renderStateChart(story(["CO", "NM"]));
   expect(coNm).toContain(">Colorado</span>");
   expect(coNm).toContain(">New Mexico</span>");

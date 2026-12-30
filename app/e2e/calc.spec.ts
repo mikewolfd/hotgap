@@ -171,3 +171,46 @@ test("caseworker side-by-side table headers stay sticky below the compare bar on
     }
   }
 });
+
+test("mobile receipt headers stay sticky below compare, custom pay shows left scroll cue, and heavy weeks keep compare on one desktop row", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, citizen + "&ccdf-enrolled=1&no-wic=1&no-tanf=1&compare=20.27");
+  const th = page.locator("#money .bm-table thead th").first();
+  await expect(th).toBeVisible();
+  await page.evaluate(() => {
+    const compare = document.getElementById("compare")!.getBoundingClientRect();
+    const table = document.querySelector("#money .bm-table")!.getBoundingClientRect();
+    window.scrollBy(0, table.top - compare.height + 220);
+  });
+  const pos = await page.evaluate(() => {
+    const compare = document.getElementById("compare")!.getBoundingClientRect();
+    const header = document.querySelector("#money .bm-table thead th")!.getBoundingClientRect();
+    const table = document.querySelector("#money .bm-table")!.getBoundingClientRect();
+    const host = document.getElementById("money")!;
+    return {
+      compareBottom: compare.bottom, headerTop: header.top, tableTop: table.top, tableBottom: table.bottom,
+      scrollX: host.classList.contains("calc-money-card--scroll-x"),
+      scrollWidth: host.querySelector(".bm-table")?.scrollWidth,
+      clientWidth: host.querySelector(".bm-table-scroll")?.clientWidth,
+    };
+  });
+  expect(pos.scrollX).toBe(false);
+  expect(pos.tableTop).toBeLessThan(pos.compareBottom - 80);
+  expect(pos.tableBottom).toBeGreaterThan(pos.compareBottom + 100);
+  expect(pos.headerTop).toBeGreaterThanOrEqual(pos.compareBottom - 2);
+  expect(pos.headerTop).toBeLessThanOrEqual(pos.compareBottom + 4);
+
+  // Scrolled custom pay on mobile exposes data-overflow-start for the left-edge fade.
+  await visit(page, "/?state=NC&zip=27601&county=37183&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-wic=1&no-tanf=1&compare=27");
+  await expect(page.locator("#pay-row")).toHaveAttribute("data-overflow-start", "");
+
+  // Heavy weeks with 1.5x overtime stays on a single row at 851px desktop.
+  await page.setViewportSize({ width: 851, height: 1024 });
+  await visit(page, citizen + "&ccdf-enrolled=1&no-wic=1&no-tanf=1&heavy-hours=50&overtime=1&compare=heavy");
+  const rows = await page.evaluate(() => {
+    const items = [...document.querySelectorAll<HTMLElement>("#pay-options > *")];
+    const tops = new Set(items.map(el => Math.round(el.getBoundingClientRect().top / 10)));
+    return tops.size;
+  });
+  expect(rows).toBe(1);
+});

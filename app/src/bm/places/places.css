@@ -238,6 +238,19 @@
   translate: 0 -100%;
 }
 
+.places-compare-gap {
+  stroke: var(--bm-text-muted);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.places-bars__head {
+  color: var(--bm-text-soft);
+  font-size: var(--bm-size-small);
+  font-weight: var(--bm-weight-semibold);
+}
+
 .places-profile {
   --places-tone-care: var(--bm-compare);
   --places-tone-food: var(--bm-bar);
@@ -506,6 +519,10 @@
   .places-bar-row > :nth-child(2) {
     grid-row: 2;
     grid-column: 1 / -1;
+  }
+
+  .places-bars__head > :nth-child(2) {
+    display: none;
   }
 
   .places-root .bm-gains__row {

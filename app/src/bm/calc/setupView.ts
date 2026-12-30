@@ -168,7 +168,9 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     copy(s.getsChildcareSubsidy ? "childcareBillSubsidizedLabel" : "childcareBillLabel"),
     s.monthlyChildcare ?? estimatedCare(s, defaults), decimal) + basis("childcare") : "")
     + input("rent", "monthlyRent", copy("rentBillLabel"), s.monthlyRent ?? defaults?.monthlyRent ?? null, decimal)
-    + basis("rent") + caption(copy(helper ? "rentNotSubtractedHelper" : "rentNotSubtracted")));
+    + basis("rent") + caption(copy(s.childCount
+      ? (helper ? "rentNotSubtractedHelper" : "rentNotSubtracted")
+      : (helper ? "rentNotSubtractedNoKidsHelper" : "rentNotSubtractedNoKids"))));
 
   const more = (key: string) => copy("more." + key);
   const statuses = IMMIGRATION_STATUSES.map(code => ({ code, name: statusLabel(code, t) }));

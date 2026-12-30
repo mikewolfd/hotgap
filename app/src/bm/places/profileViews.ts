@@ -18,9 +18,12 @@ function chip(status: ProfileQuestionCard["status"], t: BmTranslator, badgeKey?:
 
 const formatVintage = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) ? dayWords(text) : reachWord(text);
 
-function bars(rows: readonly ProfileBarRow[], t: BmTranslator, isDc = false): string {
+function bars(rows: readonly ProfileBarRow[], t: BmTranslator, isDc = false, amountHeading = ""): string {
   if (!rows.length) return "";
-  return `<div class="places-bars">${each(rows, row => {
+  const head = amountHeading
+    ? `<div class="places-bar-row places-bars__head" aria-hidden="true"><span></span><span></span><span class="places-bar-amount">${esc(amountHeading)}</span></div>`
+    : "";
+  return `<div class="places-bars">${head}${each(rows, row => {
     const segments = each(row.segments, ([start, end, tone]) =>
       `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--places-tone-${tone})"></span>`);
     const marker = row.marker !== undefined
@@ -53,7 +56,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   const path = linePath(keptSeries.map(p => [x(p.annualPay), kept.yOf(p.monthly)]));
   const band = `<rect x="${x(lineAnnual)}%" y="0" width="${+(x(twiceAnnual) - x(lineAnnual)).toFixed(2)}%" height="300" fill="var(--bm-warn-fill)"></rect>`;
   const items = each(marks, mark => {
-    const cause = mark.causeText.replace(/ a month$/i, "/mo").replace(/ al mes$/i, "/mes");
+    const cause = mark.causeText.replace(/ a month\b/gi, "/mo").replace(/ al mes\b/gi, "/mes");
     return `<li><span class="places-mark">${mark.index}</span><span>${esc(money(mark.toAnnual))} · ${esc(cause)} <span class="places-mark-net">(${esc(t("drops.netMonthly", { amount: signedMoney(-mark.lossMonthly) }))})</span></span></li>`;
   });
   const tierX = [-Infinity, -Infinity, -Infinity];
@@ -87,7 +90,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   }));
   const bandCaption = spousePay > 0
     ? t("profile.bandDual", { line: money(fplAnnual), spouse: money(spousePay), from: money(lineAnnual), to: money(twiceAnnual) })
-    : t("profile.band", { line: money(fplAnnual), from: money(lineAnnual), to: money(twiceAnnual) });
+    : t("profile.band", { from: money(lineAnnual), to: money(twiceAnnual) });
   const heroAssumptions = [
     assumptions(vm.familyId, vm.ccdfModelStatus, t),
     vm.hasCareCapGap && vm.ccdfModelStatus === "entry_only_model_gap" ? t("places.careCapNote") : "",
@@ -175,13 +178,27 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
     : (hasCashTick ? "profile.rentNoteCashTick" : "profile.rentNote");
   const rent = vm && card.id === "enough_to_live_on"
     ? `<p class="bm-caption">${esc(t(rentKey, { rent: money(vm.monthlyRent) }))}</p>` : "";
+  const phaseDetail = card.phaseItems?.length ? (() => {
+    const rendered = card.phaseItems.map(m => renderMessage(m, t));
+    const joined = rendered.length === 1 ? rendered[0]
+      : t("profile.listJoin", {
+        many: rendered.length > 2 ? "yes" : "no",
+        head: rendered.slice(0, -1).join(", "),
+        last: rendered[rendered.length - 1],
+      });
+    return t("profile.noDropsDetail", { items: joined });
+  })() : "";
+  const detailText = card.answerDetail ? renderMessage(card.answerDetail, t) : phaseDetail;
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";
   const title = renderMessage(card.question, t);
-  const body = isDecisions && !unknown ? decisions(card, title, t) : bars(isReach ? rows.slice(1) : rows, t, isDc);
+  const amountHeading = card.id === "enough_to_live_on" && vm
+    ? t(vm.hasKids ? "profile.rentColHeader" : "profile.allInColHeader")
+    : "";
+  const body = isDecisions && !unknown ? decisions(card, title, t) : bars(isReach ? rows.slice(1) : rows, t, isDc, amountHeading);
   const footContent = `${citations}${stamp ? `<p>${esc(stamp)}</p>` : citations || empiricalOnly ? "" : "PolicyEngine US"}`;
   return `<section class="bm-card bm-profile-card${when(card.wide, " places-profile-card--wide")}${when(unknown, " places-profile-card--unknown")}" data-question="${esc(card.id)}">
     <header class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>${chip(card.status, t, card.badgeKey, isDc)}</header>
-    <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}${card.answerDetail ? `<p class="places-profile-answer-detail">${esc(renderMessage(card.answerDetail, t))}</p>` : ""}
+    <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}${detailText ? `<p class="places-profile-answer-detail">${esc(detailText)}</p>` : ""}
       ${body}${callout}${rent}${notes}${gaps}${card.whyNamed ? `<p class="places-why">${esc(renderMessage(card.whyNamed, t))}</p>` : ""}</div>
     ${when(footContent, `<footer class="bm-card__footnote bm-caption">${footContent}</footer>`)}
   </section>`;
@@ -195,8 +212,12 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
   const { raise } = parsePlacesUrl(url.search, { states: [], families: [vm.familyId] });
   const all = buildPlacesHref({ states: [], family: vm.familyId, view: "overview", raise }, url.searchParams);
   const lag = versionLagNote ? `<p class="bm-caption places-lag-note" role="note">${esc(versionLagNote)}</p>` : "";
+  const primaryWhy = vm.lead.why ? renderMessage(vm.lead.why, t) : "";
+  const whyLine = primaryWhy && vm.lead.whySecondary
+    ? `${primaryWhy} + ${renderMessage(vm.lead.whySecondary, t)}`
+    : primaryWhy;
   const whyParts = [
-    vm.lead.why ? renderMessage(vm.lead.why, t) : "",
+    whyLine,
     vm.lead.careHoursNote ? renderMessage(vm.lead.careHoursNote, t) : "",
   ].filter(Boolean);
   return `<div class="bm-page__main places-profile">

@@ -109,7 +109,7 @@ test("seven sourced questions print with the profile and distinguish uncollected
   for (const [state, amount] of [["AK", "$41,250"], ["HI", "$37,950"]]) {
     await visit(page, `/places?state=${state}&family=single-3&view=profile`);
     await expect(page.locator(".places-summary")).toContainText(amount);
-    await expect(page.locator(".bm-chart__key")).toContainText(`2026 poverty line of ${amount}`);
+    await expect(page.locator(".bm-chart__key")).toContainText("rounded up past twice the poverty line");
   }
 });
 

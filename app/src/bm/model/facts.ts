@@ -223,6 +223,7 @@ export interface VerdictFacts {
     modelVersion: string | null;
     ccdfMode: "continuing" | "new_applicant" | "off";
     overtime: boolean;
+    hasEmployerCoverage: boolean;
     snap130Monthly: number;
     smi85Monthly: number | null;
     smi85Annual: number | null;
@@ -241,6 +242,7 @@ export interface VerdictFacts {
   drops: readonly DropItem[];
   nextDrop: DropItem | null;
   recoveryPayAnnual: number | null;
+  compareRecoveryAnnual?: number | null;
 
   programs: readonly ProgramLadderItem[];
   unclaimed: readonly UnclaimedOffer[];
@@ -328,7 +330,7 @@ export function leadingChange(a: ReceiptModel, b: ReceiptModel, state: string, d
   return { id: row.programId, lineId: row.id, label, message: changeText(row, b.lines[index], label, englishName) };
 }
 
-function secondaryDropChange(a: ReceiptModel, b: ReceiptModel, state: string, primaryId: ProgramId | null | undefined,
+export function secondaryDropChange(a: ReceiptModel, b: ReceiptModel, state: string, primaryId: ProgramId | null | undefined,
   primaryLineId: ReceiptLine["id"] | undefined, locale: VerdictFacts["locale"] = "en", t?: BmTranslator): BmMessage | null {
   let best = 0, index = -1;
   a.lines.forEach((row, i) => {
@@ -465,8 +467,8 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
     const a = now.receipt, b = snapshot.receipt;
     return {
       pick: choice, isHeavy, isPinned, snapshot,
-      label: isHeavy ? renderMessage({ key: "compare.heavyWeeks", fallback: "Heavy weeks" }, t) : display(amount, unit),
-      detail: isHeavy ? `${rate(wage)} × ${worked}${worked > 40 && overtime ? " (1.5×)" : ""}` : "",
+      label: isHeavy ? renderMessage({ key: "compare.heavyWeeks", fallback: "Heavy weeks" }, t) : display(amount, unit, t),
+      detail: isHeavy ? `${worked}h${worked > 40 && overtime ? " (1.5×)" : ""}` : "",
       paycheckDeltaMonthly: b.keptEachMonthMonthly - a.keptEachMonthMonthly,
       spendableCashDeltaMonthly: b.spendableCashMonthly - a.spendableCashMonthly,
       foodAidDeltaMonthly: b.foodAidMonthly - a.foodAidMonthly,
@@ -485,13 +487,13 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
     if (pinned.length === 2) break;
   }
   const compareOptions: CompareOption[] = [
-    { pick: null, label: { key: "compare.now", fallback: "Now" }, detail: display(wage, unit), active: !compared },
+    { pick: null, label: { key: "compare.now", fallback: "Now" }, detail: display(wage, unit, t), active: !compared },
   ];
   const option = (amount: number, label: BmMessage) => {
     const choice = { kind: "pay", amount } as const;
     const annual = unit === "hour" ? hoursAnnual(amount, hours, overtime) : toAnnual({ amount, unit, hoursPerWeek: hours });
     if (annual <= grid.axisTop) {
-      compareOptions.push({ label, detail: display(amount, unit), pick: choice, active: same(choice, pick) });
+      compareOptions.push({ label, detail: display(amount, unit, t), pick: choice, active: same(choice, pick) });
     }
   };
   if (unit === "hour") for (const raise of [1, 2, 5]) {
@@ -514,7 +516,7 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
       option(recoverPay, { key: "compare.keepsMoreAgain", fallback: "Past the drop" });
     }
   }
-  return { compared, heavyWeek, pinned, compareOptions };
+  return { compared, heavyWeek, pinned, compareOptions, compareRecoveryAnnual: crossedRecover };
 }
 function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, overtime: boolean, heavyHours: number | null, hasCareBill: boolean, nowAnnualPay = 0): WeeksModel {
   const firstHours = Math.min(10, hours);
@@ -659,7 +661,9 @@ function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
       title: coverage ? { key: "unclaimed.titleAnon", params: { program: name }, fallback: `Help to ask about: ${name}` }
         : { key: "unclaimed.title", params: { who, program: name, amount: money(monthlyAmount) },
           fallback: `Help ${who === "self" ? "you" : "they"} may not be getting: ${name} (about ${money(monthlyAmount)}/mo)` },
-      detail: { key: "unclaimed.detailNow", fallback: "At today's pay; check before or after a raise." },
+      detail: program === "wic" && surface === "helper"
+        ? { key: "unclaimed.detailNowWicHelper", fallback: "At today's pay; SNAP, Medicaid, or TANF may show income is within the limit." }
+        : { key: "unclaimed.detailNow", fallback: "At today's pay; check before or after a raise." },
     });
   }
   const waitlistedNotices: WaitlistNotice[] = [];
@@ -932,26 +936,6 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
         leadingChange(now.receipt, compared.snapshot.receipt, input.evaluation.answers.state, false, input.locale, t)?.id === "snap");
     if (change && !snapDuplicatesFood) additionalDetails.push({ key: "verdict.compareBiggestChange", params: { change: say(change) },
       fallback: `Biggest monthly change from today besides pay: ${change.fallback}.` });
-    if (gapHits) {
-      const snapStillDrops = snapDelta <= -100;
-      const creditsStillDrop = compared.refundDeltaAnnual <= -500;
-      if (snapStillDrops && creditsStillDrop) {
-        additionalDetails.push({
-          key: "verdict.gapStillDropsBoth",
-          fallback: "Even if continuing child care covers this pay, SNAP and yearly tax credits still drop here.",
-        });
-      } else if (snapStillDrops) {
-        additionalDetails.push({
-          key: "verdict.gapStillDropsSnap",
-          fallback: "Even if continuing child care covers this pay, SNAP still drops here.",
-        });
-      } else if (creditsStillDrop) {
-        additionalDetails.push({
-          key: "verdict.gapStillDropsCredits",
-          fallback: "Even if continuing child care covers this pay, yearly tax credits still drop here.",
-        });
-      }
-    }
     if (showCashVsFood) {
       const snapJump = cashDelta < 0 && foodDelta > 0 && careDropped;
       additionalDetails.push({
@@ -970,6 +954,36 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
     if (earned && !lowKeepRaise) additionalDetails.push({ key: "verdict.compareEarned",
       params: { who, amount: money(Math.abs(earned)), dir: earned > 0 ? "up" : "down" },
       fallback: `${who === "self" ? "You'd" : "They'd"} earn ${money(Math.abs(earned))} a month ${earned > 0 ? "more" : "less"}.` });
+    if (gapHits) {
+      const snapName = programDisplayName(stateCode, "snap", input.locale ?? "en");
+      const snapStillDrops = snapDelta <= -100;
+      const creditsStillDrop = compared.refundDeltaAnnual <= -500;
+      if (snapStillDrops && creditsStillDrop) {
+        additionalDetails.push({
+          key: "verdict.gapStillDropsBoth",
+          params: { who, snap: snapName },
+          fallback: `If continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop, though ${snapName} and yearly tax credits still drop here.`,
+        });
+      } else if (snapStillDrops) {
+        additionalDetails.push({
+          key: "verdict.gapStillDropsSnap",
+          params: { who, snap: snapName },
+          fallback: `If continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop, though ${snapName} still drops here.`,
+        });
+      } else if (creditsStillDrop) {
+        additionalDetails.push({
+          key: "verdict.gapStillDropsCredits",
+          params: { who },
+          fallback: `If continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop, though yearly tax credits still drop here.`,
+        });
+      } else {
+        additionalDetails.push({
+          key: "verdict.gapStillDropsCare",
+          params: { who },
+          fallback: `If continuing child care covers this pay, ${who === "self" ? "you avoid" : "they avoid"} that child care drop.`,
+        });
+      }
+    }
     if (compared.isHeavy && target.hoursPerWeek > 40) {
       const ot = !!(input.overtime ?? setup.overtime);
       additionalDetails.push({
@@ -984,15 +998,25 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       });
     }
   } else {
+    const careBillNow = Math.abs(a.lines.find(l => l.id === "childcareBill")?.monthly ?? 0);
+    const careHelpNow = a.lines.find(l => l.id === "childcare")?.monthly ?? 0;
+    const netCareNow = Math.max(0, careBillNow - careHelpNow);
     detail = a.foodAidMonthly > 0
-      ? { key: "verdict.nowAverageSplit",
-        params: { cash: money(a.spendableCashMonthly), food: money(a.foodAidMonthly), average },
-        fallback: `${money(a.spendableCashMonthly)} cash + ${money(a.foodAidMonthly)} food aid (${average}/mo all-in).` }
-      : { key: "verdict.nowAverage", params: { average }, fallback: `All-in monthly average: ${average}.` };
+      ? netCareNow > 0
+        ? { key: "verdict.nowAverageSplitCare",
+          params: { cash: money(a.spendableCashMonthly), care: money(netCareNow), food: money(a.foodAidMonthly), average },
+          fallback: `${money(a.spendableCashMonthly)} cash (after ${money(netCareNow)} child care) + ${money(a.foodAidMonthly)} food aid (${average}/mo all-in).` }
+        : { key: "verdict.nowAverageSplit",
+          params: { cash: money(a.spendableCashMonthly), food: money(a.foodAidMonthly), average },
+          fallback: `${money(a.spendableCashMonthly)} cash + ${money(a.foodAidMonthly)} food aid (${average}/mo all-in).` }
+      : netCareNow > 0
+        ? { key: "verdict.nowAverageCare", params: { average, care: money(netCareNow) },
+          fallback: `All-in monthly average: ${average} (after ${money(netCareNow)}/mo child care).` }
+        : { key: "verdict.nowAverage", params: { average }, fallback: `All-in monthly average: ${average}.` };
     if (opts.plateauHint) {
       additionalDetails.push({
         key: "verdict.nowPlateauHint",
-        fallback: "Small raises add little; try +$2 or +$5/hr.",
+        fallback: "Raises up to +$5/hr add little all-in; tap +$2 or +$5/hr.",
       });
     }
     if (next) {
@@ -1062,11 +1086,11 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
   const lead: BmMessage = compared.isHeavy
     ? gapHits
       ? { key: "verdict.compareLeadHeavyGap", params: { state: stateLabel, who, hours, pay: payParam },
-        fallback: `With ${stateLabel}'s new-applicant limit, at ${hours} hours a week (${pay}) ${subject}'d` }
+        fallback: `Under ${stateLabel}'s entry limit, at ${hours} hours a week (${pay}) ${subject}'d` }
       : { key: "verdict.compareLeadHeavy", params: { who, hours, pay: payParam }, fallback: `If every week were ${hours} hours at ${pay}, ${subject}'d` }
     : gapHits
       ? { key: "verdict.compareLeadPayGap", params: { state: stateLabel, who, pay: payParam },
-        fallback: `With ${stateLabel}'s new-applicant limit, at ${pay} ${subject}'d` }
+        fallback: `Under ${stateLabel}'s entry limit, at ${pay} ${subject}'d` }
       : { key: "verdict.compareLeadPay", params: { who, pay: payParam }, fallback: `At ${pay}, ${subject}'d` };
   const baseline = display(now.displayPay, unit);
   const reference = compared.isHeavy ? `at ${now.hoursPerWeek} hours` : `at ${baseline}`;
@@ -1203,13 +1227,13 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
       rulesDate: rulesMeta?.date ?? ev.curve.evaluatedAt ?? ev.curve.year,
       modelVersion: rulesMeta?.version ?? ev.curve.modelVersion ?? null,
       ccdfMode: !a.getsChildcareSubsidy || !modeled.getsChildcareSubsidy ? "off" : modeled.ccdfEnrolled ? "continuing" : "new_applicant",
-      overtime, snap130Monthly, smi85Monthly, smi85Annual,
+      overtime, hasEmployerCoverage: a.hasEmployerCoverage, snap130Monthly, smi85Monthly, smi85Annual,
       receiptMode: now.receipt.mode,
     },
     now, ...columns, headline: verdict(input, now, columns.compared, drops, axisTop, nextDrop, { gapHitsChildcare, enrolledGap, plateauHint }),
     plateauHint: plateauHint ? {
       key: "verdict.nowPlateauHint",
-      fallback: "Small raises add little; try +$2 or +$5/hr.",
+      fallback: "Raises up to +$5/hr add little all-in; tap +$2 or +$5/hr.",
     } : null,
     curveSeries: points.map(p => ({ annualPay: p.earnings, keptMonthly: perMonth(p.netIncome) })),
     drops, nextDrop, recoveryPayAnnual, programs, unclaimed, waitlistedNotices, ccdfModelGap,

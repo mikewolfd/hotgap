@@ -15,7 +15,7 @@ import { watchScrollEdges } from "../../lib/scroll.js";
 import { loadSummary } from "../../lib/summary.js";
 import {
   buildPlacesHref, buildStateProfileViewModel, buildStoryViewModel, buildTryItHref, english, evaluatedStateCurve,
-  parsePlacesUrl, renderMessage, type EvaluatedCurveFile, type EvaluatedStateCurve, type PlacesUrlState, type StoryViewModel,
+  formatOfADollar, parsePlacesUrl, renderMessage, type EvaluatedCurveFile, type EvaluatedStateCurve, type PlacesUrlState, type StoryViewModel,
 } from "../model/index.js";
 import {
   isoLocalDay, storyCountryCsv, storyCsvFilename, storyStateCsv, sweepCsvFilename, sweepCsvFor, sweepRows,
@@ -220,7 +220,40 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
           controls(next, tryItHref);
         }
         story = vm;
-        main.innerHTML = renderStoryMain(vm, { hrefForStates, tryItHref, activeTileCode, versionLagNote });
+        let briefTeaser: string | undefined;
+        if (vm.mode === "single" && curves[0]) {
+          const profile = buildStateProfileViewModel({
+            curve: curves[0], familyId: next.family, monthlyRent: stateDefaults(curves[0].code).monthlyRent,
+            empirical: stateEmpiricalFor(curves[0].code), t: bmT,
+            rulesMeta: { date: isoLocalDay(summary.generated), version: summary.model?.version ?? null },
+          });
+          const emp = curves[0].code === "CO" ? stateEmpiricalFor(curves[0].code) : null;
+          const loPt = curves[0].points.find(p => p.earnings === profile.lineAnnual);
+          const hiPt = curves[0].points.find(p => p.earnings === profile.twiceAnnual);
+          const share = loPt && hiPt && profile.twiceAnnual > profile.lineAnnual
+            ? (hiPt.netIncome - loPt.netIncome) / (profile.twiceAnnual - profile.lineAnnual)
+            : null;
+          const parts: string[] = [];
+          if (share !== null) {
+            parts.push(bmT("places.briefTeaserClimb", {
+              dir: Math.round(share * 100) < 0 ? "loss" : "gain",
+              amount: formatOfADollar(Math.abs(share)),
+              from: `$${Math.round(profile.lineAnnual / 1000)}k`,
+              to: `$${Math.round(profile.twiceAnnual / 1000)}k`,
+            }));
+          }
+          if (hasCare(next.family) && emp?.ccdfTakeUp.value != null) {
+            parts.push(bmT("places.briefTeaserCare", { pct: +emp.ccdfTakeUp.value.toFixed(1) + "%" }));
+          }
+          if (hasCare(next.family) && emp?.ccdfWaitlistCost.value != null) {
+            const millions = Math.round(emp.ccdfWaitlistCost.value / 1_000_000);
+            parts.push(bmT("places.briefTeaserWaitlist", { amount: `$${millions}M` }));
+          }
+          if (parts.length) {
+            briefTeaser = bmT("places.seeFullBriefData", { state: curves[0].name, highlights: parts.join(", ") });
+          }
+        }
+        main.innerHTML = renderStoryMain(vm, { hrefForStates, tryItHref, activeTileCode, versionLagNote, briefTeaser });
         title = renderMessage(vm.finding.title, bmT);
       }
       for (const id of open) main.querySelector("details#" + id)?.setAttribute("open", "");

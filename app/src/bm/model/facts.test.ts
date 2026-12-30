@@ -350,7 +350,7 @@ it("translates whole messages with the exact catalog keys and arguments", () => 
     expect(vm.raise.title.key).toBe("places.raiseTitle");
     expect(vm.raise.detail.key).toBe("places.raiseDetail");
     expect(vm.provenance.citationText).not.toMatch(/⟦|\(CCDF\)/);
-    if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/child care help stops all at once as pay rises/i);
+    if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/child care help ends in a sharp drop as pay rises/i);
   }
   check(buildStateProfileViewModel({ curve: evaluatedStateCurve("DC", "single-3"), familyId: "single-3",
     rulesMeta: { date: "2026", version: null }, monthlyRent: 1800, t }));
@@ -419,8 +419,22 @@ it("supports 1.5x overtime, splits cash vs food aid when divergent, and reconcil
     ...example("NC", 18.27 * 2080, "single-2"),
     setup: setupFromFlags({ state: "NC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true, "ccdf-enrolled": true }),
     pick: { kind: "pay", amount: 27 },
-    t: undefined,
   });
+  expect(ncEnrolled.headline.title.fallback).toContain("Under North Carolina's entry limit");
+  expect(ncEnrolled.headline.title.fallback).not.toContain("new-applicant limit");
+  const ncDetails = ncEnrolled.headline.additionalDetails.map(m => m.fallback);
+  const cashIdx = ncDetails.findIndex(s => s.includes("Monthly cash for rent and bills"));
+  const gapIdx = ncDetails.findIndex(s => s.includes("If continuing child care covers this pay"));
+  expect(cashIdx).toBeGreaterThanOrEqual(0);
+  expect(gapIdx).toBeGreaterThan(cashIdx);
+  expect(ncDetails[gapIdx]).toContain("Food and Nutrition Services");
+  expect(ncDetails[gapIdx]).not.toContain("SNAP");
+  // Now CO enrolled splits net child care deduction and updates plateau hint accurately.
+  const coNow = buildVerdictFacts({ ...args, setup: { ...baseSetup, ccdfEnrolled: true } });
+  expect(coNow.headline.detail.key).toBe("verdict.nowAverageSplitCare");
+  expect(coNow.headline.additionalDetails.some(m => m.key === "verdict.nowPlateauHint" && m.fallback.includes("Raises up to +$5/hr"))).toBe(true);
+  // Heavy week detail stays compact so #compare fits on one row.
+  expect(overtime.heavyWeek!.detail).toBe("50h (1.5×)");
   expect(ncEnrolled.nextDrop?.secondaryCauseText).toBeTruthy();
   expect(ncEnrolled.headline.additionalDetails.some(m => m.key === "verdict.gapStillDropsBoth")).toBe(true);
   expect(raise.programs.find(p => p.programId === "aca")?.note.key).toBe("programs.splitRangePayAca");

@@ -257,8 +257,13 @@ export function setupProvenance(s: SetupState, supplied?: StateDefaults | null, 
       fallback: `Assumed 40 hours a week. Change it if ${helper ? "they" : "you"} work different hours.`,
     }),
     rent: entry(s.userEnteredRent && s.monthlyRent !== null, defaults && {
-      key: helper ? "provenance.rentBasisHelper" : "provenance.rentBasis", params: { place, vintage },
-      fallback: `Typical two-bedroom rent for ${place} (HUD ${vintage}). Use ${helper ? "their" : "your"} real rent if known.`,
+      key: s.childCount === 0
+        ? (helper ? "provenance.rentBasisNoKidsHelper" : "provenance.rentBasisNoKids")
+        : (helper ? "provenance.rentBasisHelper" : "provenance.rentBasis"),
+      params: { place, vintage },
+      fallback: s.childCount === 0
+        ? `Typical two-bedroom rent for ${place} (HUD ${vintage}); higher than typical 1-bedroom rent, which can raise SNAP. Use ${helper ? "their" : "your"} real rent if known.`
+        : `Typical two-bedroom rent for ${place} (HUD ${vintage}). Use ${helper ? "their" : "your"} real rent if known.`,
     }),
     childcare: entry(s.userEnteredChildcare && s.monthlyChildcare !== null, defaults && {
       key: s.getsChildcareSubsidy

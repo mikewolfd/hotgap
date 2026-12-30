@@ -145,6 +145,27 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(figHtml.match(/don't balance-bill/g)).toHaveLength(1);
   expect(coProfile).toContain("(also $67k–$72k)");
   expect(coProfile).toContain("Print state brief");
+  expect(coProfile).toContain("Left after rent");
+  expect(coProfile).toContain("(2× poverty line)");
+  expect(coProfile).toContain("5-percentile earnings brackets");
+  expect(coProfile).toContain("Statewide participation across all qualifying households");
+  expect(coProfile).toContain("34 to 40 hours/week");
+  expect(coProfile).not.toContain("from part-time to full-time");
+  expect(coProfile).not.toContain("adds one $1,000 step");
+  // TX Card 7 surfaces the non-expansion pre-APTC coverage gap ($5k–$26k).
+  const txWho = renderProfileCard(vm.questions[6], bmT, vm);
+  expect(txWho).toContain("(coverage gap $5k–$26k)");
+  // DC single-3 Card 4 surfaces co-occurring SNAP ($67k) and WIC ($107k) drops.
+  const dc3Ends = renderProfileCard(profile("DC", "single-3").questions[3]);
+  expect(dc3Ends).toContain("+ SNAP ends");
+  expect(dc3Ends).toContain("+ WIC ends");
+  // Childless Card 4 answers how help tapers off gradually with proper plural agreement.
+  expect(single0).toContain("Help tapers off gradually instead of dropping all at once:");
+  expect(single0).toContain("Refundable tax credits end by");
+  expect(single0).toContain("Marketplace credits end by");
+  expect(single0).not.toContain("credits ends");
+  expect(single0).not.toContain("200% FPL");
+  expect(single0).toContain("SNAP here is modeled with that 2-bedroom rent");
 });
 
 it("does not emit private query strings or executable links from citations", () => {
