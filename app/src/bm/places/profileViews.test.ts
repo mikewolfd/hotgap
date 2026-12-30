@@ -62,9 +62,9 @@ it.each([["AK", "$34,150", "$175k"], ["HI", "$31,420", "$165k"], ["CO", "$27,320
     expect(html).toContain('class="bm-chart__tick" style="--x:0">$0<');
     expect(html).toContain(`class="bm-chart__tick" style="--x:100">${top}<`);
     expect(html).toContain("places-plot--short");
-    for (const kind of ["care", "food", "credits", "cash"]) expect(html).toContain(`fill="var(--places-tone-${kind})"`);
+    for (const color of ["compare", "bar", "accent", "warn"]) expect(html).toContain(`fill="var(--bm-${color})"`);
     expect(html.indexOf("Health coverage")).toBeGreaterThan(html.indexOf("places-plot--short"));
-    expect(html).toContain("var(--places-tone-muted)");
+    expect(html).toContain("var(--bm-bar-off)");
     expect(html).not.toMatch(/\u2014|hotgap|\bhg\x2d|#[\da-f]{3,8}\b|\brgba?\(|\b(eligibility|portal|verify|compliance|case)\b|\bNaN\b|undefined/i);
     for (const [, href] of html.matchAll(/href="([^"]+)"/g)) expect(href).not.toMatch(/hours=|kids=|rent=|pin=|wage=|secret/);
     for (const cls of new Set(html.match(/\bbm-[\w-]+/g))) {

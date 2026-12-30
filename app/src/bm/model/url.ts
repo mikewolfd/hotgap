@@ -20,9 +20,21 @@ export interface PlacesRaiseRange {
   to: number;
 }
 
+export const PLACES_BENEFITS = ["all", "childcare", "medicaid", "snap", "aca", "credits"] as const;
+export type PlacesBenefit = typeof PLACES_BENEFITS[number];
+
+export function placesBenefit(value: string | null | undefined, family: string): PlacesBenefit {
+  if (value === "childcare") {
+    const a = ARCHETYPES.find(a => a.id === family);
+    if (!a?.childAges.length || (a.married && !a.spouseWorks) || a.subsidy === false) return "all";
+  }
+  return PLACES_BENEFITS.find(id => id === value) ?? "all";
+}
+
 export interface PlacesUrlState {
   states: readonly string[];
   family: string;
+  benefit: PlacesBenefit;
   raise: PlacesRaiseRange;
   view: "overview" | "profile";
 }
@@ -102,11 +114,12 @@ export function parsePlacesUrl(search: string, domain: { states: readonly string
   const first = q.get("state")?.toUpperCase(), second = q.get("with")?.toUpperCase();
   const states = first && domain.states.includes(first) ? [first] : [];
   if (states.length && second && first !== second && domain.states.includes(second)) states.push(second);
-  const family = q.get("family") ?? q.get("household");
+  const requested = q.get("family") ?? q.get("household");
+  const family = requested && domain.families.includes(requested) ? requested : DEFAULT_ARCHETYPE;
   const span = /^(\d+)[,:-](\d+)$/.exec(q.get("raise") ?? "");
   const raise = { from: Number(span?.[1]), to: Number(span?.[2]) };
   return {
-    states, family: family && domain.families.includes(family) ? family : DEFAULT_ARCHETYPE,
+    states, family, benefit: placesBenefit(q.get("benefit"), family),
     raise: validRaise(raise) ? raise : { ...DEFAULT_STORY_RAISE },
     view: states.length === 1 && q.get("view") === "profile" ? "profile" : "overview",
   };
@@ -121,6 +134,8 @@ export function buildPlacesHref(state: PlacesUrlState, langParams?: URLSearchPar
     if (second !== first && STATE_CODES.includes(second)) q.set("with", second);
   }
   q.set("family", ARCHETYPES.some(a => a.id === state.family) ? state.family : DEFAULT_ARCHETYPE);
+  const benefit = placesBenefit(state.benefit, q.get("family")!);
+  if (benefit !== "all") q.set("benefit", benefit);
   const { from, to } = validRaise(state.raise) ? state.raise : DEFAULT_STORY_RAISE;
   q.set("raise", `${from}-${to}`);
   if (q.has("state") && !q.has("with") && state.view === "profile") q.set("view", "profile");

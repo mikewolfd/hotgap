@@ -1,6 +1,6 @@
 import { STATE_CODES } from "@hotgap/core";
 import { expect, it } from "vitest";
-import { TILE_ORDER, TILES, tileNeighbor } from "./tiles.js";
+import { coverageShape, TILE_ORDER, TILES, tileNeighbor } from "./tiles.js";
 
 it("places all 50 states and DC once on the 12 by 8 grid in reading order", () => {
   expect(TILE_ORDER).toHaveLength(51);
@@ -28,4 +28,14 @@ it("moves across row breaks and vertically past holes, without wrapping at the e
   expect(tileNeighbor("ID", "ArrowUp")).toBeNull();
   expect(tileNeighbor("DC", "Enter")).toBeNull();
   expect(tileNeighbor("XX", "Home")).toBeNull();
+});
+
+it("draws coverage and gaps at annual pay coordinates, independently of dollar valuations", () => {
+  const band = (from: number, through: number) => ({ from, through });
+  const c = { expanded: false, adults: [band(0, 4000)], kids: [band(0, 56000)], basic: [], gaps: [band(5000, 26000)] };
+  const svg = coverageShape(c, 100000, true, 0, 0, 100, 100);
+  expect(svg).toContain('x="5" y="6" width="21"');
+  expect(svg).toContain('width="56"');
+  expect(svg).toContain('fill="var(--bm-drop)"');
+  expect(coverageShape(c, 100000, false)).not.toContain("--bm-compare");
 });

@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { loadSummary, STATE_CODES } from "@hotgap/core";
-import { buildStoryViewModel, evaluatedStateCurve, perMonth } from "../model/index.js";
+import { buildStoryViewModel, evaluatedStateCurve, perMonth, type PlacesBenefit } from "../model/index.js";
 import { CSV_HEADER, csvField, isoLocalDay, storyCountryCsv, storyCsvFilename, storyStateCsv, sweepCsvFilename, sweepCsvFor, sweepRows } from "./csv.js";
 
 const summary = loadSummary();
 const familyId = "single-2";
-function story(selectedCodes: string[]) {
-  return buildStoryViewModel({ familyId, selectedCodes, summaryMeta: summary,
+function story(selectedCodes: string[], benefit: PlacesBenefit = "all", familyId = "single-2") {
+  return buildStoryViewModel({ familyId, selectedCodes, benefit, summaryMeta: summary,
     curves: (selectedCodes.length ? selectedCodes : STATE_CODES).map(code => evaluatedStateCurve(code, familyId)),
     canonicalHref: "https://example.org/places?rent=12345&wage=14&kids=7#secret" });
 }
@@ -90,4 +90,47 @@ it("preserves all 49 positions, signed cents, provenance, suppressed blanks and 
   const [none] = records(sweepCsvFor(summary, familyId, label, [{ ...inputs[2], m: { ...inputs[2].m, cliffCount: 0, deepestFall: 0 } }]));
   expect(none).toMatchObject({ biggest_one_step_loss: "", biggest_loss_at: "", leap: "", danger_zone_width: "", safe_exit: "",
     safe_exit_position: "", biggest_loss_position: "", cliff_count: "0", no_cliff_found: "true", deepest_fall: "0" });
+});
+
+it("keeps the combined column layout without assigning care limits to childless families", () => {
+  const recordsWithoutCare = records(storyStateCsv(story(["NC", "WV"], "all", "single-0")));
+  expect(recordsWithoutCare.every(row => row.benefit === "all" && row.ccdf_model_status === "")).toBe(true);
+  expect(recordsWithoutCare[0].assumes).not.toMatch(/child care|entry limit/i);
+});
+
+it("exports only yearly pay and coverage indicators for Medicaid, including gaps and restarts", () => {
+  const country = records(storyCountryCsv(story([], "medicaid")));
+  expect(country).toHaveLength(51);
+  expect(country.find(r => r.state_code === "TX")).toMatchObject({ benefit: "medicaid", medicaid_expansion: "false",
+    adult_medicaid_pay_bands: "0-4000", child_medicaid_or_chip_pay_bands: "0-56000", adult_coverage_gap_pay_bands: "5000-26000" });
+  expect(country.find(r => r.state_code === "NY")?.basic_health_program_pay_bands).toBe("38000-54000");
+  const vm = story(["TX", "CO"], "medicaid");
+  const text = storyStateCsv(vm);
+  expect(text).not.toMatch(/ccdf|child care|kept_a_month|income_tax|monthly|net_income/i);
+  const rows = records(text);
+  expect(rows).toHaveLength(vm.shown.reduce((n, s) => n + s.points.length, 0));
+  expect(rows[5]).toMatchObject({ yearly_pay: "5000", adult_medicaid: "false", child_medicaid_or_chip: "true", adult_coverage_gap: "true" });
+  expect(rows[27].adult_coverage_gap).toBe("false");
+});
+
+it("exports monthly and annual program data with benefit-specific components at every pay", () => {
+  for (const benefit of ["snap", "childcare", "aca", "credits"] as const) {
+    const vm = story(["CO", "NC"], benefit);
+    expect(storyCsvFilename(vm)).toContain("-" + benefit + "-");
+    const data = records(storyStateCsv(vm));
+    const summary = records(storyCountryCsv(story([], benefit)));
+    expect(summary).toHaveLength(51);
+    const row = summary.find(r => r.state_code === "CO")!;
+    expect(row.benefit).toBe(benefit);
+    expect(data.map(r => +r[benefit + "_monthly_average"])).toEqual(vm.shown.flatMap(s => s.series!.annual.map(perMonth)));
+    expect(data.some(r => r.kept_a_month)).toBe(false);
+    if (benefit !== "childcare") expect(row).not.toHaveProperty("ccdf_model_status");
+    if (benefit === "aca") {
+      expect(row.pay_bands_with_help).toBe("38000-67000 | 73000-106000");
+      expect(+data[40].state_premium_help_a_month).toBeGreaterThan(0);
+    }
+    if (benefit === "credits") expect(+data[40].federal_refundable_yearly).toBe(Math.round(vm.shown[0].points[40].taxes!.federalRefundableCredits));
+    if (benefit === "snap") expect(row.gross_screen_pct_federal_poverty_line).toBe("200");
+    if (benefit === "childcare") expect(data[40].share_of_bill_covered).toBe(String(vm.shown[0].help.covered[40]));
+  }
 });

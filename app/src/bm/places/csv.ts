@@ -1,13 +1,14 @@
 import {
   answersFor, archetypeById, reachAtEarnings, type StateMetrics, type SummaryJson, type UnmodeledProgram,
 } from "@hotgap/core";
-import { limitWords } from "../../lib/copy.js";
+import { bmT, limitWords } from "../../lib/copy.js";
 import { correctionRows, sourceWord } from "../../lib/corrections.js";
 import { careHousehold, incompleteFor, unmodeledName } from "../../lib/coverage.js";
 import { listOf, modelLine } from "../../lib/format.js";
 import { programName, stateName } from "../../lib/names.js";
-import { buildReceipt, perMonth, STORY_COMPARE_PAY, type StoryStateRecord, type StoryViewModel } from "../model/index.js";
-import { assumptions, familyLabel } from "./storyViews.js";
+import { buildReceipt, creditsOf, lastPay, perMonth, STORY_COMPARE_PAY, type PayBand, type StoryStateRecord, type StoryViewModel } from "../model/index.js";
+import { familyLabel, scopeAssumptions } from "./storyViews.js";
+import { benefitName } from "./benefitViews.js";
 
 // Published column positions are stable. New measures belong at the end.
 export const CSV_HEADER = [
@@ -54,17 +55,72 @@ export function sweepCsvFilename(archetypeLabel: string, generatedIso: string): 
 
 export function storyCsvFilename(vm: StoryViewModel): string {
   const places = vm.shown.map(s => s.name).join(" and ") || "every state";
-  return sweepCsvFilename(places, vm.provenance.rulesDate);
+  return sweepCsvFilename(vm.benefit === "all" ? places : places + "-" + vm.benefit, vm.provenance.rulesDate);
 }
 
-const provenance = ["family_id", "family", "assumes", "rules_date", "model", "model_version", "ccdf_model_status", "source"];
+const provenance = ["family_id", "family", "assumes", "rules_date", "model", "model_version", "ccdf_model_status", "source", "benefit", "benefit_name"];
 function stamp(vm: StoryViewModel, state: StoryStateRecord) {
   const { rulesDate, modelVersion } = vm.provenance;
-  return [vm.familyId, familyLabel(vm.familyId), assumptions(vm.familyId, state.ccdfModelStatus), rulesDate,
-    "PolicyEngine US", modelVersion, state.ccdfModelStatus, "The Benefits Meter / PolicyEngine"];
+  return [vm.familyId, familyLabel(vm.familyId), scopeAssumptions(vm, bmT, state), rulesDate,
+    "PolicyEngine US", modelVersion, vm.countsCare ? state.ccdfModelStatus : null,
+    "The Benefits Meter / PolicyEngine", vm.benefit, benefitName(vm.benefit, bmT)];
+}
+
+function creditColumns(p: Parameters<typeof creditsOf>[0]) {
+  const { federal, state, local } = creditsOf(p);
+  return [federal, state, local].map(Math.round);
+}
+
+// Keep existing all-program columns stable. Filtered downloads carry only
+// the selected measure, its pay basis and the assumptions for that measure.
+function benefitCsv(vm: StoryViewModel, country: boolean) {
+  const { benefit, raise: { range: { from } } } = vm;
+  if (benefit === "all") throw new RangeError("Use the full receipt for combined income");
+  const fields = ["state", "county", "state_code"];
+  const metadata = provenance.filter(key => key !== "ccdf_model_status" || vm.countsCare);
+  const ranges = (bands: PayBand[]) => bands.map(b => b.from + "-" + b.through).join(" | ");
+  const health = ["adult_medicaid", "child_medicaid_or_chip", "basic_health_program", "adult_coverage_gap"];
+  const componentFields = {
+    childcare: ["child_care_bill_a_month", "share_of_bill_covered"],
+    snap: ["gross_screen_pct_federal_poverty_line", "broad_based_categorical_rules"],
+    aca: ["federal_premium_help_a_month", "state_premium_help_a_month", "adult_coverage_gap"],
+    credits: ["federal_refundable_yearly", "state_refundable_yearly", "local_refundable_yearly"],
+  };
+  const summaryFields = ["first_pay_with_help", "last_pay_with_help", "pay_bands_with_help", "highest_pay_tested",
+    "peak_yearly", "peak_monthly_average", "first_pay_at_peak", "biggest_monthly_drop", "drop_from_pay", "drop_to_pay"];
+  const measures = benefit === "medicaid"
+    ? ["medicaid_expansion", ...health.map(id => country ? id + "_pay_bands" : id)]
+    : [benefit + "_yearly", benefit + "_monthly_average", ...componentFields[benefit],
+      ...(country ? [...summaryFields, ...(benefit === "childcare" ? ["help_ends_at", "how_help_ends"] : []),
+        ...(benefit === "aca" ? ["state_premium_help_peak_monthly", "adult_gap_pay_bands"] : [])] : [])];
+  const header = [...fields, ...(!country || benefit !== "medicaid" ? ["yearly_pay"] : []), ...measures, ...metadata];
+  const rows = (country ? vm.allStates : vm.shown).flatMap(s => {
+    const { adults, kids, basic, gaps, expanded } = s.coverage;
+    const groups = [adults, kids, basic, gaps];
+    const source = stamp(vm, s).filter((_, i) => metadata.includes(provenance[i]));
+    const prefix = [s.name, s.countyName, s.code];
+    if (country && benefit === "medicaid") return [[...prefix, expanded, ...groups.map(ranges), ...source]];
+    return s.points.flatMap((p, i) => {
+      if (country && p.earnings !== from) return [];
+      const within = (bands: PayBand[]) => bands.some(b => b.from <= p.earnings && p.earnings <= b.through);
+      if (benefit === "medicaid") return [[...prefix, p.earnings, expanded, ...groups.map(within), ...source]];
+      const { annual, bands, peakAnnual, peakPay, drop, extraPeakAnnual } = s.series!;
+      const parts = benefit === "childcare" ? [perMonth(p.childcareBill ?? 0), p.childcareBill ? s.help.covered[i] : null]
+        : benefit === "snap" ? [s.snapLimit, s.snapLimit === null ? null : s.snapBroad]
+        : benefit === "aca" ? [perMonth(p.programs.aca), perMonth(p.statePremiumAssistance ?? 0), p.coverageGap]
+        : creditColumns(p);
+      const summary = country ? [bands[0]?.from, lastPay(bands), ranges(bands), s.axisTop, Math.round(peakAnnual),
+        perMonth(peakAnnual), peakAnnual ? peakPay : null, drop?.lossMonthly, drop?.from, drop?.to,
+        ...(benefit === "childcare" ? [s.help.endsAnnual, s.help.ending] : []),
+        ...(benefit === "aca" ? [perMonth(extraPeakAnnual), ranges(gaps)] : [])] : [];
+      return [[...prefix, p.earnings, Math.round(annual[i]), perMonth(annual[i]), ...parts, ...summary, ...source]];
+    });
+  });
+  return csv(header, rows);
 }
 
 export function storyCountryCsv(vm: StoryViewModel): string {
+  if (vm.benefit !== "all") return benefitCsv(vm, true);
   const { range: { from, to }, rows } = vm.raise;
   const raised = new Map(rows.map(r => [r.code, r]));
   return csv([
@@ -85,6 +141,7 @@ export function storyCountryCsv(vm: StoryViewModel): string {
 }
 
 export function storyStateCsv(vm: StoryViewModel): string {
+  if (vm.benefit !== "all") return benefitCsv(vm, false);
   // The receipt owns signs, refunds, spouse pay and the older model's residual tax calculation.
   const family = archetypeById(vm.familyId);
   const rows = vm.shown.flatMap(state => {

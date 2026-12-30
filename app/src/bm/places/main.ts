@@ -15,7 +15,7 @@ import { watchScrollEdges } from "../../lib/scroll.js";
 import { loadSummary } from "../../lib/summary.js";
 import {
   buildPlacesHref, buildStateProfileViewModel, buildStoryViewModel, buildTryItHref, english, evaluatedStateCurve,
-  formatOfADollar, parsePlacesUrl, renderMessage, type EvaluatedCurveFile, type EvaluatedStateCurve, type PlacesUrlState, type StoryViewModel,
+  formatOfADollar, parsePlacesUrl, placesBenefit, renderMessage, type EvaluatedCurveFile, type EvaluatedStateCurve, type PlacesUrlState, type StoryViewModel,
 } from "../model/index.js";
 import {
   isoLocalDay, storyCountryCsv, storyCsvFilename, storyStateCsv, sweepCsvFilename, sweepCsvFor, sweepRows,
@@ -140,7 +140,8 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   const curveCache = new Map<string, EvaluatedStateCurve>();
   const states = STATE_CODES.map(code => ({ code, name: stateName(code) })).sort((a, b) => a.name.localeCompare(b.name));
   let summary: SummaryJson, current: PlacesUrlState, story: StoryViewModel | undefined;
-  let request: AbortController | undefined, activeTileCode: string | undefined, timer: number | undefined;
+  let request: { key: string; controller: AbortController; curves: Promise<EvaluatedStateCurve[]> } | undefined;
+  let activeTileCode: string | undefined, timer: number | undefined;
   const read = (search: string) => parsePlacesUrl(search, { states: STATE_CODES, families: summary.archetypes.map(a => a.id) });
 
   function notify(message: string) {
@@ -162,7 +163,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
 
   function controls(state: PlacesUrlState, tryItHref: string) {
     const families = summary.archetypes.map(a => ({ id: a.id, label: familyLabel(a.id) }));
-    strip.innerHTML = renderPlacesStrip({ states, families, selectedCodes: state.states, selectedFamily: state.family, activeView: state.view, tryItHref });
+    strip.innerHTML = renderPlacesStrip({ states, families, selectedCodes: state.states, selectedFamily: state.family, benefit: state.benefit, activeView: state.view, tryItHref });
     // The shared language switch mirrors the current address. Rebuild even its English return link from public choices.
     const languages = languageSwitch();
     for (const link of languages.querySelectorAll("a")) {
@@ -180,10 +181,16 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   }
 
   async function draw(next: PlacesUrlState, action: "push" | "replace" | "back", focusId?: string) {
-    request?.abort();
-    const controller = request = new AbortController();
-    const changingFamily = current && current.family !== next.family;
-    if (changingFamily) curveCache.clear();
+    // A benefit switch can arrive while the first set of states is still loading.
+    // Share that work and let only the latest selection update the page.
+    const key = [next.family, ...next.states].join(":");
+    if (request?.key !== key) {
+      request?.controller.abort();
+      if (current && current.family !== next.family) curveCache.clear();
+      const controller = new AbortController();
+      request = { key, controller, curves: loadEvaluatedCurves(next.states, next.family, summary, curveCache, controller.signal) };
+    }
+    const { controller, curves: pending } = request;
     current = next;
     story = undefined;
     const href = address(next);
@@ -194,24 +201,24 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     const raising = focusId?.startsWith("raise-");
     const open = raising ? [...main.querySelectorAll("details[open]")].map(d => d.id) : [];
     controls(next, tryItHref);
-    if (!raising) loading();
+    if (!raising && !focusId?.startsWith("benefit-")) loading();
     try {
-      const curves = await loadEvaluatedCurves(next.states, next.family, summary, curveCache, controller.signal);
-      if (controller.signal.aborted) return;
+      const curves = await pending;
+      if (controller.signal.aborted || current !== next) return;
       const versionLagNote = summary.model?.version && summary.model.version !== LIVE_MODEL_VERSION
         ? bmT("places.versionLagNote", { snapshot: summary.model.version, live: LIVE_MODEL_VERSION }) : undefined;
       let title: string;
       if (next.view === "profile") {
         const profile = profileFor(curves[0], next.family, summary);
         story = publicStory(buildStoryViewModel({
-          curves, selectedCodes: next.states, familyId: next.family, raise: next.raise, view: "profile", t: bmT,
+          curves, selectedCodes: next.states, familyId: next.family, benefit: next.benefit, raise: next.raise, view: "profile", t: bmT,
           summaryMeta: { ...summary, generated: isoLocalDay(summary.generated) }, canonicalHref: location.origin + href,
         }), bmT, profile.lead.title);
         main.innerHTML = renderProfileMain(profile, { tryItHref, seeAllHref: hrefForStates([]), versionLagNote });
         title = renderMessage(profile.lead.title, bmT);
       } else {
         const vm = publicStory(buildStoryViewModel({
-          curves, selectedCodes: next.states, familyId: next.family, raise: next.raise, t: bmT,
+          curves, selectedCodes: next.states, familyId: next.family, benefit: next.benefit, raise: next.raise, t: bmT,
           summaryMeta: { ...summary, generated: isoLocalDay(summary.generated) }, canonicalHref: location.origin + href,
         }));
         if (vm.raise.range !== next.raise) {
@@ -222,7 +229,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
         story = vm;
         let briefTeaser: string | undefined;
         let briefTeaserMeta: string | undefined;
-        if (vm.mode === "single" && curves[0]) {
+        if (vm.mode === "single" && vm.benefit === "all" && curves[0]) {
           const profile = buildStateProfileViewModel({
             curve: curves[0], familyId: next.family, monthlyRent: stateDefaults(curves[0].code).monthlyRent,
             empirical: stateEmpiricalFor(curves[0].code), t: bmT,
@@ -261,13 +268,14 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
         title = renderMessage(vm.finding.title, bmT);
       }
       for (const id of open) main.querySelector("details#" + id)?.setAttribute("open", "");
-      announcer.textContent = raising && story ? renderMessage(story.raise.title, bmT) : title;
+      announcer.textContent = raising ? main.querySelector("#raise h2")?.textContent ?? title : title;
       if (focusId) root.querySelector<HTMLElement>("#" + focusId)?.focus({ preventScroll: true });
       else if (action === "push") main.focus({ preventScroll: true });
       if (!raising) window.scrollTo(0, 0);
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || current !== next) return;
       controller.abort();
+      request = undefined;
       failed(error);
     }
   }
@@ -301,19 +309,26 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     target.focus();
   }, { signal });
 
+  function selectBenefit(value: string, id: string) {
+    const benefit = placesBenefit(value, current.family);
+    if (current.benefit !== benefit) void draw({ ...current, benefit }, "push", id);
+  }
+
   root.addEventListener("change", event => {
     const el = event.target;
     if (!(el instanceof HTMLSelectElement)) return;
-    if (el.closest("#raise") && story) {
+    if (el.id === "benefit-select") selectBenefit(el.value, el.id);
+    else if (el.closest("#raise") && story) {
       const from = Number(main.querySelector<HTMLSelectElement>("#raise-from")!.value);
-      const selected = Number(main.querySelector<HTMLSelectElement>("#raise-to")!.value);
+      const selected = Number(main.querySelector<HTMLSelectElement>("#raise-to")?.value ?? current.raise.to);
       const to = Math.min(Math.floor(story.chartAxisTop / 10_000) * 10_000, Math.max(selected, from + 10_000));
       void draw({ ...current, raise: { from, to } }, "replace", el.id);
     } else if (el.closest("#states")) {
       const pick = (id: string) => strip.querySelector<HTMLSelectElement>("#" + id)!.value;
       const first = pick("first-state"), second = pick("second-state");
       const codes = first ? [...new Set([first, second].filter(Boolean))] : [];
-      void draw({ ...current, states: codes, family: pick("family-select"), view: codes.length === 1 ? current.view : "overview" }, "push", el.id);
+      const family = pick("family-select");
+      void draw({ ...current, states: codes, family, benefit: placesBenefit(current.benefit, family), view: codes.length === 1 ? current.view : "overview" }, "push", el.id);
     }
   }, { signal });
 
@@ -347,6 +362,8 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       void draw(read(link.search), "push");
+    } else if (button?.dataset.benefit) {
+      selectBenefit(button.dataset.benefit, button.id);
     } else if (code) {
       activeTileCode = code;
       void draw({ ...current, states: [code], view: "overview" }, "push");
@@ -365,7 +382,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   void boot().catch(error => { if (!signal.aborted) failed(error); });
   return { destroy() {
     lifetime.abort();
-    request?.abort();
+    request?.controller.abort();
     clearTimeout(timer);
     curveCache.clear();
     root.replaceChildren();

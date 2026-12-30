@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { expect, it } from "vitest";
 import { loadSummary, STATE_CODES } from "@hotgap/core";
-import { bmT } from "../../lib/copy.js";
+import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
-import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, type PlacesRaiseRange } from "../model/index.js";
+import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, PLACES_BENEFITS, type PlacesBenefit, type PlacesRaiseRange } from "../model/index.js";
 import {
   familyLabel, publicStory, renderPlacesStrip, renderRaiseDotPlot, renderStateChart, renderStateMap, renderStoryMain,
 } from "./storyViews.js";
@@ -12,9 +12,9 @@ const summaryMeta = loadSummary();
 const dirty = "?lang=es-US&state=CO&wage=12&pay=100&hours=35&kids=4&rent=900&childcare=2&savings=8&status=1&no-snap&medicare-stop&heavy-hours=50&pin=1&compare=2#secret";
 const opts = { hrefForStates: () => "/places" + dirty, tryItHref: "/" + dirty, t: bmT };
 const css = readFileSync(new URL("../../../../design/system/benefits-meter.css", import.meta.url), "utf8");
-function story(selectedCodes: string[], familyId = "single-2", raise?: PlacesRaiseRange) {
+function story(selectedCodes: string[], familyId = "single-2", raise?: PlacesRaiseRange, benefit: PlacesBenefit = "all", t = bmT) {
   const curves = (selectedCodes.length ? selectedCodes : STATE_CODES).map(code => evaluatedStateCurve(code, familyId));
-  return publicStory(buildStoryViewModel({ curves, selectedCodes, familyId, raise, summaryMeta, t: bmT, canonicalHref: "https://example.org/places" + dirty }));
+  return publicStory(buildStoryViewModel({ curves, selectedCodes, familyId, raise, benefit, summaryMeta, t, canonicalHref: "https://example.org/places" + dirty }), t);
 }
 const country = story([]);
 
@@ -39,7 +39,7 @@ function guard(html: string, requireLinks = true) {
   for (const [, href] of links) {
     const url = new URL(href.replaceAll("&amp;", "&"), "https://example.org");
     expect(url.hash).toBe("");
-    const allowed = url.pathname === "/" ? ["state", "lang"] : ["state", "with", "family", "raise", "view", "lang"];
+    const allowed = url.pathname === "/" ? ["state", "lang"] : ["state", "with", "family", "benefit", "raise", "view", "lang"];
     expect([...url.searchParams.keys()].every(key => allowed.includes(key))).toBe(true);
   }
 }
@@ -52,7 +52,7 @@ it("opens with 51 alphabetical buttons, one roving tab stop, four examples and a
   expect(buttons.filter(b => b.includes('tabindex="0"'))).toEqual([expect.stringContaining('data-state="ME"')]);
   expect(buttons.every(b => b.includes("aria-label=") && b.includes("--row:") && b.includes("--column:"))).toBe(true);
   const ak = country.allStates.find(s => s.code === "AK")!;
-  const akExpected = ak.help.endsAnnual === null ? money(ak.axisTop) : money(ak.help.endsAnnual);
+  const akExpected = money(perMonth(ak.points[60].netIncome));
   expect(buttons.find(b => b.includes('"AK"'))).toContain(akExpected);
   expect(html).toContain("on the same $0 to $150,000 yearly pay scale");
   expect(html.match(/class="bm-help-shapes__item"/g)).toHaveLength(4);
@@ -60,9 +60,10 @@ it("opens with 51 alphabetical buttons, one roving tab stop, four examples and a
   expect(html.match(/<th scope="row"/g)).toHaveLength(51);
   expect(html).toContain('id="download-sweep"');
   expect(html).not.toContain("data-places-view");
-  const first = country.allStates[0];
+  const care = story([], "single-2", undefined, "childcare");
+  const first = care.allStates[0];
   const changed = { ...first, help: { ...first.help, cutOffSoonerAnnual: 20000 } };
-  const map = renderStateMap({ ...country, allStates: [changed, ...country.allStates.slice(1)] });
+  const map = renderStateMap({ ...care, allStates: [changed, ...care.allStates.slice(1)] });
   expect(map.match(/class="bm-help-shape__mark"/g)).toHaveLength(1);
   expect(map).toMatch(/data-state="AK"[^>]*tabindex="0"/);
 });
@@ -102,11 +103,13 @@ it("uses the selected pay range, one second line, permanent endpoints, and disti
   expect(cmpHtml.match(/bar balance-billing/g)).toHaveLength(2);
   // Single-state CO Quick summary surfaces the modeled child care copay caveat upfront.
   const coSingleHtml = renderStoryMain(story(["CO"]), opts);
-  expect(coSingleHtml).toContain("(after $1,662/mo modeled child care; copay may be less)");
+  expect(coSingleHtml).toContain("(after $1,662/mo modeled child care, though the copay may be less)");
   // National H1 drops the double-meaning * and places * only on NC* and WV*, plus * legend in #raise key.
   const countryHtml = renderStoryMain(country, opts);
-  expect(countryHtml).toContain("In 45 of 49 places, child care help ends in a sharp drop as pay rises.");
-  expect(countryHtml).toContain("NC* and WV*");
+  expect(countryHtml).toContain("All programs combined at $60,000 a year");
+  expect(countryHtml).toContain("42 of 49 comparable places");
+  expect(renderStoryMain(story([], "single-2", undefined, "childcare"), opts)).toContain("In 45 of 49 places, child care help ends in a sharp drop as pay rises.");
+  for (const code of ["NC", "WV"]) expect(countryHtml).toContain(">" + code + "*");
   expect(countryHtml).toContain("* Entry limit only (NC, WV)");
   expect(countryHtml).toContain("of 49 at continuing limits");
   expect(countryHtml).toContain("Each state is modeled in its largest county.");
@@ -188,8 +191,42 @@ it("keeps browser code in the entry point, restricts imports and design tokens, 
     }
   }
   const styles = readFileSync(new URL("places.css", folder), "utf8");
-  expect(styles).not.toMatch(/#[\da-f]{3,8}\b|\brgba?\(/i);
-  for (const [, token] of styles.matchAll(/var\((--(?:font-)?bm-[\w-]+)/g)) expect(css).toContain(token + ":");
+  expect(styles).not.toMatch(/white-space:\s*nowrap|#[\da-f]{3,8}\b|\brgba?\(/i);
+  for (const [, token] of styles.matchAll(/var\((--[\w-]+)/g)) expect(css).toContain(token + ":");
   const print = styles.split("@media print")[1];
   for (const hide of ["[data-bm-no-print]", ".places-no-print", "button:not(.bm-map__tile)", ".bm-skip-link", ".places-toast", ".places-strip"]) expect(print).toContain(hide);
+});
+
+it("keeps each program in the headline, map, ranking, table, citation and links in both languages", async () => {
+  for (const lang of ["en", "es-US", "qps-ploc"]) {
+    const t = bind((await loadCatalog(lang)).bm);
+    for (const benefit of PLACES_BENEFITS) {
+      for (const codes of [[], ["NC"], ["CO", "TX"]]) {
+        const vm = story(codes, "single-2", undefined, benefit, t);
+        const html = renderStoryMain(vm, { ...opts, t });
+        guard(html);
+        const h1 = html.match(/<h1 [^>]*>(.*?)<\/h1>/)![1];
+        expect(vm.provenance.citationText).toContain(h1.replaceAll("&amp;", "&").replaceAll("&#39;", "'"));
+        if (!codes.length) {
+          expect(html.match(/class="bm-map__tile"/g)).toHaveLength(51);
+          expect(html.match(/class="bm-help-shapes__item"/g)).toHaveLength(4);
+          if (benefit !== "all") expect(html.match(/class="places-rank"/g)).toHaveLength(51);
+        } else if (benefit !== "all") expect(html).toContain("benefit=" + benefit);
+        if (!["all", "childcare"].includes(benefit)) {
+          expect(html + vm.provenance.citationText).not.toMatch(/NC\*|WV\*|entry limit|continuing limit|límite de ingreso inicial/i);
+        }
+        if (benefit !== "all") expect(html).not.toMatch(/kept per extra dollar|Money kept each month|download-sweep/);
+        if (benefit === "medicaid") expect(html).not.toMatch(/bm-chart__line|\/mo\b|a month|al mes|keptMonthly/);
+      }
+    }
+  }
+}, 20000);
+
+it("switches the whole scope and disables child care when the family has no modeled subsidy", () => {
+  for (const selectedFamily of ["single-0", "married-0", "single-2-nosub", "married-3"]) {
+    const html = renderPlacesStrip({ states: [], families: [], selectedCodes: [], selectedFamily, benefit: "childcare", tryItHref: "/" });
+    expect(html).toMatch(/data-benefit="all" aria-pressed="true"/);
+    expect(html).toMatch(/data-benefit="childcare" aria-pressed="false" disabled/);
+    expect(html).toContain('<option value="childcare" disabled>');
+  }
 });
