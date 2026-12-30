@@ -21,7 +21,7 @@ import {
   type CalcSurface, type SetupValidationResult, type SetupState, type SetupValidationError, type VerdictFacts,
 } from "../model/index.js";
 import { renderHandout } from "./handout.js";
-import { estimatedCare, hasBasis, renderBasis, renderHouseholdSummary, renderSetupSection } from "./setupView.js";
+import { estimatedCare, hasBasis, renderBasis, renderHouseholdSummary, renderPlanBasis, renderSetupSection } from "./setupView.js";
 import { renderCalculatorMain, renderCompareStrip, renderErrorState, renderLoadingState, renderStopCard } from "./views.js";
 
 // At phone width two genuine data points can be just three pixels apart.
@@ -390,7 +390,14 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       if (input.value !== replacement.value) input.value = replacement.value;
       input.previousElementSibling!.textContent = replacement.previousElementSibling!.textContent;
     }
-    panel.querySelector(".calc-lever-body")!.replaceWith(next.querySelector(".calc-lever-body")!);
+    // Keep the live input connected so the keyboard, selection and decimal
+    // point survive every keystroke. Only the results below it change.
+    const quote = panel.querySelector<HTMLInputElement>("#lever-plan-cost");
+    const nextQuote = next.querySelector<HTMLInputElement>("#lever-plan-cost");
+    const editingQuote = quote && nextQuote && document.activeElement === quote;
+    if (editingQuote) quote.placeholder = nextQuote.placeholder;
+    const section = editingQuote ? "#lever-results" : ".calc-lever-body";
+    panel.querySelector(section)!.replaceWith(next.querySelector(section)!);
     while (panel.previousElementSibling) panel.previousElementSibling.remove();
     while (panel.nextElementSibling) panel.nextElementSibling.remove();
     while (next.previousElementSibling) panel.before(next.parentElement!.firstElementChild!);
@@ -503,7 +510,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (!evaluation || signal.aborted) return;
     const focus = document.activeElement;
     const id = focus instanceof HTMLElement && root.contains(focus) ? focus.id : "";
-    const caret = focus instanceof HTMLInputElement && (focus.id === "other-pay" || focus.id === "lever-plan-cost") ? focus.selectionStart : null;
+    const caret = focus instanceof HTMLInputElement && focus.id === "other-pay" ? focus.selectionStart : null;
     const scroll = byId("pay-row")?.scrollLeft ?? 0;
     const open = [...content.querySelectorAll<HTMLDetailsElement>("details[open]")].map(d => d.id).filter(Boolean);
     // The sweep's version only identifies its stored curves. The live API
@@ -540,7 +547,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     main.insertAdjacentHTML("beforebegin", renderCompareStrip(facts, { typedValue, typedError, unit: setup.payUnit, customActive }));
     showResults(renderCalculatorMain(facts, t, {
       pending, employerCoverage: setup.hasEmployerCoverage, spouseHours: setup.spouseHoursPerWeek,
-      planCost: id === "lever-plan-cost" && focus instanceof HTMLInputElement ? focus.value : String(setup.employerPlanMonthly ?? ""),
+      planCost: String(setup.employerPlanMonthly ?? ""),
       spousePay: Number(setup.spousePayAmount), spouseBase: Number(original.spousePayAmount), payBase: Number(original.payAmount),
     }));
     handout.innerHTML = renderHandout(facts, original, t, pending);
@@ -798,6 +805,9 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       node.innerHTML = show ? renderBasis(prov[key]) : "";
     };
     if (el.name === "spouseHoursPerWeek") byId("basis-spouse-hours")?.remove();
+    if (el.name === "employerPlanMonthly" && (previous.employerPlanMonthly === null) !== (setup.employerPlanMonthly === null)) {
+      byId("basis-plan")!.innerHTML = renderPlanBasis(setup);
+    }
     if (el.name === "childAges" && !setup.userEnteredChildcare) {
       const bill = byId("setup-childcare");
       if (bill instanceof HTMLInputElement) bill.value = String(estimatedCare(setup, defaults) ?? "");
@@ -906,7 +916,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
         userEnteredChildcare: original.userEnteredChildcare, getsChildcareSubsidy: original.getsChildcareSubsidy,
         ccdfEnrolled: original.ccdfEnrolled } : withCare(setup, amount));
     } else if (el.id === "update-plan") {
-      const plan = byId("lever-coverage");
+      const plan = byId("lever-plan-cost") ?? byId("lever-coverage");
       plan?.focus({ preventScroll: true });
       plan?.scrollIntoView({ block: "center" });
     } else if (el.dataset.option !== undefined) {

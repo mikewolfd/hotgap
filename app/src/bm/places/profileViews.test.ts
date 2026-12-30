@@ -5,6 +5,7 @@ import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { dayWords, money } from "../../lib/format.js";
 import { buildStateProfileViewModel, evaluatedStateCurve } from "../model/index.js";
 import { renderProfileCard, renderProfileMain } from "./profileViews.js";
+import { careFixture } from "./careFixtures.js";
 
 const summary = loadSummary();
 const rulesMeta = { date: summary.generated.slice(0, 10), version: summary.model?.version ?? null };
@@ -98,6 +99,37 @@ it("shows the North Carolina entry limit only for profiles that count child care
   expect(renderProfileMain(profile("NC", "single-2"), opts)).toContain("entry limit");
 });
 
+it("explains the copay while help lasts in CO and DC and the price gap in TX", async () => {
+  const es = bind((await loadCatalog("es-US")).bm);
+  for (const code of ["DC", "CO", "TX"] as const) {
+    const vm = buildStateProfileViewModel({ curve: careFixture(code), familyId: "single-2", monthlyRent: 1800, rulesMeta });
+    for (const t of [bmT, es]) {
+      const html = renderProfileCard(vm.questions[0], t, vm);
+      const key = code === "TX" ? "careCapNote" : code === "DC" ? "careCappedNoteDc" : "careCappedNote";
+      expect(html).toContain(t("places." + key));
+      expect(html.includes(t("places.careCapNote"))).toBe(code === "TX");
+    }
+  }
+});
+
+it("keeps the rent shortfall and hours explanations for samples that charged full tuition before help", () => {
+  // The cap can remove the cash shortfall or change which drop leads the page.
+  // Recreate the older bill in memory so those explanations remain exercised.
+  const original = (code: string, familyId: string) => {
+    const curve = evaluatedStateCurve(code, familyId);
+    const points = curve.points.map(({ balanceBillingSaved = 0, ...p }) => ({
+      ...p, childcareBill: (p.childcareBill ?? 0) + balanceBillingSaved, netIncome: p.netIncome - balanceBillingSaved,
+    }));
+    return renderProfileMain(buildStateProfileViewModel({ familyId, curve: { ...curve, points },
+      monthlyRent: stateDefaults(code).monthlyRent, rulesMeta, t: bmT }), opts);
+  };
+  const co = original("CO", "single-2");
+  expect(co).toContain("places-profile-answer-detail");
+  expect(co).toContain("/mo averaged from yearly tax credits");
+  expect(co).toContain("34 to 40 hours/week at Colorado's $15.16/hr minimum wage (to $31,533/yr, adding $399/mo in prorated child care costs)");
+  expect(original("DC", "single-3")).toContain("net of the child care help change");
+});
+
 it("lists all missing participation measures together when state data is unavailable", () => {
   const card = profile("NC", "single-2", null).questions[4];
   const html = renderProfileCard(card);
@@ -144,8 +176,9 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(dcSingle3).toContain("Healthy DC Plan (Basic Health Program)");
   expect(dcSingle3).toContain("$46k–$66k");
   expect(dcSingle3).toContain("<th>WIC</th>".replace("<th>", '<th scope="row">'));
-  expect(dcSingle3).toContain("net of the child care help change");
-  expect(dcSingle3).toContain("Once at 40 hours ($38,000 to $67,000, with full-time child care fixed), the monthly change is −$341.");
+  const dcPoints = evaluatedStateCurve("DC", "single-3").points;
+  const fullChange = Math.round(dcPoints[67].netIncome / 12) - Math.round(dcPoints[38].netIncome / 12);
+  expect(dcSingle3).toContain(`Once at 40 hours ($38,000 to $67,000, with full-time child care fixed), the monthly change is ${fullChange > 0 ? "+" : ""}${money(fullChange)}.`);
   expect(dcSingle3).not.toContain("monthly change would be −$9");
   expect(dcSingle3).toContain("Print District brief");
   expect(dcSingle3).toContain("working-age single-adult households with 3 children under 18 (any ages) in Washington, DC (2024 ACS)");
@@ -168,14 +201,13 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(coProfile).not.toMatch(/2026-\d{2}-\d{2}/);
   expect(coProfile).toContain("Net:");
   expect(coProfile).toContain("Net drop/mo");
-  expect(coProfile).toContain("places-profile-answer-detail");
-  expect(coProfile).toContain("/mo averaged from yearly tax credits");
-  expect(coProfile).toContain("modeled child care, mostly above the provider cap");
+  expect(coProfile).not.toContain("mostly above the provider cap");
   expect(coProfile).toContain("Once at 40 hours ($32,000 to $56,000, with full-time child care fixed), the monthly change is");
   expect(coProfile).toContain("places-bar-mark");
-  expect(coProfile).toContain("bar balance-billing");
+  expect(coProfile).toContain(bmT("places.careCappedNote"));
+  expect(coProfile).not.toContain(bmT("places.careCapNote"));
   const figHtml = coProfile.split("<div class=\"bm-profile-grid\">")[0];
-  expect(figHtml.match(/bar balance-billing/g)).toHaveLength(1);
+  expect(figHtml.split(bmT("method.assumes"))).toHaveLength(2);
   expect(coProfile).toContain("(also $67k–$72k, adult-only plan)");
   expect(coProfile).toContain("non-refundable Child Tax Credit continues in taxes to $200k");
   expect(coProfile).toContain("Congress and state legislature");
@@ -187,7 +219,7 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(coProfile).toContain("(2× poverty line)");
   expect(coProfile).toContain("Conservative survey-margin bound (from Census percentiles):");
   expect(coProfile).toContain("Statewide participation across all qualifying households");
-  expect(coProfile).toContain("34 to 40 hours/week at Colorado's $15.16/hr minimum wage (to $31,533/yr, adding $399/mo in prorated child care costs)");
+  expect(coProfile).toContain("34 to 40 hours/week here, adding $399/mo in prorated child care costs");
   expect(coProfile).not.toContain("from part-time to full-time");
   expect(coProfile).not.toContain("adds one $1,000 step");
   // TX Card 7 uses "Federal law (Congress)" for Refundable tax credits and surfaces the non-expansion coverage gap ($5k–$26k) on BOTH Adults' Medicaid and APTC.

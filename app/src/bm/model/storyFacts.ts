@@ -8,7 +8,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import en from "../../i18n/en.json" with { type: "json" };
 import { lastIndexMatching, money, renderMessage } from "./index.js";
 import { leadingChange, secondaryDropChange } from "./facts.js";
-import { buildReceipt, creditsOf, monthlyDelta, perMonth, totalCredits } from "./receipt.js";
+import { buildReceipt, careAtPay, creditsOf, monthlyDelta, perMonth, totalCredits } from "./receipt.js";
 import { buildPlacesHref, DEFAULT_STORY_RAISE, placesBenefit, validRaise } from "./url.js";
 export { DEFAULT_STORY_RAISE } from "./url.js";
 import type { CurvePoint, SummaryJson } from "@hotgap/core";
@@ -313,6 +313,7 @@ function seriesFor(points: readonly CurvePoint[], benefit: MoneyBenefit): Benefi
 function record(curve: EvaluatedStateCurve, drops: StateBiggestDrop[], benefit: PlacesBenefit, range: PlacesRaiseRange,
   snapRules: StateUnclaimedRules | undefined): StoryStateRecord {
   const { code, name, countyName, axisTop, ccdfModelStatus, points, newFamilyLimitAnnual: limit } = curve;
+  // Share of what the provider can collect, not of private tuition.
   const covered = points.map(p => p.childcareBill ? Math.max(0, Math.min(1, (p.programs.childcare ?? 0) / p.childcareBill)) : 0);
   const last = lastIndexMatching(covered, share => share > 0);
   const lastAnnual = last < 0 ? null : points[last].earnings;
@@ -451,11 +452,10 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, pay: number,
   const [a, b] = [...shown].sort((a, b) => monthly(b, pay) - monthly(a, pay));
   const apart = monthly(a, pay) - monthly(b, pay);
   const lead = apart < ABOUT_THE_SAME_MONTHLY ? 0 : apart;
-  const expense = (s: StoryStateRecord) => {
-    const p = pointAt(s, pay);
-    return perMonth((p.childcareBill ?? 0) - (p.programs.childcare ?? 0));
-  };
-  const whyAheadCare = lead > 0 && expense(b) - expense(a) >= lead / 2;
+  const pointB = pointAt(b, pay);
+  const careA = careAtPay(a.code, pointAt(a, pay), spousePay);
+  const careB = careAtPay(b.code, pointB, spousePay);
+  const whyAheadCare = lead > 0 && careB.cost - careA.cost >= lead / 2;
   const shared = a.points.filter(p => p.earnings <= chartAxisTop);
   const last = lastIndexMatching(shared, p => monthly(a, p.earnings) >= monthly(b, p.earnings));
   const fromAnnual = shared[last + 1]?.earnings;
@@ -463,12 +463,6 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, pay: number,
     fromAnnual, leaderName: b.name, message: message("crossing", { state: b.name, from: money(fromAnnual), to: money(chartAxisTop) }),
   } : null;
   const noCarePair = shown.some(s => s.help.lastAnnual === null);
-  const pointA = pointAt(a, pay), pointB = pointAt(b, pay);
-  const billA = perMonth(pointA.childcareBill ?? 0), billB = perMonth(pointB.childcareBill ?? 0);
-  const careA = perMonth(pointA.programs.childcare ?? 0), careB = perMonth(pointB.programs.childcare ?? 0);
-  const grossMonthly = (pay + spousePay) / 12;
-  const capGapA = careA > 0 && expense(a) > grossMonthly * 0.1;
-  const capGapB = careB > 0 && expense(b) > grossMonthly * 0.1;
   const hasTaxesA = a.points.some(p => p.taxes != null);
   const noStateIncomeTaxA = hasTaxesA && a.points.every(p => (p.taxes?.stateIncomeTax ?? 0) === 0);
   const stateTaxB = pointB.taxes?.stateIncomeTax ?? null;
@@ -486,8 +480,9 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, pay: number,
     if (noCarePair) return message("pairMonthly", { ...common, a: monthlyA, b: monthlyB });
     const firstEnd = renderMessage(endingWords(a), translate), secondEnd = renderMessage(endingWords(b), translate);
     return whyAheadCare ? message("pairCareMarketAndEnds", {
-      ...common, monthlyA, monthlyB, a: money(expense(a)), b: money(expense(b)), billA: money(billA), billB: money(billB),
-      capGapA: capGapA ? "yes" : "no", capGapB: capGapB ? "yes" : "no", firstEnd, secondEnd,
+      ...common, monthlyA, monthlyB, a: money(careA.cost), b: money(careB.cost),
+      billA: money(careA.marketBill), billB: money(careB.marketBill),
+      capModeA: careA.capMode, capModeB: careB.capMode, firstEnd, secondEnd,
       taxNote: tax ? renderMessage(tax, translate) : "",
     }) : message("pairEnds", { ...common, monthlyA, monthlyB, a: firstEnd, b: secondEnd });
   };
@@ -588,11 +583,8 @@ export function buildStoryViewModel(input: {
   const spousePay = archetypeSpousePay(shape);
   const pair = mode === "pair" && benefit === "all" ? pairFacts(shown, chartAxisTop, range.to, spousePay, t) : null;
   const s = shown[0], pay = money(range.to);
-  const singleCost = s && countsCare ? (() => {
-    const pt = pointAt(s, range.to);
-    const oop = perMonth((pt.childcareBill ?? 0) - (pt.programs.childcare ?? 0));
-    return pt.programs.childcare > 0 && oop > ((range.to + spousePay) / 12) * 0.1 ? oop : 0;
-  })() : 0;
+  const care = mode === "single" && countsCare ? careAtPay(s.code, pointAt(s, range.to), spousePay) : null;
+  const singleCost = care?.capMode === "gap" ? care.cost : 0;
   const finding: StoryViewModel["finding"] = program ?? pair?.finding ?? {
     leadMonthly: 0, aheadCode: null, behindCode: null,
     title: s ? message("singleTitle", { state: s.name }) : message("countryTitle", { pay,

@@ -94,7 +94,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     : t("profile.band", { from: money(lineAnnual), to: money(twiceAnnual) });
   const heroAssumptions = [
     assumptions(vm.familyId, vm.ccdfModelStatus, t, vm.code),
-    vm.hasCareCapGap && vm.ccdfModelStatus === "entry_only_model_gap" ? t(vm.code === "DC" ? "places.careCapNoteDc" : "places.careCapNote") : "",
+    vm.careNote && vm.ccdfModelStatus === "entry_only_model_gap" ? renderMessage(vm.careNote, t) : "",
   ].filter(Boolean).join(" ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept", { who: vm.hasKids ? "family" : "household" }))}</h2>

@@ -7,8 +7,8 @@ import {
 } from "@hotgap/core";
 import en from "../../i18n/en.json" with { type: "json" };
 import { civicProgramKey, inBand, lastIndexMatching, money, payBands, renderMessage } from "./index.js";
-import { buildReceipt, interpolateReceipt, monthlyDelta, perMonth, type ReceiptLine } from "./receipt.js";
-import { setupCounty, setupProvenance } from "./setup.js";
+import { buildReceipt, careCapMode, interpolateReceipt, marketTuition, monthlyDelta, perMonth, type CareCapMode, type ReceiptLine } from "./receipt.js";
+import { estimatedPlanMonthly, setupCounty, setupProvenance } from "./setup.js";
 import type {
   Deferral,
   HouseholdEvaluation,
@@ -42,8 +42,8 @@ export interface PointSnapshot {
   adultCovered: boolean;
   kidsCovered: boolean;
   inCoverageGap: boolean;
-  usesJobPlan: boolean;
-  careBillCapped: boolean;
+  jobPlan: "quote" | "estimate" | null;
+  careCapMode: CareCapMode;
 }
 
 export interface DropItem {
@@ -215,6 +215,7 @@ export interface LeverFacts {
   spouseAnnual: number;
   hasEmployerCoverage: boolean;
   employerPlanMonthly: number | null;
+  planEstimateMonthly: number;
   offer: EsiSummary | null;
   optimal: (MonthlyAmounts & {
     hours: number;
@@ -544,7 +545,7 @@ function reportedPoints(ev: HouseholdEvaluation): CurvePoint[] {
       if (childPrograms?.medicaid !== undefined) childPrograms = { ...childPrograms, medicaid: 0 };
     }
     const billed = p.childcareBill ?? 0;
-    const privateBill = annualCare ?? (billed + (p.balanceBillingSaved ?? 0));
+    const privateBill = annualCare ?? marketTuition(p);
     const childcareBill = p.balanceBillingSaved && a.getsChildcareSubsidy
       ? Math.min(privateBill, billed) : privateBill;
     if (childcareBill !== billed) {
@@ -554,6 +555,13 @@ function reportedPoints(ev: HouseholdEvaluation): CurvePoint[] {
     }
     return { ...p, childcareBill, netIncome, programs, childPrograms, balanceBillingSaved: privateBill - childcareBill || undefined };
   });
+}
+
+/** Short enrollment name without the explanatory parenthesis in the brief. */
+export function basicHealthPlanName(state: string, t?: BmTranslator) {
+  const names = en.bm.profile.bhp;
+  if (!Object.hasOwn(names, state)) return null;
+  return (t?.("profile.bhp." + state) ?? names[state as keyof typeof names]).split(" (")[0];
 }
 
 /** Use the same pay bands and program catalog as the state profiles. The
@@ -611,6 +619,12 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
       : interpolateReceipt(left, right, share, bracket ? "far" : undefined);
     const nearSideReceipt = bracket ? interpolateReceipt(left, right, share, "near") : null;
     const point = bracket || share === 1 ? b : a;
+    // Read the displayed bill and help, including pay between samples. At a
+    // drop the receipt uses the far side for both amounts and the cap.
+    const help = receipt.lines.find(l => l.id === "childcare")?.annual ?? 0;
+    const bill = -(receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0);
+    const saved = bracket ? b.balanceBillingSaved ?? 0
+      : (1 - share) * (a.balanceBillingSaved ?? 0) + share * (b.balanceBillingSaved ?? 0);
     return {
       annualPay, hoursPerWeek: hours, displayPay: displayPayOverride ?? fromAnnual(annualPay, unit, hours), receipt, nearSideReceipt,
       besideDrop: nearSideReceipt ? {
@@ -618,8 +632,9 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
         nearMonthly: nearSideReceipt.keptMonthly, farMonthly: receipt.keptMonthly,
       } : null,
       adultCovered: heldByAdults(point, "medicaid") > PROGRAM_END_MIN,
-      kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap, usesJobPlan: !!point.esiReplaced,
-      careBillCapped: (point.balanceBillingSaved ?? 0) > 0,
+      kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap,
+      jobPlan: point.esiReplaced ? (ev.esi?.isUserQuote ? "quote" : "estimate") : null,
+      careCapMode: careCapMode(income.state, annualPay + income.spouseAnnualEarnings, bill, help, saved),
     };
   }
   return { axisTop, step, points, sample, at, priced, modeled: income, coverage: adultCoverage(ev) };
@@ -715,13 +730,13 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
     const snapshot = source.sample(annual, worked, unit === "hour" ? amount : undefined);
     const a = now.receipt, b = snapshot.receipt;
     const change = leadingChange(a, b, evaluation.answers.state, false, locale, t, true);
-    const needsEnrollment = !evaluation.answers.getsMedicaid && !snapshot.usesJobPlan &&
+    const needsEnrollment = !evaluation.answers.getsMedicaid && !snapshot.jobPlan &&
       !snapshot.inCoverageGap && a.lines.some(row => row.id === "medicalOOP" && row.monthly < 0) &&
       b.lines.some(row => row.id === "medicalOOP" && row.monthly === 0) &&
       annual + evaluation.answers.spouseAnnualEarnings < now.annualPay + (input.baseline?.evaluation ?? evaluation).answers.spouseAnnualEarnings;
     const { medicaid, basic } = source.coverage;
     const name = basic?.covers(annual)
-      ? (t?.("profile.bhp." + evaluation.answers.state) ?? basic.plan).replace(/\s*\([^)]*\)/, "")
+      ? basicHealthPlanName(evaluation.answers.state, t)
       : inBand(medicaid, annual) ? programDisplayName(evaluation.answers.state, "medicaid", locale) : null;
     const enrollment = !needsEnrollment ? null : name
       ? { key: "verdict.enroll", params: { name }, fallback: `Health premiums drop to $0 if you enroll in ${name}` }
@@ -922,6 +937,8 @@ function scheduleFacts(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
   const spouseWage = spousePayUnit === "hour" && spouseHours && spouseAnnual > 0
     ? Number(fromAnnual(spouseAnnual, "hour", spouseHours).toFixed(2)) : null;
   const householdAnnualPay = selected.annualPay + spouseAnnual;
+  const offer = input.evaluation.source === "live"
+    ? esiSummaryAt({ ...answers, hoursPerWeek: selected.hoursPerWeek }, grid.points, selected.annualPay) : null;
   const levers: LeverFacts = {
     shortcut: null,
     care: answers.childAges.some(age => age < 13) || answers.monthlyChildcare ? {
@@ -932,8 +949,7 @@ function scheduleFacts(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
     youWage: now.displayPay, youHours: now.hoursPerWeek, youPayUnit: setup.payUnit, married,
     spouseWage, spouseHours, spouseAnnual, spousePayUnit: married ? spousePayUnit : null,
     hasEmployerCoverage: answers.hasEmployerCoverage, employerPlanMonthly: setup.employerPlanMonthly,
-    offer: input.evaluation.source === "live"
-      ? esiSummaryAt({ ...answers, hoursPerWeek: selected.hoursPerWeek }, grid.points, selected.annualPay) : null,
+    offer, planEstimateMonthly: estimatedPlanMonthly(setup, offer?.tier),
     selected: {
       hours: selected.hoursPerWeek, wage: selected.displayPay, spouseHours, spouseWage, householdAnnualPay,
       ...monthlyAmounts(selected.receipt), annualTaxCredits: selected.receipt.atTaxTimeAnnual,
@@ -1529,10 +1545,9 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
     const careBillNow = Math.abs(a.lines.find(l => l.id === "childcareBill")?.monthly ?? 0);
     const careHelpNow = a.lines.find(l => l.id === "childcare")?.monthly ?? 0;
     const netCareNow = Math.max(0, careBillNow - careHelpNow);
-    const grossMonthlyNow = (a.lines.find(l => l.id === "pay")?.monthly ?? 0) + (a.lines.find(l => l.id === "spousePay")?.monthly ?? 0);
-    const careCap = !opts.enrolledGap && !setup.userEnteredChildcare && careBillNow > 0 && careHelpNow > 0 && grossMonthlyNow > 0 && netCareNow > grossMonthlyNow * 0.1;
+    const careCap = !opts.enrolledGap && !setup.userEnteredChildcare && now.careCapMode === "gap";
     const careCapFlag = careCap ? "yes" : "no";
-    const careNoteEn = careCap ? "modeled child care; copay may be less" : "child care";
+    const careNoteEn = careCap ? "estimated child care including any amount above the state cap" : "child care";
     detail = a.foodAidMonthly > 0
       ? netCareNow > 0
         ? { key: "verdict.nowAverageSplitCare",

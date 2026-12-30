@@ -1,7 +1,7 @@
 import { archetypeById, archetypeSpousePay, STATE_PREMIUM_ASSISTANCE } from "@hotgap/core";
 import { listOf, listOfItems, money, tickMoney } from "../../lib/format.js";
 import {
-  benefitAnnual, inBand, lastPay, perMonth, type AnchorStateExample, type BmTranslator, type PayBand, type PlacesBenefit,
+  benefitAnnual, careAtPay, inBand, lastPay, perMonth, type AnchorStateExample, type BmTranslator, type PayBand, type PlacesBenefit,
   type StoryStateRecord, type StoryViewModel,
 } from "../model/index.js";
 import { each, esc, onScale, when } from "../shared/html.js";
@@ -85,9 +85,10 @@ export function programFacts(vm: StoryViewModel, s: StoryStateRecord, t: BmTrans
   switch (benefit) {
     case "childcare": {
       const bill = atPay.childcareBill ?? 0;
+      const { cost, capMode, marketBill } = careAtPay(s.code, atPay, archetypeSpousePay(archetypeById(vm.familyId)));
       return [bill ? t("places.childcareSelected", { pay: money(from), bill: money(perMonth(bill)),
         share: Math.round(100 * s.help.covered[s.points.indexOf(atPay)]),
-        cost: money(perMonth(bill - atPay.programs.childcare)) }) : selected, ranges, peak, programDrop(s, t)];
+        cost: money(cost), capMode, marketBill: money(marketBill) }) : selected, ranges, peak, programDrop(s, t)];
     }
     case "snap": return [selected, ranges, ...(s.snapLimit ? [t("places.snapScreen", { pct: s.snapLimit })] : []),
       ...(s.snapBroad ? [t("places.snapBroad")] : []), programDrop(s, t)];

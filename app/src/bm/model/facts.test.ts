@@ -16,16 +16,23 @@ function parity(f: VerdictFacts) {
     f.handout.dropsAhead, f.handout.unclaimedIncluded.map(u => [u.program, u.annualAmount])]);
 }
 
-it("keeps every calculator and handout figure aligned over 1,224 reproducible hourly households", () => {
+it.each([
+  { family: "one adult", married: false, spouseWorks: false, shapes: 5 },
+  { family: "a couple with one earner", married: true, spouseWorks: false, shapes: 4 },
+  { family: "a couple with two earners", married: true, spouseWorks: true, shapes: 3 },
+])("keeps calculator and handout figures aligned in all states for $family", ({ married, spouseWorks, shapes }) => {
   let count = 0, deferred = 0, brackets = 0, seed = 20261229;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32;
+  const schedule = () => ({ hours: 15 + Math.floor(random() * 31), wage: +(7.25 + 44 * random()).toFixed(2) });
   for (const state of STATE_CODES) for (const shape of ARCHETYPES) {
+    // Draw before filtering to preserve all 1,224 original pay and hours pairs.
+    const schedules = [schedule(), schedule()];
+    if (shape.married !== married || shape.spouseWorks !== spouseWorks) continue;
     const a = answersFor(state, shape);
     const file = loadStateFile(state)!;
     const curve = evaluatedStateCurve(state, shape.id);
     const evaluation = evaluateCurve(a, { year: file.year, currentEarnings: 0, points: file.archetypes[shape.id].points }, "archetype");
-    for (let i = 0; i < 2; i++) {
-      const hours = 15 + Math.floor(random() * 31), wage = +(7.25 + 44 * random()).toFixed(2);
+    for (const [i, { hours, wage }] of schedules.entries()) {
       const annual = wage * hours * 52;
       const setup = setupFromFlags({ state, kids: a.childAges.join(","), married: a.married, pay: String(wage),
         hours: String(hours), "heavy-hours": String(hours + 5), "childcare-subsidy": a.getsChildcareSubsidy });
@@ -52,7 +59,7 @@ it("keeps every calculator and handout figure aligned over 1,224 reproducible ho
       count++;
     }
   }
-  expect(count).toBe(1224);
+  expect(count).toBe(51 * shapes * 2);
   expect(deferred).toBeGreaterThan(0);
   expect(brackets).toBeGreaterThan(0);
 }, 30000);
@@ -106,6 +113,9 @@ it("switches premiums at the exact quoted threshold between two $1,000 samples",
   expect(below.levers.offer?.usedMarketplaceBecauseUnaffordable).toBe(true);
   expect(below.now.receipt.lines.find(l => l.id === "medicalOOP")!.annual).toBeCloseTo(-6724.09);
   expect(above.levers.offer?.affordable).toBe(true);
+  // The children already have coverage, so only the two adults need the job plan.
+  expect(above.levers.planEstimateMonthly).toBe(392);
+  expect(above.now.jobPlan).toBe("quote");
   expect(above.now.receipt.lines.find(l => l.id === "medicalOOP")!.annual).toBe(-7212);
   const preview = projectDualEarnerEvaluation(args.evaluation, 500, 16).curve.points[72];
   expect(preview.esiReplaced?.medicalOOP).toBe(6725);
