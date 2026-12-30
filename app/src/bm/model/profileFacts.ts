@@ -54,6 +54,7 @@ export interface ProfileQuestionCard {
   badgeKey?: "known" | "partial" | "notYet" | "sampleTooSmall";
   badgeText: "We know" | "Partly" | "Not yet" | "Sample too small";
   answer: BmMessage | null;
+  answerDetail?: BmMessage | null;
   rows: readonly ProfileBarRow[];
   callout?: ProfileCallout | null;
   notes: readonly BmMessage[];
@@ -85,7 +86,7 @@ export interface StateProfileViewModel {
     kind: "drop" | "later" | "climb";
     title: BmMessage;
     summary: BmMessage;
-    why: BmMessage;
+    why: BmMessage | null;
     careHoursNote?: BmMessage | null;
   };
 
@@ -411,6 +412,9 @@ export function buildStateProfileViewModel(input: {
     ? Math.max(1, Math.min(39, Math.round(hoursPerWeekAt(lineAnnual, minWage))))
     : null;
   const wageLabel = minWage ? "$" + minWage.toFixed(2).replace(/\.00$/, "") : "";
+  const fullTimeAnnual = minWage ? Math.round(fullTimeEarningsAt(minWage)) : 0;
+  const topWageLabel = "$" + (twiceAnnual / 2080).toFixed(2).replace(/\.00$/, "");
+  const risesAboveMin = minWage && twiceAnnual > fullTimeAnnual + 500 ? "yes" : "no";
   const lead: StateProfileViewModel["lead"] = {
     kind,
     title: main ? { key: "profile.dropLead", params: { state: name, pay: money(main.toAnnual), loss: money(main.lossMonthly), who },
@@ -419,21 +423,23 @@ export function buildStateProfileViewModel(input: {
         fallback: `At ${money(lineAnnual)} a year, ${whoWord} keeps ${money(kept(lo))} a month in ${name}.` }
       : { key: "profile.riseLead", params: { state: name, ...rise, who },
         fallback: `In ${name}, ${whoWord} keeps ${change} each month as pay rises ${range}.` },
-    summary: { key: "profile.poverty", params: { size: familySize, county: countyName, amount: money(fplAnnual), twice: money(2 * fplAnnual) },
-      fallback: `Modeled for ${countyName}. The 2026 federal poverty line for a household of ${familySize} is ${money(fplAnnual)} a year (twice that is ${money(2 * fplAnnual)}; shading adds one $1,000 step so cutoffs at twice poverty count).` },
-    why: main?.causeMessage ?? (share === null ? noComparison : { key: "profile.perDollar",
-      params: { dir: share < 0 ? "loss" : "gain", amount: formatOfADollar(Math.abs(share)), who },
-      fallback: `For each extra dollar of pay, ${theWhoWord} ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))}.` }),
+    summary: !main && share !== null
+      ? { key: "profile.povertyClimb",
+        params: { dir: share < 0 ? "loss" : "gain", amount: formatOfADollar(Math.abs(share)), who, county: countyName, fpl: money(fplAnnual), twice: money(2 * fplAnnual) },
+        fallback: `For each extra dollar of pay, ${theWhoWord} ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))} (roughly from the 2026 poverty line of ${money(fplAnnual)} to twice that, ${money(2 * fplAnnual)}, modeled for ${countyName}).` }
+      : { key: "profile.poverty", params: { size: familySize, county: countyName, amount: money(fplAnnual), twice: money(2 * fplAnnual) },
+        fallback: `Modeled for ${countyName}. The 2026 federal poverty line for a household of ${familySize} is ${money(fplAnnual)} a year (twice that is ${money(2 * fplAnnual)}).` },
+    why: main?.causeMessage ?? (share === null ? noComparison : null),
     careHoursNote: !main && share !== null && netCareIncrease >= 100
       ? (careHelpDelta < 0
         ? (rampFromHours !== null
-          ? { key: "profile.heroCareHoursGrossNoteWage", params: { amount: money(careBillIncrease), fromHours: rampFromHours, state: name, wage: wageLabel },
-            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage, adding ${money(careBillIncrease)}/mo in child care costs.` }
+          ? { key: "profile.heroCareHoursGrossNoteWage", params: { amount: money(careBillIncrease), fromHours: rampFromHours, state: name, wage: wageLabel, fullTimePay: money(fullTimeAnnual), topWage: topWageLabel, risesAboveMin },
+            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage (to ${money(fullTimeAnnual)}/yr)${risesAboveMin === "yes" ? `, then hourly pay rises to ${topWageLabel}/hr` : ""}, adding ${money(careBillIncrease)}/mo in prorated child care costs.` }
           : { key: "profile.heroCareHoursGrossNote", params: { amount: money(careBillIncrease) },
             fallback: `Includes ${money(careBillIncrease)}/mo more in child care costs as modeled hours rise from part-time to full-time.` })
         : (rampFromHours !== null
-          ? { key: "profile.heroCareHoursNoteWage", params: { amount: money(netCareIncrease), fromHours: rampFromHours, state: name, wage: wageLabel },
-            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage, adding ${money(netCareIncrease)}/mo in out-of-pocket child care.` }
+          ? { key: "profile.heroCareHoursNoteWage", params: { amount: money(netCareIncrease), fromHours: rampFromHours, state: name, wage: wageLabel, fullTimePay: money(fullTimeAnnual), topWage: topWageLabel, risesAboveMin },
+            fallback: `Assumes work rises from about ${rampFromHours} to 40 hours/week at ${name}'s ${wageLabel}/hr minimum wage (to ${money(fullTimeAnnual)}/yr)${risesAboveMin === "yes" ? `, then hourly pay rises to ${topWageLabel}/hr` : ""}, adding ${money(netCareIncrease)}/mo in prorated out-of-pocket child care.` }
           : { key: "profile.heroCareHoursNote", params: { amount: money(netCareIncrease) },
             fallback: `Includes ${money(netCareIncrease)}/mo more in out-of-pocket child care as modeled hours rise from part-time to full-time.` }))
       : null,
@@ -472,7 +478,7 @@ export function buildStateProfileViewModel(input: {
   if (hasCareCapGap) {
     enoughNotes.push({
       key: "places.careCapNote",
-      fallback: "Assumes the family pays any gap between county market child care rates and the state's provider payment cap.",
+      fallback: "Assumes the family pays any gap between county market child care rates and the state's provider payment cap; participating providers that don't balance-bill charge only the state copay.",
     });
   }
   const abawdNote: BmMessage | null = !hasKids ? (() => {
@@ -483,7 +489,7 @@ export function buildStateProfileViewModel(input: {
       return {
         key: "profile.abawdNote",
         params: { pay: money(startPt.earnings) },
-        fallback: `Reflects SNAP's 20-hour/week work rule for adults without dependents (ABAWD); without an exemption or waiver, SNAP starts at ${money(startPt.earnings)}/yr here.`,
+        fallback: `Reflects SNAP's work rule for adults without dependents (ABAWD: 20 hours/week or $11,310/yr federal earnings rule); without an exemption or waiver, SNAP starts at ${money(startPt.earnings)}/yr here.`,
       };
     }
     for (let i = 1; i < points.length; i++) {
@@ -491,46 +497,53 @@ export function buildStateProfileViewModel(input: {
         return {
           key: "profile.abawdNoteRises",
           params: { pay: money(points[i].earnings) },
-          fallback: `Reflects SNAP's 20-hour/week work rule for adults without dependents (ABAWD); without an exemption or waiver, full-year SNAP starts at ${money(points[i].earnings)}/yr here.`,
+          fallback: `Reflects SNAP's work rule for adults without dependents (ABAWD: 20 hours/week or $11,310/yr federal earnings rule); without an exemption or waiver, full-year SNAP starts at ${money(points[i].earnings)}/yr here.`,
         };
       }
     }
     return null;
   })() : null;
   const enoughAnswer: BmMessage = !hasKids
-    ? (foodAtLo > 0 && creditsAtLo > 0
-      ? { key: "profile.keptNoKidsBoth",
-        params: { start, kept: money(kept(lo)), cash: money(cashAtLo), food: money(foodAtLo), credits: money(creditsAtLo) },
-        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(cashAtLo)} in cash, ${money(foodAtLo)}/mo in restricted food aid, and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits).` }
-      : foodAtLo > 0
-      ? { key: "profile.keptNoKidsFood",
-        params: { start, kept: money(kept(lo)), cash: money(cashAtLo), food: money(foodAtLo) },
-        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(cashAtLo)} in cash and ${money(foodAtLo)}/mo in restricted food aid).` }
-      : creditsAtLo > 0
-      ? { key: "profile.keptNoKidsCredits",
-        params: { start, kept: money(kept(lo)), cash: money(cashAtLo), credits: money(creditsAtLo) },
-        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(cashAtLo)} in cash and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits).` }
-      : { key: "profile.keptNoKids",
-        params: { start, kept: money(kept(lo)) },
-        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in.` })
+    ? { key: "profile.keptNoKids",
+      params: { start, kept: money(kept(lo)) },
+      fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in.` }
     : headlineListsBreakdown
-    ? (foodAtLo > 0 && creditsAtLo > 0
-      ? { key: "profile.leftCashShort",
-        params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent) },
-        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` }
-      : foodAtLo > 0
-      ? { key: "profile.leftCashShortFood",
-        params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), food: money(foodAtLo), amount: money(afterRent) },
-        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month.` }
-      : { key: "profile.leftCashShortCredits",
-        params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), credits: money(creditsAtLo), amount: money(afterRent) },
-        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` })
+    ? { key: "profile.leftCashShortLead",
+      params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent) },
+      fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent.` }
     : afterRent >= 0 && (foodAtLo > 0 || creditsAtLo > 0)
     ? { key: "profile.leftAllIn", params: { start, amount: money(afterRent), who },
       fallback: `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent (including food aid and 1/12 of yearly tax credits).` }
     : { key: afterRent >= 0 ? "profile.left" : "profile.short", params: { start, amount: money(Math.abs(afterRent)), who },
       fallback: afterRent >= 0 ? `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent.`
       : `${startingPay}, ${theWhoWord} falls ${money(-afterRent)} short of rent each month.` };
+  const enoughAnswerDetail: BmMessage | null = !hasKids
+    ? (foodAtLo > 0 && creditsAtLo > 0
+      ? { key: "profile.keptNoKidsDetailBoth",
+        params: { cash: money(cashAtLo), food: money(foodAtLo), credits: money(creditsAtLo) },
+        fallback: `Includes ${money(cashAtLo)}/mo in cash, ${money(foodAtLo)}/mo in restricted food aid, and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.` }
+      : foodAtLo > 0
+      ? { key: "profile.keptNoKidsDetailFood",
+        params: { cash: money(cashAtLo), food: money(foodAtLo) },
+        fallback: `Includes ${money(cashAtLo)}/mo in cash and ${money(foodAtLo)}/mo in restricted food aid.` }
+      : creditsAtLo > 0
+      ? { key: "profile.keptNoKidsDetailCredits",
+        params: { cash: money(cashAtLo), credits: money(creditsAtLo) },
+        fallback: `Includes ${money(cashAtLo)}/mo in cash and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.` }
+      : null)
+    : headlineListsBreakdown
+    ? (foodAtLo > 0 && creditsAtLo > 0
+      ? { key: "profile.leftCashShortDetailBoth",
+        params: { food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent) },
+        fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` }
+      : foodAtLo > 0
+      ? { key: "profile.leftCashShortDetailFood",
+        params: { food: money(foodAtLo), amount: money(afterRent) },
+        fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month.` }
+      : { key: "profile.leftCashShortDetailCredits",
+        params: { credits: money(creditsAtLo), amount: money(afterRent) },
+        fallback: `Counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` })
+    : null;
   const enough = card(0, "partial", samples.map(p => {
     const keptNow = Math.max(0, kept(p));
     if (!hasKids) {
@@ -541,13 +554,16 @@ export function buildStateProfileViewModel(input: {
     if (keptNow > rent) segments.push([100 * rent / high, 100 * keptNow / high, "good"]);
     else if (keptNow < monthlyRent) segments.push([100 * keptNow / high, 100 * monthlyRent / high, "drop"]);
     const cashNow = Math.max(0, kept(p) - perMonth(help(p, "food")) - perMonth(help(p, "credits")));
-    const marker = keptNow >= monthlyRent && cashNow < monthlyRent ? +(100 * cashNow / high).toFixed(2) : undefined;
+    const marker = cashNow > 0 && cashNow < keptNow - 1 ? +(100 * cashNow / high).toFixed(2) : undefined;
     return { label: money(p.earnings), amountText: money(kept(p) - monthlyRent), segments, ...(marker !== undefined ? { marker } : {}) };
   }), {
     answer: enoughAnswer,
+    answerDetail: enoughAnswerDetail,
     notes: enoughNotes,
     missingNotes: [missing(hasKids ? "budget" : "budgetNoCare",
-      "Groceries beyond food aid, transit, utilities, and other bills come out of what's left.")],
+      hasKids
+        ? "Groceries beyond food aid, transit, utilities, and other bills come out of what's left."
+        : "Rent, groceries beyond food aid, transit, utilities, and other bills all come out of these resources.")],
   });
   const breakdown = kinds.map(k => ({ k, amount: perMonth(help(lo, k)) })).filter(h => h.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = breakdown.reduce((n, h) => n + h.amount, 0);
@@ -586,7 +602,7 @@ export function buildStateProfileViewModel(input: {
   const peak = largest(drops)?.lossMonthly ?? 1;
   const ends = card(3, "known", drops.map(d => ({
     label: money(d.toAnnual), sublabel: d.causeLabel, amountText: money(-d.lossMonthly), segments: bar(d.lossMonthly, peak, "drop"),
-    strong: marked.includes(d),
+    strong: true,
   })), { answer: drops.length
     ? { key: "profile.drops", params: { n: drops.length, who }, fallback: `${hasKids ? "The family" : "This household"} loses at least $100 a month at ${drops.length} ${drops.length === 1 ? "point" : "points"} as pay rises.` }
     : { key: "profile.noDrops", params: { who }, fallback: `${hasKids ? "The family" : "This household"} never loses $100 or more a month in a single pay increase shown here.` } });

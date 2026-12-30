@@ -135,6 +135,11 @@ it("keeps caller and browser answers out of every link and citation, and uses on
     }
     if (vm.familyId === "single-0") expect(html).not.toMatch(/child care help covers|entry limit/);
   }
+  // Single-state Quick summary never repeats county+state in the caption when already in title or detail.
+  const coSingle0 = renderStoryMain(story(["CO"], "single-0"), opts);
+  expect(coSingle0.split("<figure")[0].match(/El Paso County, Colorado/g)).toHaveLength(1);
+  const coSingle2 = renderStoryMain(story(["CO"], "single-2"), opts);
+  expect(coSingle2.split("<figure")[0].match(/El Paso County, Colorado/g)).toHaveLength(1);
   const strip = renderPlacesStrip({ states: [{ code: "CO", name: '<img src="x">' }],
     families: [{ id: "single-2", label: familyLabel("single-2") }], selectedCodes: [], selectedFamily: "single-2", tryItHref: opts.tryItHref });
   guard(strip, false);

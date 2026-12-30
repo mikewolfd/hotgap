@@ -29,7 +29,8 @@ it("asks all five numbered cards before submission without filling ages or assum
   expect(helperBlank).toContain("Compare a household's raise or extra hours side by side");
   expect(helperBlank).toContain("1. Where they live");
   expect(helperBlank).toContain("4. Help they get now");
-  expect(helperBlank).not.toContain('id="try-sample"');
+  expect(helperBlank).toContain('id="try-sample"');
+  expect(helperBlank).toContain('href="/caseworker?');
   expect(html.match(/id="setup-kid-age-\d"[^>]+value=""/g)).toHaveLength(2);
   expect(html.match(/type="radio"/g)).toHaveLength(2);
   expect(html).not.toMatch(/type="radio"[^>]+checked/);

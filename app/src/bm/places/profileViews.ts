@@ -90,7 +90,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     : t("profile.band", { line: money(fplAnnual), from: money(lineAnnual), to: money(twiceAnnual) });
   const heroAssumptions = [
     assumptions(vm.familyId, vm.ccdfModelStatus, t),
-    vm.hasCareCapGap ? t("places.careCapNote") : "",
+    vm.hasCareCapGap && vm.ccdfModelStatus === "entry_only_model_gap" ? t("places.careCapNote") : "",
   ].filter(Boolean).join(" ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept", { who: vm.hasKids ? "family" : "household" }))}</h2>
@@ -181,7 +181,7 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   const footContent = `${citations}${stamp ? `<p>${esc(stamp)}</p>` : citations || empiricalOnly ? "" : "PolicyEngine US"}`;
   return `<section class="bm-card bm-profile-card${when(card.wide, " places-profile-card--wide")}${when(unknown, " places-profile-card--unknown")}" data-question="${esc(card.id)}">
     <header class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>${chip(card.status, t, card.badgeKey, isDc)}</header>
-    <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}
+    <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}${card.answerDetail ? `<p class="places-profile-answer-detail">${esc(renderMessage(card.answerDetail, t))}</p>` : ""}
       ${body}${callout}${rent}${notes}${gaps}${card.whyNamed ? `<p class="places-why">${esc(renderMessage(card.whyNamed, t))}</p>` : ""}</div>
     ${when(footContent, `<footer class="bm-card__footnote bm-caption">${footContent}</footer>`)}
   </section>`;
@@ -195,11 +195,15 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
   const { raise } = parsePlacesUrl(url.search, { states: [], families: [vm.familyId] });
   const all = buildPlacesHref({ states: [], family: vm.familyId, view: "overview", raise }, url.searchParams);
   const lag = versionLagNote ? `<p class="bm-caption places-lag-note" role="note">${esc(versionLagNote)}</p>` : "";
+  const whyParts = [
+    vm.lead.why ? renderMessage(vm.lead.why, t) : "",
+    vm.lead.careHoursNote ? renderMessage(vm.lead.careHoursNote, t) : "",
+  ].filter(Boolean);
   return `<div class="bm-page__main places-profile">
     ${renderViewTabs("profile", t)}
     <div class="places-profile-top"><h1 class="bm-page-title">${esc(renderMessage(vm.lead.title, t))}</h1>
     <p class="places-summary">${esc(renderMessage(vm.lead.summary, t))}</p>
-    <p class="places-why">${esc(renderMessage(vm.lead.why, t))}${vm.lead.careHoursNote ? ` ${esc(renderMessage(vm.lead.careHoursNote, t))}` : ""}</p>${lag}</div>
+    ${when(whyParts.length, `<p class="places-why">${esc(whyParts.join(" "))}</p>`)}${lag}</div>
     ${when(hasCare(vm.familyId), modelGap([{ name: vm.stateName, ccdfModelStatus: vm.ccdfModelStatus }], t))}
     ${renderProfileFigure(vm, t)}
     <div class="bm-profile-grid">${each(vm.questions, q => renderProfileCard(q, t, vm))}</div>

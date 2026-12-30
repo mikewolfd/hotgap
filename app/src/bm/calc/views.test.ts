@@ -84,6 +84,19 @@ it("keeps the default citizen answer including summary labels and one offer unde
     expect(html.match(/<h1 /g)).toHaveLength(1);
     check(html);
   }
+  // NC Now keeps WIC offer and chart caption visible within the 120-word budget.
+  const ncNow = example({ state: "NC", zip: "27601", "ccdf-enrolled": true, "no-wic": true, "no-tanf": true }).facts;
+  const ncHtml = renderCalculatorMain(ncNow);
+  const ncVisible = fold(ncHtml);
+  expect(ncVisible.split(/\s+/).length, ncVisible).toBeLessThanOrEqual(120);
+  expect(ncVisible).toContain("Help you may not be getting");
+  expect(ncVisible).toContain("Includes 1/12 of yearly tax credits");
+  expect(renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": true }, { pick: { kind: "pay", amount: 27 } }).facts)).toContain("cutoff:");
+  // Real cliffs surface Past the drop inside the action strip; enrolled NC gap omits it.
+  const ncNewCliff = renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": false, "no-wic": true, "no-tanf": true }, { pick: { kind: "pay", amount: 27 } }).facts);
+  expect(ncNewCliff).toContain('id="jump-recover"');
+  const ncEnrolledCliff = renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": true, "no-wic": true, "no-tanf": true }, { pick: { kind: "pay", amount: 27 } }).facts);
+  expect(ncEnrolledCliff).not.toContain('id="jump-recover"');
 });
 
 it("preserves every headline sentence, receipt total, loss and reporting deadline for the same raise", () => {

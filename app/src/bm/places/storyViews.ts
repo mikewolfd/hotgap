@@ -220,10 +220,17 @@ export function renderAnchorWays(vm: StoryViewModel, t: BmTranslator = bmT): str
 export function renderWhatToKnow(vm: StoryViewModel, t: BmTranslator = bmT): string {
   const n = vm.nationalCounts;
   const denom = n.entryGapCount > 0 ? n.modeledJurisdictions : n.totalJurisdictions;
+  const care = hasCare(vm.familyId);
+  const firstNote = care
+    ? t("places.coverageSplitAtPay", {
+      pay: money(STORY_COMPARE_PAY), count: n.mostlyCoveredAtComparePay, partly: n.partlyCoveredAtComparePay,
+      ended: n.endedByComparePay, total: denom,
+    })
+    : t("places.dropCount", { count: n.over1000DropCount, total: denom });
   return card(t("places.whatToKnowTitle"), `<div class="bm-card__body">
-    <p><strong>${esc(t("places.bigDrop"))}</strong> ${esc(t("places.dropCount", { count: n.over1000DropCount, total: denom }))}</p>
-    ${when(hasCare(vm.familyId), `<p>${esc(t("places.careCount", { count: n.biggestDropFromCare, total: denom }))}</p>`)}
-    <p>${esc(assumptions(vm.familyId, undefined, t))}</p>${when(hasCare(vm.familyId), modelGap(vm.allStates, t))}
+    <p><strong>${esc(t("places.bigDrop"))}</strong> ${esc(firstNote)}</p>
+    ${when(care, `<p>${esc(t("places.careCount", { count: n.biggestDropFromCare, total: denom }))}</p>`)}
+    <p>${esc(assumptions(vm.familyId, undefined, t))}</p>${when(care, modelGap(vm.allStates, t))}
   </div>`);
 }
 
@@ -525,11 +532,15 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
     <p>${esc(t("method.kept"))} ${esc(t("method.taxCredits"))}</p>${when(hasCare(vm.familyId), `<p>${esc(t("method.careLimit"))}</p>`)}
     ${when(country, `<button class="bm-button" type="button" id="download-sweep">${esc(t("places.sweep"))}</button>`)}`);
   const lag = versionLagNote ? `<p class="bm-caption places-lag-note" role="note">${esc(versionLagNote)}</p>` : "";
+  const titleText = renderMessage(vm.finding.title, t);
+  const detailText = renderMessage(vm.finding.detail, t);
+  const showSingleCounty = vm.mode === "single" && !!vm.shown[0]?.where &&
+    !titleText.includes(vm.shown[0].where) && !detailText.includes(vm.shown[0].where);
   return `<div class="bm-page__main">
     ${vm.mode === "single" ? renderViewTabs(opts.activeView ?? "overview", t) : ""}
-    <div class="places-finding"><h1 class="bm-page-title">${esc(renderMessage(vm.finding.title, t))}</h1>
-      <p class="places-summary">${esc(renderMessage(vm.finding.detail, t))}</p>
-      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(vm.mode === "single", ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p>
+    <div class="places-finding"><h1 class="bm-page-title">${esc(titleText)}</h1>
+      <p class="places-summary">${esc(detailText)}</p>
+      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(showSingleCounty, ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p>
       ${when(vm.mode === "single" && vm.shown[0], `<p class="places-no-print"><button type="button" class="bm-button bm-button--text places-brief-link places-brief-top-link" data-open-profile="1">${esc(t("places.seeFullBriefTop", { state: vm.shown[0]?.name ?? "" }))}</button></p>`)}${lag}</div>
     ${pages}${take}<div>${tables}${method}</div>${tryItBand(opts.tryItHref, t)}</div>`;
 }

@@ -7,6 +7,8 @@ export interface MoneyCurveOptions {
   showPins?: boolean;
   /** The headline has just named the cause. Keep the loss and units on the plot. */
   compact?: boolean;
+  /** Extreme double-warning budget fallback: omit the footer caption too. */
+  hideNote?: boolean;
   t?: BmTranslator;
 }
 
@@ -20,7 +22,7 @@ export function chartTag(x: number, y: number, text: string, two: boolean, force
   return `<span class="bm-chart__tag${when(below, " bm-chart__tag--below")}" style="${chartPosition(x, y)}">${esc(text)}</span>`;
 }
 
-export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact = false, t = bmT }: MoneyCurveOptions = {}): string {
+export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact = false, hideNote = false, t = bmT }: MoneyCurveOptions = {}): string {
   const { curveSeries, axisTop, now, compared, drops } = facts;
   const scale = moneyScale(curveSeries.map(p => p.keptMonthly));
   const x = (pay: number) => onScale(pay, axisTop);
@@ -43,11 +45,15 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   if (next) {
     const at = x(next.toAnnual);
     const showNet = next.lossPerMonth > 0;
-    const cause = compact && showNet ? "" : capitalize(renderMessage(next.causeText, t)).replace(/ a month$/i, "/mo").replace(/ al mes$/i, "/mes");
+    const shortCause = (msg: typeof next.causeText) =>
+      capitalize(renderMessage(msg, t)).replace(/ a month\b/gi, "/mo").replace(/ al mes\b/gi, "/mes");
+    const cause = compact && showNet ? "" : shortCause(next.causeText);
+    const secondary = !compact && next.secondaryCauseText ? shortCause(next.secondaryCauseText) : "";
     const atPay = next.fromAnnual < next.toAnnual
       ? `${thousands(next.fromAnnual)}–${thousands(next.toAnnual)}/${t("setup.units.year")}`
       : `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
-    const line1 = cause ? `${atPay}: ${cause}` : atPay;
+    const fullCause = secondary ? `${cause} + ${secondary}` : cause;
+    const line1 = fullCause ? `${atPay} ${t("drops.cutoffWord")}: ${fullCause}` : atPay;
     const followCandidates = !compact
       ? drops.filter(d => d.fromAnnual >= next.toAnnual && d.toAnnual > next.toAnnual && d.toAnnual <= next.toAnnual + 5000 && d.lossPerMonth >= 200)
       : [];
@@ -78,12 +84,11 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   }
 
   const hasFixedCare = (now.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
-  const baseSubtitle = t(hasFixedCare ? "receipt.eachMonthSubtitleFixedCare" : "receipt.eachMonthSubtitle");
-  const note = [baseSubtitle, facts.plateauHint ? renderMessage(facts.plateauHint, t) : ""].filter(Boolean).join(" ");
+  const note = t(hasFixedCare ? "receipt.eachMonthSubtitleFixedCare" : "receipt.eachMonthSubtitle");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2></figcaption>
     ${label}<div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(description, shape)}${pins}</div>
     <div class="bm-chart__axis${when(showPins, " bm-chart__axis--two-lines")}" aria-hidden="true">
       ${payTicks(payTickValues(axisTop), axisTop, thousands)}${tick}
-    </div>${when(!compact, `<p class="bm-caption calc-chart__note">${esc(note)}</p>`)}</figure>`;
+    </div>${when(!hideNote, `<p class="bm-caption calc-chart__note">${esc(note)}</p>`)}</figure>`;
 }

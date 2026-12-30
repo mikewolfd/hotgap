@@ -385,7 +385,8 @@ it("translates whole messages with the exact catalog keys and arguments", () => 
     expect(result.errors[0].message.key).toBe("setup.errors." + (field.endsWith("YearsInUs") ? "years" : field));
     check(result);
   }
-  for (const key of ["verdict.nowAverage", "verdict.compareWithRefund", "verdict.compareEarned",
+  check(buildVerdictFacts({ ...example("AL", 60000, "single-0"), locale: "es-US", t }));
+  for (const key of ["verdict.nowAverage", "verdict.nowAverageSplit", "verdict.compareWithRefund", "verdict.compareEarned",
     "verdict.nextDropAhead", "verdict.nowBesideDropCaveat", "unclaimed.title", "unclaimed.titleAnon",
     "profile.suppressedCell"]) expect(seen.has(key), key).toBe(true);
 });
@@ -413,7 +414,47 @@ it("supports 1.5x overtime, splits cash vs food aid when divergent, and reconcil
   const otFacts = buildVerdictFacts({ ...otArgs, setup: { ...otSetup, overtime: true } });
   expect(otFacts.now.displayPay).toBe(55);
   expect(otFacts.weeks!.now).toBeDefined();
-  expect(otFacts.weeks!.now.hours).toBeLessThanOrEqual(otFacts.weeks!.lastHours);
+  // NC $53k-$55k cliff surfaces secondary SNAP loss alongside entry-limit child care, and ACA split labels adult vs family.
+  const ncEnrolled = buildVerdictFacts({
+    ...example("NC", 18.27 * 2080, "single-2"),
+    setup: setupFromFlags({ state: "NC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true, "ccdf-enrolled": true }),
+    pick: { kind: "pay", amount: 27 },
+    t: undefined,
+  });
+  expect(ncEnrolled.nextDrop?.secondaryCauseText).toBeTruthy();
+  expect(ncEnrolled.headline.additionalDetails.some(m => m.key === "verdict.gapStillDropsBoth")).toBe(true);
+  expect(raise.programs.find(p => p.programId === "aca")?.note.key).toBe("programs.splitRangePayAca");
+  expect(raise.reportingRules.find(r => r.program === "aca")?.acaAssumedOverMedicaid).toBe(true);
+  // Non-program primary drops (e.g., NY/VT health premiums) never duplicate themselves in secondaryCauseText.
+  for (const code of STATE_CODES) {
+    const f = buildVerdictFacts({
+      ...example(code, 18.27 * 2080, "single-2"),
+      setup: setupFromFlags({ state: code, kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true, "ccdf-enrolled": true }),
+    });
+    for (const d of [...f.drops, ...(f.nextDrop ? [f.nextDrop] : [])]) {
+      if (d.secondaryCauseText) expect(d.secondaryCauseText.fallback).not.toBe(d.causeText.fallback);
+    }
+  }
+  // #hours never claims "the top of this chart" when bestHours < lastHours, and never claims cliffAvoidBestLead when best > avoidsDrop.
+  const akHours = buildVerdictFacts({
+    ...example("AK", 30 * 25 * 52, "single-2"),
+    setup: setupFromFlags({ state: "AK", kids: "3,7", pay: "30", hours: "25", "childcare-subsidy": true, "ccdf-enrolled": true }),
+  });
+  if (akHours.weeks!.headline.key === "hours.singleBestDropLead") {
+    expect(akHours.weeks!.headline.params?.atTop).toBe("no");
+  }
+  const mdHours = buildVerdictFacts({
+    ...example("MD", 45 * 50 * 52, "single-2"),
+    setup: setupFromFlags({ state: "MD", kids: "3,7", pay: "45", hours: "50", "childcare-subsidy": true, "ccdf-enrolled": true }),
+  });
+  expect(mdHours.weeks!.headline.key).toBe("hours.cliffAvoidNoRecoverLead");
+  expect(mdHours.weeks!.headline.params?.hasRange).toBe("yes");
+  const caHours60 = buildVerdictFacts({
+    ...example("CA", 38.07 * 60 * 52, "single-2"),
+    setup: setupFromFlags({ state: "CA", kids: "3,7", pay: "38.07", hours: "60", "childcare-subsidy": true, "ccdf-enrolled": true }),
+  });
+  expect(caHours60.weeks!.headline.key).toBe("hours.cliffAvoidNoRecoverLead");
+  expect(caHours60.weeks!.headline.params?.hasRange).toBe("no");
 });
 
 it("tracks county provenance, clusters adjacent drops, sums rounded food rows, and surfaces cliff-avoiding hours", () => {

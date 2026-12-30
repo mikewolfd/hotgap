@@ -266,6 +266,12 @@
   text-wrap: pretty;
 }
 
+.places-profile-answer-detail {
+  color: var(--bm-ink);
+  font-size: var(--bm-size-figure);
+  line-height: 1.4;
+}
+
 .places-why {
   color: var(--bm-text-soft);
   font-size: var(--bm-size-small);

@@ -182,7 +182,10 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
       : "";
     const deadline = !print && deadlineKey ? `<span class="bm-table__note calc-report-deadline">${esc(t(deadlineKey))}</span>` : "";
     const name = `<strong>${esc(rule.displayName)}${deadline}</strong>`;
-    const baseText = trigger(rule, neutralize);
+    const acaPrefix = rule.acaAssumedOverMedicaid && !anon
+      ? t(helperTone ? "reports.acaOverMedicaidPrefixHelper" : "reports.acaOverMedicaidPrefix") + " "
+      : "";
+    const baseText = acaPrefix + trigger(rule, neutralize);
     const snapExtra = rule.program === "snap" && !anon && facts.meta.snap130Monthly > 0
       ? " " + t("reports.snap130Monthly", { amount: money(facts.meta.snap130Monthly), pay: modeledMonthlyPay }) : "";
     const smiExtra = rule.program === "childcare" && !anon && facts.meta.smi85Monthly && facts.meta.smi85Annual
@@ -415,12 +418,12 @@ export function renderDropList(facts: VerdictFacts, opts: { aheadOnly?: boolean;
   return mainList + earlierDrawer;
 }
 
-export function renderUnclaimedBands(facts: VerdictFacts, opts: { anonymous?: boolean; print?: boolean; t?: BmTranslator } = {}): string {
-  const { anonymous, print = !!anonymous, t = bmT } = opts;
+export function renderUnclaimedBands(facts: VerdictFacts, opts: { anonymous?: boolean; print?: boolean; compact?: boolean; t?: BmTranslator } = {}): string {
+  const { anonymous, print = !!anonymous, compact = false, t = bmT } = opts;
   return each(print ? facts.handout.unclaimedIncluded : facts.unclaimed, offer => {
     const title = anonymous ? t("unclaimed.titleAnon", { program: offer.displayName }) : renderMessage(offer.title, t);
     const detailText = anonymous ? offer.untilKnown ? t("unclaimed.detailAnon", { until: money(offer.untilAnnual) }) : ""
-      : renderMessage(offer.detail, t);
+      : compact ? t("unclaimed.detailNowShort") : renderMessage(offer.detail, t);
     const detail = !anonymous && facts.compared?.isHeavy && offer.detail.key === "unclaimed.detailNow"
       ? t("unclaimed.detailNowHeavy") : detailText;
     const toggle = !print && facts.surface === "helper" ? `<button class="bm-button calc-handout-toggle" id="toggle-${esc(offer.program)}"
@@ -454,9 +457,11 @@ export function renderCcdfGapNotice(facts: VerdictFacts, t = bmT, print = false,
   if (print) return notice(gap.programName, renderMessage(gap.message, t), t, true);
   const askKey = facts.surface === "helper" ? "reports.askEachHelper" : "reports.askEach";
   const ask = facts.compared ? `<p class="bm-caption">${esc(t(askKey, { question: t("programs.ccdfModelGapQuestion") }))}</p>` : "";
-  const cls = prominent ? "calc-not-counted calc-gap-banner" : "bm-notice";
-  return `<div class="${cls}" role="note"><h2 class="bm-card__title">${esc(gap.programName)}</h2>
-    <p>${esc(renderMessage(gap.message, t))}</p>${ask}<div class="bm-row">${officeLinks(facts.office, t, false, false, true, prominent)}</div></div>`;
+  if (prominent) {
+    return `<div class="calc-not-counted calc-gap-banner" role="note"><p><strong>${esc(gap.programName)}:</strong> ${esc(renderMessage(gap.message, t))}</p><span class="calc-not-counted__help">${officeLinks(facts.office, t, false, false, true, true)}</span>${ask}</div>`;
+  }
+  return `<div class="bm-notice" role="note"><h2 class="bm-card__title">${esc(gap.programName)}</h2>
+    <p>${esc(renderMessage(gap.message, t))}</p>${ask}<div class="bm-row">${officeLinks(facts.office, t, false, false, true, false)}</div></div>`;
 }
 
 export function renderHowItsMade(facts: VerdictFacts, t = bmT): string {
@@ -521,16 +526,22 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
   const verdict = renderNotCountedBanner(facts, t) + prominentGap + renderVerdictBand(facts, t, heavyOvertime);
   const heavyBetter = facts.compared?.isHeavy ? facts.weeks?.heavyBetterPoint ?? null : null;
   const hasFixedCare = (facts.now.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
+  const recoverIdx = facts.compareOptions.findIndex(o => o.label.key === "compare.keepsMoreAgain" && !o.active);
+  const recoverOpt = recoverIdx >= 0 ? facts.compareOptions[recoverIdx] : null;
+  const recoverClause = recoverOpt
+    ? ` <span>${esc(t("verdict.pastDropAction", { hours: facts.now.hoursPerWeek, pay: recoverOpt.detail }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-recover" data-option="${recoverIdx}">${esc(t("verdict.pastDropButton", { pay: recoverOpt.detail }))}</button>`
+    : "";
   const escapeStrip = !gapHitsChildcare && facts.compared && facts.headline.tone === "bad" && escapePoint &&
     (escapePoint.keepsMonthly >= facts.now.receipt.keptMonthly ||
       escapePoint.keepsMonthly - facts.compared.snapshot.receipt.keptMonthly >= 150)
     ? `<div class="calc-escape-strip" role="note"><span>${esc(t("verdict.hoursEscape", {
         who: who(facts), hours: escapePoint.hours, pay: escapePay, kept: money(escapePoint.keepsMonthly),
         nowKept: money(facts.compared.snapshot.receipt.keptMonthly), nowHours: facts.compared.snapshot.hoursPerWeek,
-      }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>`
+      }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button>${recoverClause}</div>`
     : !gapHitsChildcare && facts.compared?.isHeavy && heavyBetter
     ? `<div class="calc-escape-strip calc-escape-strip--calm" role="note"><span>${esc(t("verdict.hoursEscapeHeavyBetter", {
-        hours: heavyBetter.hours, kept: money(heavyBetter.keepsMonthly), nowHours: facts.compared.snapshot.hoursPerWeek,
+        hours: heavyBetter.hours, kept: money(heavyBetter.keepsMonthly),
+        nowKept: money(facts.compared.snapshot.receipt.keptMonthly), nowHours: facts.compared.snapshot.hoursPerWeek,
         hasCare: hasFixedCare ? "yes" : "no",
       }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>`
     : !gapHitsChildcare && facts.compared?.isHeavy && facts.compared.combinedDeltaMonthly < 0 && facts.weeks
@@ -549,23 +560,28 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     const words = (html: string) => html.replace(/<[^>]*>/g, " ").match(/\S+/g)?.length ?? 0;
     let verdictBlock = verdict;
     let warning = gapHitsChildcare ? "" : gap;
+    let offerHtml = offers;
     let used = words(verdictBlock + chart + warning + " " + labels);
-    if (!facts.compared && facts.ccdfModelGap && used > 120) {
-      // Even at a two-answer step, show the whole warning. Put its local
-      // program heading and phone link with the other money notices.
+    if (!facts.compared && facts.ccdfModelGap && used + words(offerHtml) > 120) {
+      // Keep the warning, chart caption, and unclaimed offer visible within the 120-word budget on entry-only states.
       verdictBlock = renderNotCountedBanner(facts, t, false, true) + renderVerdictBand(facts, t);
       warning = `<div class="bm-notice" role="note"><p>${esc(renderMessage(facts.ccdfModelGap.message, t))}</p></div>`;
       used = words(verdictBlock + chart + warning + " " + labels);
-      if (used > 120) {
+      if (used + words(offerHtml) > 120) {
         chart = renderMoneyCurve(facts, { t, compact: true });
+        offerHtml = renderUnclaimedBands(facts, { t, compact: true });
+        used = words(verdictBlock + chart + warning + " " + labels);
+      }
+      if (used > 120) {
+        chart = renderMoneyCurve(facts, { t, compact: true, hideNote: true });
         used = words(verdictBlock + chart + warning + " " + labels);
       }
     }
-    const foldOffers = !facts.compared && used + words(offers) > 120;
+    const foldOffers = !facts.compared && used + words(offerHtml) > 120;
     const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap && !gapHitsChildcare ? gap : "");
     const dropsBody = drops || `<p>${esc(t("verdict.noDropsAhead", { axisTop: money(facts.axisTop) }))}</p>`;
     const gapAboveChart = !!facts.compared && !!warning && !!facts.ccdfModelGap?.enrolled;
-    return `<div class="bm-page__main calc-narrow">${verdictBlock}${gapAboveChart ? warning : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${chart}${foldOffers ? "" : offers}${gapAboveChart ? "" : warning}
+    return `<div class="bm-page__main calc-narrow">${verdictBlock}${gapAboveChart ? warning : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${chart}${foldOffers ? "" : offerHtml}${gapAboveChart ? "" : warning}
       <div>${disclosure("money", moneyTitle, moneyBody, { open: !!facts.compared })}${reporting ? `</div>${reporting}<div>` : ""}${disclosure("drops", dropsTitle, dropsBody)}
         ${extras}</div></div>`;
   }

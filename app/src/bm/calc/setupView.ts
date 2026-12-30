@@ -206,8 +206,11 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const titleTag = headingLevel === 1 ? "h1" : "h2";
   const headingText = copy(blankLanding ? (helper ? "helperWelcomeTitle" : "welcomeTitle") : "title");
   const introText = copy(blankLanding ? (helper ? "helperWelcomeIntro" : "welcomeIntro") : "intro");
-  const sampleQuery = withLang(new URLSearchParams("state=CO&zip=80903&county=08041&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-tanf=1&no-wic=1&compare=25"));
-  const sampleLink = when(blankLanding && !helper, `<a class="bm-button bm-button--text calc-sample-link" id="try-sample" href="/?${esc(sampleQuery.toString())}">${esc(copy("trySample"))}</a>`);
+  const sampleQuery = withLang(new URLSearchParams(helper
+    ? "state=CO&zip=80903&county=08041&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-tanf=1&no-wic=1&compare=20.27&pin=19.27&pin=23.27"
+    : "state=CO&zip=80903&county=08041&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-tanf=1&no-wic=1&compare=25"));
+  const sampleBase = helper ? "/caseworker" : "/";
+  const sampleLink = when(blankLanding, `<a class="bm-button bm-button--text calc-sample-link" id="try-sample" href="${sampleBase}?${esc(sampleQuery.toString())}">${esc(copy("trySample"))}</a>`);
   return `<section class="calc-setup" id="setup" aria-labelledby="setup-title">
     <${titleTag} class="bm-page-title" id="setup-title" tabindex="-1">${esc(headingText)}</${titleTag}>
     <div class="calc-setup__intro-row"><p class="calc-setup__intro">${esc(introText)}</p>${sampleLink}</div>
