@@ -94,7 +94,7 @@ it("lists all missing participation measures together when state data is unavail
   const card = profile("NC", "single-2", null).questions[4];
   const html = renderProfileCard(card);
   expect(html).toContain("Federal earned income tax credit (EITC), Food assistance (SNAP), and Child care assistance");
-  expect(html.match(/Not yet/g)).toHaveLength(1);
+  expect(html.match(/No state data yet/g)).toHaveLength(1);
 });
 
 it("uses the translated question to label the policy table region", () => {
@@ -105,18 +105,25 @@ it("uses the translated question to label the policy table region", () => {
   expect(html).toContain(`role="region" aria-label="${question}"`);
 });
 
-it("keeps known participation without filler badges, unknown child care with Not yet, and missing waitlist costs distinct outside Colorado", () => {
+it("keeps known participation without filler badges, unknown child care with No state data yet, and missing waitlist costs distinct outside Colorado", () => {
   const vm = profile("TX");
   const participation = renderProfileCard(vm.questions[4]);
   expect(participation).not.toContain("bm-chip--known");
   expect(participation).toContain("irs.gov");
-  expect(participation).toContain("Child care assistance <span class=\"bm-chip bm-chip--unknown\">Not yet");
+  expect(participation).toContain("Child care assistance <span class=\"bm-chip bm-chip--unknown\">No state data yet");
   const cost = renderProfileCard(vm.questions[6]);
   expect(cost).toContain("Waitlist funding costs are not yet compiled");
   expect(cost).not.toContain("places-missing");
   expect(participation + cost).not.toMatch(/20,099|14,517|117,000,000|117 million|colorado\.gov/i);
   expect(renderProfileMain(profile("AK", "married-3"), opts)).toContain("$230k");
   expect(renderProfileMain(profile("WV"), opts)).toContain("entry limit");
+  // DC uses District/DC Council wording rather than state agencies/legislatures, and ISO dates format cleanly.
+  const dcWho = renderProfileCard(profile("DC").questions[6]);
+  expect(dcWho).toContain("Congress and DC Council");
+  expect(dcWho).not.toContain("state legislatures");
+  const coProfile = renderProfileMain(profile("CO"), opts);
+  expect(coProfile).not.toMatch(/2026-\d{2}-\d{2}/);
+  expect(coProfile).toContain("Net:");
 });
 
 it("does not emit private query strings or executable links from citations", () => {

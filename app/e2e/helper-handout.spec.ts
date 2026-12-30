@@ -23,7 +23,7 @@ test("helper layout, two pins, monthly totals, taxes and reporting contacts", as
   const annualRow = table.locator("tr.calc-table__annual");
   const totalRow = table.locator("tr.bm-table__total");
   await expect(eachMonthRow.locator("th")).toContainText("Each month total");
-  await expect(annualRow.locator("th")).toContainText("Once a year, at tax time");
+  await expect(annualRow.locator("th")).toContainText("Refundable tax credits, at tax time");
   await expect(totalRow.locator("th")).toContainText("They keep");
   const readAmounts = (row: ReturnType<typeof table.locator>) =>
     row.locator("td").evaluateAll(cells => cells.map(td => Number(td.firstChild!.textContent!.replace(/[$,/a-z]/gi, "").replace(/−/g, "-"))));

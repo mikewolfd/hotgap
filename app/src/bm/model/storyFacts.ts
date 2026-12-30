@@ -1,6 +1,6 @@
 import {
   answersFor, archetypeById, CASH_PROGRAMS, ccdfContinuingSupport, countyName, evaluateCurve, loadStateFile,
-  readData, STATE_NAMES, stateDefaultsProvenance, type StateFileJson, type TaxBreakdown,
+  readData, STATE_NAMES, stateDefaults, stateDefaultsProvenance, type StateFileJson, type TaxBreakdown,
 } from "@hotgap/core";
 import { lastIndexMatching, money, renderMessage } from "./index.js";
 import { leadingChange } from "./facts.js";
@@ -260,8 +260,12 @@ function raisePlot(states: StoryStateRecord[], range: PlacesRaiseRange): StoryVi
   const shares = rows.map(r => r.shareOfExtraDollar).sort((a, b) => a - b);
   const typicalShare = shares[Math.floor(shares.length / 2)];
   const steepest = rows.reduce((x, y) => x.shareOfExtraDollar >= y.shareOfExtraDollar ? x : y);
+  const rentOf = (code: string) => { try { return stateDefaults(code).monthlyRent; } catch { return 0; } };
+  const steepRent = rentOf(steepest.code);
   const better = rows.filter(r => r.shareOfExtraDollar < steepest.shareOfExtraDollar &&
-    r.beforeMonthly > steepest.beforeMonthly && r.afterMonthly > steepest.afterMonthly)
+    r.beforeMonthly > steepest.beforeMonthly && r.afterMonthly > steepest.afterMonthly &&
+    r.beforeMonthly - rentOf(r.code) > steepest.beforeMonthly - steepRent &&
+    r.afterMonthly - rentOf(r.code) > steepest.afterMonthly - steepRent)
     .sort((a, b) => a.shareOfExtraDollar - b.shareOfExtraDollar)[0];
   const lessCount = rows.filter(r => r.isLoss).length;
   return { rows, range, typicalShare, lessCount, moreOnFewerCents: better ? { better, steepest } : null,
@@ -351,7 +355,7 @@ export function buildStoryViewModel(input: {
     title: noCare ? raise.title : s ? { key: "places.singleTitle", params: { state: s.name, ending: renderMessage(endingWords(s), t) },
       fallback: `In ${s.name}, child care help ${endingWords(s).fallback}.` }
       : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, partly: nationalCounts.partlyCoveredAtComparePay, total: allStates.length, pay, ended: nationalCounts.endedByComparePay },
-      fallback: `At ${pay} a year, child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} of ${allStates.length} places${nationalCounts.partlyCoveredAtComparePay ? `, part of it in ${nationalCounts.partlyCoveredAtComparePay}` : ""}, and has ended in ${nationalCounts.endedByComparePay}.` },
+      fallback: `At ${pay} a year, child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} of ${allStates.length} places${nationalCounts.partlyCoveredAtComparePay ? `, part in ${nationalCounts.partlyCoveredAtComparePay}` : ""}, and none in ${nationalCounts.endedByComparePay}.` },
     detail: s ? { key: "places.singleDetail", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where },
       fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.` }
       : noCare ? raise.detail : { key: "places.countryDetail", params: { count: nationalCounts.stopsAllAtOnce, total: allStates.length },

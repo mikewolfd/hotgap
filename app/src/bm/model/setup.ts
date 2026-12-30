@@ -73,6 +73,7 @@ export interface SetupState {
   heatInRent: boolean;
   hasEmployerCoverage: boolean;
 
+  userEnteredCounty: boolean;
   userEnteredRent: boolean;
   userEnteredChildcare: boolean;
   userEnteredHours: boolean;
@@ -107,7 +108,7 @@ export function emptySetup(): SetupState {
     ssdiMonthly: 0, childSupportMonthly: 0, unemploymentMonthly: 0, selfEmployed: false, savings: 0,
     youStatus: "citizen", spouseStatus: "citizen", youYearsInUs: null, spouseYearsInUs: null,
     getsHeadStart: false, getsEnergyAssistance: false, heatInRent: false, hasEmployerCoverage: false,
-    userEnteredRent: false, userEnteredChildcare: false, userEnteredHours: false,
+    userEnteredCounty: false, userEnteredRent: false, userEnteredChildcare: false, userEnteredHours: false,
   };
 }
 
@@ -175,7 +176,7 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
     youYearsInUs: numberOrNull(f["years-in-us"]), spouseYearsInUs: numberOrNull(f["spouse-years-in-us"]),
     getsHeadStart: !!f["head-start"], getsEnergyAssistance: !!f["energy-assistance"],
     heatInRent: !!f["heat-in-rent"], hasEmployerCoverage: !!f["employer-coverage"],
-    userEnteredRent: !!f.rent, userEnteredChildcare: !!f.childcare, userEnteredHours: !!f.hours,
+    userEnteredCounty: !!(f.county || (zip && zipToCounty(zip, state))), userEnteredRent: !!f.rent, userEnteredChildcare: !!f.childcare, userEnteredHours: !!f.hours,
     confirmedCurrentHelp: complete,
   };
 }
@@ -184,7 +185,7 @@ export function flagsFromSetup(s: SetupState): HouseholdFlags {
   const flags: HouseholdFlags = {};
   if (s.state.trim()) flags.state = s.state.trim().toUpperCase();
   if (s.zip) flags.zip = s.zip;
-  if (s.countyFips) flags.county = s.countyFips;
+  if (s.userEnteredCounty && s.countyFips) flags.county = s.countyFips;
   if (s.age !== 30) flags.age = String(s.age);
   if (s.married) {
     flags.married = true;
@@ -232,7 +233,7 @@ export function flagsFromSetup(s: SetupState): HouseholdFlags {
   return flags;
 }
 
-export function setupProvenance(s: SetupState, supplied?: StateDefaults | null): SetupProvenance {
+export function setupProvenance(s: SetupState, supplied?: StateDefaults | null, surface: "citizen" | "helper" = "citizen"): SetupProvenance {
   const state = stateFor(s);
   const defaults = supplied === undefined ? defaultsFor(state) : supplied;
   const entry = (entered: boolean, basis: BmMessage | null = null): ProvenanceEntry =>
@@ -242,21 +243,30 @@ export function setupProvenance(s: SetupState, supplied?: StateDefaults | null):
   const rawVintage = defaults && defaultsFor(state) ? stateDefaultsProvenance(state).rent.vintage : "FY2026";
   const vintageMatch = rawVintage.match(/\b(FY\d{4}|\d{4})\b/i);
   const vintage = vintageMatch ? vintageMatch[1].toUpperCase() : "FY2026";
+  const helper = surface === "helper";
   return {
-    place: entry(!!(s.state || s.zip)), household: entry(s.childAges.every(age => age !== null)),
+    place: entry(s.userEnteredCounty, state && place ? {
+      key: helper ? "provenance.countyBasisHelper" : "provenance.countyBasis", params: { place },
+      fallback: `${place} (largest county). Add a ZIP code for ${helper ? "their" : "your"} county's costs and office.`,
+    } : null),
+    household: entry(s.childAges.every(age => age !== null)),
     medicareStop: entry(s.medicareStop !== null), pay: entry(!!s.payAmount), currentHelp: entry(s.confirmedCurrentHelp),
     hours: entry(s.userEnteredHours && s.hoursPerWeek !== null, {
-      key: "provenance.hoursBasis", fallback: "Assumed 40 hours a week. Change it if you work different hours.",
+      key: helper ? "provenance.hoursBasisHelper" : "provenance.hoursBasis",
+      fallback: `Assumed 40 hours a week. Change it if ${helper ? "they" : "you"} work different hours.`,
     }),
     rent: entry(s.userEnteredRent && s.monthlyRent !== null, defaults && {
-      key: "provenance.rentBasis", params: { place, vintage },
-      fallback: `Typical two-bedroom rent for ${place} (HUD ${vintage}). Use your real rent if you know it.`,
+      key: helper ? "provenance.rentBasisHelper" : "provenance.rentBasis", params: { place, vintage },
+      fallback: `Typical two-bedroom rent for ${place} (HUD ${vintage}). Use ${helper ? "their" : "your"} real rent if known.`,
     }),
     childcare: entry(s.userEnteredChildcare && s.monthlyChildcare !== null, defaults && {
-      key: s.getsChildcareSubsidy ? "provenance.childcareBasisSubsidized" : "provenance.childcareBasis", params: { place },
+      key: s.getsChildcareSubsidy
+        ? (helper ? "provenance.childcareBasisSubsidizedHelper" : "provenance.childcareBasisSubsidized")
+        : (helper ? "provenance.childcareBasisHelper" : "provenance.childcareBasis"),
+      params: { place },
       fallback: s.getsChildcareSubsidy
-        ? `Full provider price before assistance for ${place} (not your copay). Use your provider's full rate if you know it.`
-        : `Typical child care cost for ${place}. Use your real bill if you know it.`,
+        ? `Full provider price before assistance for ${place} (not the copay). Use the provider's full rate if known.`
+        : `Typical child care cost for ${place}. Use ${helper ? "their" : "your"} real bill if known.`,
     }),
   };
 }

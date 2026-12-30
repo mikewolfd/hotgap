@@ -1,5 +1,5 @@
 import { bmT } from "../../lib/copy.js";
-import { listOf, money, reachWord, signedMoney } from "../../lib/format.js";
+import { dayWords, listOf, money, reachWord, signedMoney } from "../../lib/format.js";
 import {
   buildPlacesHref, parsePlacesUrl, renderMessage, type BmTranslator, type ProfileBarRow,
   type ProfileQuestionCard, type StateProfileViewModel,
@@ -16,14 +16,17 @@ function chip(status: ProfileQuestionCard["status"], t: BmTranslator, badgeKey?:
   return `<span class="bm-chip ${chips[status]}">${esc(t("profile.badges." + key))}</span>`;
 }
 
+const formatVintage = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) ? dayWords(text) : reachWord(text);
+
 function bars(rows: readonly ProfileBarRow[], t: BmTranslator): string {
   if (!rows.length) return "";
   return `<div class="places-bars">${each(rows, row => {
     const segments = each(row.segments, ([start, end, tone]) =>
       `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--places-tone-${tone})"></span>`);
     const badge = row.status ? chip(row.status, t) : "";
+    const sublabel = row.sublabel ? formatVintage(row.sublabel) : "";
     return `<div class="places-bar-row${when(row.strong, " places-bar-row--strong")}">
-      <span>${esc(row.label)} ${badge}${when(row.sublabel, `<small>${esc(row.sublabel)}</small>`)}</span>
+      <span>${esc(row.label)} ${badge}${when(sublabel, `<small>${esc(sublabel)}</small>`)}</span>
       <span aria-hidden="true"${when(segments, ' class="places-bar-track"')}>${segments}</span>
       <span class="places-bar-amount">${row.status === "not_yet" ? "" : esc(row.amountText)}</span></div>`;
   })}</div>`;
@@ -35,7 +38,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   const kept = moneyScale(keptSeries.map(p => p.monthly));
   const path = linePath(keptSeries.map(p => [x(p.annualPay), kept.yOf(p.monthly)]));
   const band = `<rect x="${x(lineAnnual)}%" y="0" width="${+(x(twiceAnnual) - x(lineAnnual)).toFixed(2)}%" height="300" fill="var(--bm-warn-fill)"></rect>`;
-  const items = each(marks, mark => `<li><span class="places-mark">${mark.index}</span> ${esc(money(mark.toAnnual))} · ${esc(mark.causeText)} · ${esc(t("places.monthly", { amount: signedMoney(-mark.lossMonthly) }))}</li>`);
+  const items = each(marks, mark => `<li><span class="places-mark">${mark.index}</span> ${esc(money(mark.toAnnual))} · ${esc(mark.causeText)} · ${esc(t("drops.netMonthly", { amount: signedMoney(-mark.lossMonthly) }))}</li>`);
   const tierX = [-Infinity, -Infinity, -Infinity];
   const pins = each(marks, mark => {
     const mx = x(mark.toAnnual);
@@ -95,7 +98,7 @@ function sources(card: ProfileQuestionCard): string {
     const key = `${c.label}|${href ?? ""}`;
     const existing = grouped.get(key) ?? { label: c.label, href, vintages: [] };
     if (c.vintage) {
-      const v = reachWord(c.vintage);
+      const v = formatVintage(c.vintage);
       if (!existing.vintages.includes(v)) existing.vintages.push(v);
     }
     grouped.set(key, existing);
@@ -129,7 +132,7 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   const gaps = missingText ? `<p class="bm-caption">${esc(missingText)}</p>` : "";
   const callout = card.callout ? `<div class="places-callout"><p class="places-callout__title">${esc(renderMessage(card.callout.title, t))}</p>
     <p class="places-callout__figure">${esc(card.callout.amountText)}</p>
-    <p class="bm-caption">${esc(card.callout.label)}${when(card.callout.sublabel, ` (${esc(card.callout.sublabel!)})`)}</p></div>` : "";
+    <p class="bm-caption">${esc(card.callout.label)}${when(card.callout.sublabel, ` (${esc(formatVintage(card.callout.sublabel!))})`)}</p></div>` : "";
   const hasShortfall = rows.some(r => r.segments.some(([, , tone]) => tone === "drop"));
   const rent = vm && card.id === "enough_to_live_on"
     ? `<p class="bm-caption">${esc(t(hasShortfall ? "profile.rentNoteShortfall" : "profile.rentNote", { rent: money(vm.monthlyRent) }))}</p>` : "";

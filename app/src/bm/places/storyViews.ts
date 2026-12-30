@@ -120,7 +120,9 @@ export function payAxis(axisTop: number, t = bmT): string {
 
 export function modelGap(states: readonly Pick<StoryStateRecord, "name" | "ccdfModelStatus">[], t: BmTranslator): string {
   const gaps = states.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.name);
-  return gaps.length ? `<p class="bm-notice">${esc(t("programs.ccdfModelGap", { state: listOf(gaps) }))}</p>` : "";
+  if (!gaps.length) return "";
+  const key = gaps.length > 1 ? "programs.ccdfModelGapMulti" : "programs.ccdfModelGap";
+  return `<p class="bm-notice">${esc(t(key, { state: listOf(gaps) }))}</p>`;
 }
 
 function ending(s: StoryStateRecord, t: BmTranslator) {

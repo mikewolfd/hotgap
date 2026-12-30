@@ -17,12 +17,12 @@ it("omits the hours section for non-hourly earnings", () => {
   expect(renderHoursCurve(example("month", "3000"))).toBe("");
 });
 
-it("leads with the $200 range, preserves both endpoints and labels the hours scale once", () => {
+it("leads with the $50 range, preserves both endpoints and labels the hours scale once", () => {
   const f = example(), w = f.weeks!;
   const html = renderHoursCurve(f);
   expect(w.nearlyRange.fromHours).toBeLessThan(w.nearlyRange.toHours);
   expect(html.startsWith(`<p>${renderMessage(w.headline, bmT)}</p>`)).toBe(true);
-  expect(html.split("</p>")[0]).toContain("within $200 a month");
+  expect(html.split("</p>")[0]).toContain("within $50 a month");
   expect(html.match(/bm-chart__tick--second-line/g)).toHaveLength(1);
   expect(html).toContain(`class="bm-chart__tick" style="--x:0">${w.firstHours}h`);
   expect(html).toContain(`class="bm-chart__tick" style="--x:100">${w.lastHours}h`);

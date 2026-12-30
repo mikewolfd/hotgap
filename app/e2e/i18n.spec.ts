@@ -74,7 +74,7 @@ for (const lang of ["qps-ploc", "es-US"]) {
             ? texts.map(s => s.replace(proper, "")
               // Intl falls back to English for pseudo-locale dates and lists.
               .replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?= \d{1,2}, \d{4})/g, "")
-              .replace(/(?<=[\d\]]),? and (?=[\d$\[])/g, " ")).filter(s => /[a-zA-Z]{3,}/.test(s))
+              .replace(/(?<=[\d\], ]|^),? and (?=[\d$\[ .,]|$)/g, " ")).filter(s => /[a-zA-Z]{3,}/.test(s))
             : english.filter(phrase => texts.some(s => s.includes(phrase)));
           expect.soft([...new Set(stray)], path + " " + lang + " " + width).toEqual([]);
         }

@@ -114,7 +114,7 @@ export function buildShareSvg(vm: StoryViewModel, opts: BuildShareSvgOptions = {
     map ? mapNote(vm, t) : vm.mode === "pair" ? t("places.lines", { first: states[0].name, second: states[1].name }) : ""].filter(Boolean).join(" · ");
   const notes = [map && hasCare(vm.familyId) ? t("places.howToRead") : t("method.kept"),
     assumptions(vm.familyId, country || states.length > 1 ? undefined : states[0].ccdfModelStatus, t),
-    hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && t("programs.ccdfModelGap", { state: listOf(gaps) }),
+    hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && t(gaps.length > 1 ? "programs.ccdfModelGapMulti" : "programs.ccdfModelGap", { state: listOf(gaps) }),
     raise && centsExample(vm.raise, t), t("places.imageEstimate"), rules].filter(Boolean).join(" ");
   const titles = wrap(title, 40), context = wrap(about, 64), footnotes = wrap(notes, 74);
   const aboutY = 132 + titles.length * 56;

@@ -50,10 +50,11 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     case "state": {
       const zip = name === "zip" ? value : "";
       const state = name === "state" ? value : zipToState(zip) ?? "";
-      const fips = zipToCounty(zip, state) ?? defaultsFor(state)?.countyFips ?? null;
-      return { ...s, zip, state, countyFips: fips, countyName: fips ? countyName(fips) : null };
+      const fromZip = zipToCounty(zip, state);
+      const fips = fromZip ?? defaultsFor(state)?.countyFips ?? null;
+      return { ...s, zip, state, countyFips: fips, countyName: fips ? countyName(fips) : null, userEnteredCounty: !!fromZip };
     }
-    case "countyFips": return { ...s, countyFips: value, countyName: countyName(value) };
+    case "countyFips": return { ...s, countyFips: value, countyName: countyName(value), userEnteredCounty: true };
     case "married": return { ...s, married: value === "true", spouseAge: s.spouseAge ?? 30 };
     case "childCount": {
       const next = withChildCount(s, Number(value));
@@ -159,7 +160,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const defaults = defaultsFor(setup.state);
     const raw = editing && !formHost.hidden ? formHost.querySelectorAll<HTMLInputElement>("input[data-typed]") : [];
     formHost.innerHTML = renderSetupSection({ setup, defaults, errors, stateOptions, surface, drawerOpen,
-      provenance: setupProvenance(setup, defaults), isFirstVisit: !evaluated, hasPrefilled: Object.keys(url.flags).length > 0,
+      provenance: setupProvenance(setup, defaults, surface), isFirstVisit: !evaluated, hasPrefilled: Object.keys(url.flags).length > 0,
       headingLevel: editing && !content.innerHTML ? 1 : 2 });
     formHost.hidden = !editing;
     byId("setup")!.hidden = !editing;
@@ -303,7 +304,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     // Send the bills validated by the model. Leaving these out of url.flags
     // preserves the difference between a default and an explicitly entered zero.
     const flags: HouseholdFlags = { ...validated.flags };
-    const { monthlyRent, monthlyChildcare } = validated.answers;
+    const { countyFips, monthlyRent, monthlyChildcare } = validated.answers;
+    if (countyFips && !flags.county) flags.county = countyFips;
     if (monthlyRent !== null) flags.rent = String(monthlyRent);
     if (monthlyChildcare !== null) flags.childcare = String(monthlyChildcare);
     const [res, heavy] = await Promise.all([
@@ -373,9 +375,9 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       draw(false);
       return;
     }
-    if (el.id === "hours-overtime" && el instanceof HTMLInputElement) {
+    if ((el.id === "hours-overtime" || el.dataset.overtimeToggle === "1") && el instanceof HTMLInputElement) {
       url.overtime = setup.overtime = el.checked;
-      draw(false);
+      draw(el.id === "verdict-overtime");
       return;
     }
     if (!editing || !formHost.contains(el)) return;
@@ -385,7 +387,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     if (typing && !["zip", "payAmount"].includes(el.name)) el.dataset.typed = "";
     // Keep the focused field and the phone keyboard in place while typing.
     const defaults = defaultsFor(setup.state);
-    const prov = setupProvenance(setup, defaults);
+    const prov = setupProvenance(setup, defaults, surface);
     const updateBasis = (key: "hours" | "rent" | "childcare") => {
       const node = byId("basis-" + key);
       if (!node) return;
@@ -464,6 +466,13 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       typedValue = typedError = "";
       url.compare = facts.compareOptions[Number(el.dataset.option)].pick;
       draw();
+    } else if (el.id === "jump-hours") {
+      const hoursDrawer = byId("hours");
+      if (hoursDrawer instanceof HTMLDetailsElement) {
+        hoursDrawer.open = true;
+        hoursDrawer.scrollIntoView({ behavior: "smooth", block: "start" });
+        hoursDrawer.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+      }
     } else if (el.id === "copy-answers" || el.id === "copy-blank") {
       void copy(el.id === "copy-answers");
     } else if (helper && el.id === "pin" && facts.compared && !facts.compared.isPinned && url.pins.length < 2) {

@@ -13,8 +13,8 @@ function expectedHeadline({ source, answers, curve }: HouseholdEvaluation) {
     ? p.taxes.federalRefundableCredits + p.taxes.stateRefundableCredits + p.taxes.localRefundableCredits
     : p.programs.eitc + p.programs.ctc + (p.stateCredits ?? 0));
   const usd = (amount: number) => "$" + Math.round(amount).toLocaleString("en-US");
-  return `At $18.27/hr you keep about ${usd((net - refund) / 12)} a month` +
-    (Math.round(refund) ? `, plus ${usd(refund)} at tax time` : "");
+  return `At $18.27/hr, you keep about ${usd((net - refund) / 12)} a month` +
+    (Math.round(refund) ? `, plus ${usd(refund)} in yearly tax credits` : "");
 }
 
 test("five blank question cards, validation focus, local names and a phone-sized first answer", async ({ page }) => {

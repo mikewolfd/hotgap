@@ -6,7 +6,7 @@ import { chartPosition, chartTag, monthlyFigures } from "./chart.js";
 
 export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
   if (!facts.weeks) return "";
-  const { now, best, overtime, firstHours, lastHours, points, headline, landmarkRows } = facts.weeks;
+  const { now, best, avoidsDropHours, heavyHours, overtime, firstHours, lastHours, points, headline, landmarkRows } = facts.weeks;
   const lead = renderMessage(headline, t);
   const x = (hours: number) => onScale(hours - firstHours, lastHours - firstHours);
   const figures = (p: WeeksPoint) => monthlyFigures(p.nearSideMonthly, p.keepsMonthly);
@@ -28,13 +28,21 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
   const kept = t("receipt.totalKept", { who: facts.surface === "citizen" ? "self" : "other" });
   const caption = `${hoursLabel} · ${kept} · ${t("receipt.eachMonthCol")}`;
   // Place the current-hours tag below the dot when a peak sits immediately to its left so the plateau stays unobstructed.
-  const placeBelow = now.nearSideMonthly !== null || (now.hours > best.hours && now.hours - best.hours <= 12 && y < 70);
-  const toggle = `<label class="bm-choice calc-hours__overtime"><input class="bm-choice__input" id="hours-overtime" type="checkbox"${when(overtime, " checked")}>${esc(t("setup.overtimeLabel"))}</label>`;
+  const placeBelow = now.nearSideMonthly !== null || (now.hours > best.hours && now.hours - best.hours <= 12 && y < 70) ||
+    (avoidsDropHours !== null && now.hours > avoidsDropHours && y < 70);
+  const toggle = `<label class="bm-choice calc-hours__overtime"><input class="bm-choice__input" id="hours-overtime" data-overtime-toggle="1" type="checkbox"${when(overtime, " checked")}>${esc(t("setup.overtimeLabel"))}</label>`;
   const caveat = t(overtime ? "hours.footnoteOvertime" : "hours.footnote");
+  const extraDotHours = avoidsDropHours ?? (facts.compared?.isHeavy ? heavyHours : null);
+  const extraPoint = extraDotHours && extraDotHours !== now.hours ? points.find(p => p.hours === extraDotHours) : null;
+  const extraDot = extraPoint
+    ? `<span class="bm-chart__dot bm-chart__dot--compared" style="${chartPosition(x(extraPoint.hours), scale.yOf(extraPoint.keepsMonthly))}"></span>` : "";
+  const rowSuffix = (h: number) => h === now.hours ? ", " + t(comparingWage ? "hours.usualHours" : "compare.now").toLocaleLowerCase(intlLocale())
+    : h === avoidsDropHours ? ", " + t("hours.avoidsDrop")
+    : h === heavyHours ? ", " + t("compare.heavyWeeks").toLocaleLowerCase(intlLocale()) : "";
   return `<p>${esc(lead)}</p>${toggle}<p class="bm-caption">${esc(caveat)}</p><figure class="bm-chart bm-chart--scaled">
     <div class="bm-chart__plot">${gridlines(scale, money)}
       ${plotSvg(lead + " " + tag, `<path class="bm-chart__line" d="${path}"></path>`)}
-      <div aria-hidden="true"><span class="bm-chart__dot" style="${chartPosition(at, y)}"></span>
+      <div aria-hidden="true">${extraDot}<span class="bm-chart__dot" style="${chartPosition(at, y)}"></span>
         ${chartTag(at, y, tag, now.nearSideMonthly !== null, placeBelow)}</div>
     </div>
     <div class="bm-chart__axis bm-chart__axis--two-lines" aria-hidden="true">
@@ -46,6 +54,6 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
     <div class="bm-table-scroll"${scrollRegion(caption)}><table class="bm-table">
       <caption class="bm-sr-only">${esc(caption)}</caption>
       <thead><tr><th scope="col">${esc(hoursLabel)}</th><th scope="col">${esc(kept)} · ${esc(t("receipt.eachMonthCol"))}</th></tr></thead>
-      <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${when(p.hours === now.hours, ", " + esc(nowLabel))}</th><td>${esc(figures(p))}</td></tr>`)}</tbody>
+      <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${esc(rowSuffix(p.hours))}</th><td>${esc(figures(p))}</td></tr>`)}</tbody>
     </table></div>`;
 }

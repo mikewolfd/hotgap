@@ -280,18 +280,19 @@ function decisions(curve: EvaluatedStateCurve, empirical: StateEmpiricalRecord |
     if (last < 0) return;
     const value = points[last + 1]
       ? money(points[last + 1].earnings)
-      : (t?.("profile.aboveAxis", { axisTop: money(curve.axisTop) }) ?? `Above ${money(curve.axisTop)} (no limit shown)`);
+      : (t?.("profile.aboveAxis", { axisTop: money(curve.axisTop) }) ?? `Above ${money(curve.axisTop)} (top of chart)`);
     rows.push(textRow(label, value, who));
   }
-  add(helpLabel("care", t), t?.("profile.stateLimits") ?? "State rules within federal limits", p => (p.programs.childcare ?? 0) > 0);
-  add(t?.("profile.foodMoney") ?? "Food money (SNAP)", t?.("profile.agencies") ?? "Congress and state agencies", p => p.programs.snap > 0);
-  add(t?.("receipt.rows.schoolmeals") ?? "School meals", t?.("profile.agencies") ?? "Congress and state agencies", p => p.programs.schoolmeals > 0);
-  add(helpLabel("credits", t), t?.("profile.legislatures") ?? "Congress and state legislatures", p => help(p, "credits") > 0);
-  add(t?.("profile.assistance") ?? "Cash assistance", t?.("profile.funding") ?? "State rules with federal funding", p => p.programs.tanf > 0);
-  for (const { label, has } of coverage(t)) add(label, t?.("profile.federal") ?? "State and federal rules", has);
+  const isDc = code === "DC";
+  add(helpLabel("care", t), t?.(isDc ? "profile.dcLimits" : "profile.stateLimits") ?? (isDc ? "District rules within federal limits" : "State rules within federal limits"), p => (p.programs.childcare ?? 0) > 0);
+  add(t?.("profile.foodMoney") ?? "Food money (SNAP)", t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies"), p => p.programs.snap > 0);
+  add(t?.("receipt.rows.schoolmeals") ?? "School meals", t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies"), p => p.programs.schoolmeals > 0);
+  add(helpLabel("credits", t), t?.(isDc ? "profile.dcLegislatures" : "profile.legislatures") ?? (isDc ? "Congress and DC Council" : "Congress and state legislatures"), p => help(p, "credits") > 0);
+  add(t?.("profile.assistance") ?? "Cash assistance", t?.(isDc ? "profile.dcFunding" : "profile.funding") ?? (isDc ? "District rules with federal funding" : "State rules with federal funding"), p => p.programs.tanf > 0);
+  for (const { label, has } of coverage(t)) add(label, t?.(isDc ? "profile.dcFederal" : "profile.federal") ?? (isDc ? "District and federal rules" : "State and federal rules"), has);
   const cost = code === "CO" ? empirical?.ccdfWaitlistCost : null;
   const callout: ProfileCallout | null = cost?.value != null ? {
-    title: { key: "profile.waitlistCostTitle", fallback: "Reported funding gap for waiting families" },
+    title: { key: "profile.waitlistCostTitle", fallback: "Reported cost to clear existing child care waitlist" },
     label: t?.("profile.cost") ?? "Estimated cost to serve children waiting or affected by a freeze",
     amountText: money(cost.value),
     sublabel: cost.vintage ?? undefined,
@@ -376,16 +377,22 @@ export function buildStateProfileViewModel(input: {
       fallback: afterRent >= 0 ? `${startingPay}, the family has ${money(afterRent)} left each month after rent.`
       : `${startingPay}, the family falls ${money(-afterRent)} short of rent each month.` },
     notes: [],
-    missingNotes: [missing("budget", "Includes pay, food aid, and 1/12 of annual tax credits, minus taxes, premiums, child care, and rent. Excludes groceries, transit, and other bills.")],
+    missingNotes: [missing("budget", "Includes pay, child care help, food aid, cash help, and 1/12 of annual refundable tax credits, minus taxes, premiums, child care, and rent. Excludes groceries, transit, and other bills.")],
   });
   const breakdown = kinds.map(k => ({ k, amount: perMonth(help(lo, k)) })).filter(h => h.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = breakdown.reduce((n, h) => n + h.amount, 0);
+  const hasCareHelp = breakdown.some(h => h.k === "care");
   const adds = card(1, "known", [
     ...breakdown.map(({ k, amount }) => ({ label: helpLabel(k, t), amountText: money(amount), segments: bar(amount, total, k) })),
     { label: t?.("profile.total") ?? "Total help", amountText: money(total), segments: bar(total, total, "ink"), strong: true },
   ], {
-    answer: { key: "profile.added", params: { start, amount: money(total) },
-      fallback: `${startingPay}, help adds ${money(total)} a month on average.` },
+    answer: {
+      key: hasCareHelp ? "profile.addedWithCare" : "profile.added",
+      params: { start, amount: money(total) },
+      fallback: hasCareHelp
+        ? `${startingPay}, full enrollment adds ${money(total)} a month (including help paid toward child care).`
+        : `${startingPay}, full enrollment adds ${money(total)} a month.`,
+    },
     notes: [],
   });
 

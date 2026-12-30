@@ -42,13 +42,16 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   let label = "";
   if (next) {
     const at = x(next.toAnnual);
-    const loss = pinned.annualPay < next.toAnnual;
-    const cause = compact && loss ? "" : capitalize(renderMessage(next.causeText, t));
-    const atPay = `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
+    const showNet = next.lossPerMonth > 0;
+    const cause = compact && showNet ? "" : capitalize(renderMessage(next.causeText, t)).replace(/ a month$/i, "/mo");
+    const isRange = next.toAnnual - next.fromAnnual > facts.step;
+    const atPay = isRange
+      ? `${thousands(next.fromAnnual)}–${thousands(next.toAnnual)}/${t("setup.units.year")}`
+      : `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
     const line1 = cause ? `${atPay}: ${cause}` : atPay;
     label = `<div class="bm-chart__drop-labels" aria-hidden="true">
       <p class="bm-chart__drop-label${when(at > 58, " bm-chart__drop-label--before")}" style="--x:${at}">
-        ${esc(line1)}${when(loss, "<br> ")}${when(loss, esc(t("drops.netMonthly", { amount: signedMoney(-next.lossPerMonth) })))}
+        ${esc(line1)}${when(showNet, "<br> ")}${when(showNet, esc(t("drops.netMonthly", { amount: signedMoney(-next.lossPerMonth) })))}
       </p></div>`;
   }
 
@@ -56,11 +59,12 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   if (showPins) {
     const at = x(pinned.annualPay), y = scale.yOf(pinned.receipt.keptMonthly);
     const both = compared && Math.abs(at - x(now.annualPay)) >= 4;
+    const nearDrop = drops.some(d => Math.abs(x(d.toAnnual) - at) < 5);
     const pay = compared?.isHeavy ? `${pinned.hoursPerWeek}h` : compared?.label ?? rate;
     pins = `<div aria-hidden="true">
       ${when(both, `<span class="bm-chart__dot" style="${chartPosition(x(now.annualPay), scale.yOf(now.receipt.keptMonthly))}"></span>`)}
       <span class="bm-chart__dot${when(compared, " bm-chart__dot--compared")}" style="${chartPosition(at, y)}"></span>
-      ${chartTag(at, y, `${pay}: ${figures(pinned)}`, !!pinned.besideDrop)}
+      ${chartTag(at, y, `${pay}: ${figures(pinned)}`, !!pinned.besideDrop, nearDrop && y < 70)}
     </div>`;
     tick = `<span class="bm-chart__tick bm-chart__tick--second-line" style="--x:${x(now.annualPay)}">${esc(thousands(now.annualPay))} = ${esc(t("compare.now"))}</span>`;
   }

@@ -124,10 +124,9 @@ function total(lines: readonly ReceiptLine[], creditsBreakdown: ReceiptModel["cr
     ? netIncomeAnnual : sum;
   const credits = totalCredits(creditsBreakdown);
   const keptEachMonthAnnual = netIncomeAnnual - credits;
-  const foodAidAnnual = lines.reduce((n, row) =>
-    row.id === "snap" || row.id === "schoolmeals" || row.id === "wic" ? n + row.annual : n, 0);
   const keptEachMonthMonthly = perMonth(keptEachMonthAnnual);
-  const foodAidMonthly = perMonth(foodAidAnnual);
+  const foodAidMonthly = lines.reduce((n, row) =>
+    row.id === "snap" || row.id === "schoolmeals" || row.id === "wic" ? n + row.monthly : n, 0);
   return {
     mode, lines, netIncomeAnnual, reconciledSumAnnual, creditsBreakdown,
     baselineBadge: mode === "legacy_residual_2_145"

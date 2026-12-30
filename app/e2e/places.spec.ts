@@ -100,7 +100,7 @@ test("seven sourced questions print with the profile and distinguish uncollected
   await expect(cards.locator("footer:visible")).toHaveCount(7);
   await page.emulateMedia({ media: "screen" });
   await page.locator("#first-state").selectOption("TX");
-  await expect(cards.nth(4)).toContainText(/Child care assistance\s*Not yet/);
+  await expect(cards.nth(4)).toContainText(/Child care assistance\s*No state data yet/);
   await expect(cards.nth(6)).toContainText("Waitlist funding costs");
   await expect(page.locator("main")).not.toContainText(/20,099|14,517|\$117(,000,000| million)/);
   await visit(page, "/places?state=DC&family=single-3&view=profile");

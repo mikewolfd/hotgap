@@ -89,7 +89,7 @@ it("prices both sides of a step at the same typed pay and interpolated exact tax
     expect(r.lines.reduce((s, l) => s + l.annual, 0)).toBe(r.netIncomeAnnual);
   }
   expect(f.headline.title.fallback).toContain("or about");
-  expect(f.headline.title.fallback).toContain("tax time");
+  expect(f.headline.title.fallback).toContain("yearly tax credits");
   expect(f.headline.numbers.bracket).toBe(f.now.besideDrop);
   expect(f.meta.ccdfMode).toBe("continuing");
 });
@@ -110,7 +110,7 @@ it("uses the actual second evaluation for heavy hours, ignores duplicate pins, a
   expect(f.compared!.paycheckDeltaMonthly).toBe(baseline.compared!.paycheckDeltaMonthly - 100);
   expect(f.compared!.snapshot.annualPay).toBeCloseTo(47502);
   expect(f.weeks!.headline.key).toBe("hours.flatRangeLead");
-  expect(f.weeks!.nearlyRange.withinMonthly).toBe(200);
+  expect(f.weeks!.nearlyRange.withinMonthly).toBe(50);
   expect(f.reportingRules.some(r => r.verbatimQuestion.includes("50 hours"))).toBe(true);
 });
 
@@ -207,20 +207,25 @@ it("keeps only actual losses when an offline family does not receive child care 
 it("omits zero refunds and describes an unchanged side of a comparison as the same", () => {
   const base = example("AL", 20000, "single-0");
   const pts = base.evaluation.curve.points;
+  const creditsOfPt = (p: CurvePoint) => p.taxes
+    ? p.taxes.federalRefundableCredits + p.taxes.stateRefundableCredits + p.taxes.localRefundableCredits
+    : p.programs.eitc + p.programs.ctc + (p.stateCredits ?? 0);
   const stepIdx = pts.findIndex((p, i) => i > 0 && pts[i - 1].netIncome - p.netIncome >= 1000 &&
-    pts[i - 1].programs.eitc + pts[i - 1].programs.ctc + pts[i - 1].stateCredits === 0 &&
-    p.programs.eitc + p.programs.ctc + p.stateCredits === 0);
+    creditsOfPt(pts[i - 1]) === 0 && creditsOfPt(p) === 0);
   const fromPay = stepIdx > 0 ? pts[stepIdx - 1].earnings : 20000;
   const midPay = fromPay + 500;
   const pick = { kind: "pay" as const, amount: midPay };
   const current = buildVerdictFacts(example("AL", midPay, "single-0"));
   const changed = buildVerdictFacts({ ...example("AL", fromPay, "single-0"), pick });
-  const same = buildVerdictFacts({ ...example("AL", midPay + 1, "single-0"), pick });
+  const samePay = [midPay + 1, midPay - 1, midPay].find(
+    pay => buildVerdictFacts({ ...example("AL", pay, "single-0"), pick }).compared!.paycheckDeltaMonthly === 0,
+  )!;
+  const same = buildVerdictFacts({ ...example("AL", samePay, "single-0"), pick });
   for (const f of [current, changed, same]) {
     const target = f.compared?.snapshot ?? f.now;
     expect(target.nearSideReceipt?.atTaxTimeAnnual).toBe(0);
     expect(target.receipt.atTaxTimeAnnual).toBe(0);
-    expect(f.headline.title.fallback).not.toMatch(/tax time|\$0 a month/);
+    expect(f.headline.title.fallback).not.toMatch(/tax time|yearly tax credits|\$0 a month/);
   }
   expect(current.headline.title.key).toBe("verdict.nowBracketHeadline");
   expect(changed.headline.title.key).toBe("verdict.compareBracketHeadline");
@@ -253,8 +258,13 @@ it("keeps Texas Medicaid's cutoff and offer outside the current coverage gap", (
     const args = example("TX", annual);
     const f = buildVerdictFacts(args);
     expect(f.now.inCoverageGap).toBe(false);
-    expect(f.programs.find(p => p.programId === "medicaid")).toMatchObject({
-      status: annual === 2000 ? "on" : "off", untilAnnual: 40000, note: { key: "programs.toPay", fallback: "to $40,000" },
+    const medicaidRows = f.programs.filter(p => p.programId === "medicaid");
+    expect(medicaidRows).toHaveLength(2);
+    expect(medicaidRows[0]).toMatchObject({
+      displayName: "Texas Medicaid (adults)", status: annual === 2000 ? "on" : "off", untilAnnual: 4000, note: { key: "programs.toPay", fallback: "to $4,000" },
+    });
+    expect(medicaidRows[1]).toMatchObject({
+      displayName: "Texas Medicaid (children)", status: annual === 2000 ? "on" : "off", untilAnnual: 40000, note: { key: "programs.toPay", fallback: "to $40,000" },
     });
   }
   const args = example("TX", 2000);
@@ -392,4 +402,51 @@ it("supports 1.5x overtime, splits cash vs food aid when divergent, and reconcil
   expect(otFacts.now.displayPay).toBe(55);
   expect(otFacts.weeks!.now).toBeDefined();
   expect(otFacts.weeks!.now.hours).toBeLessThanOrEqual(otFacts.weeks!.lastHours);
+});
+
+it("tracks county provenance, clusters adjacent drops, sums rounded food rows, and surfaces cliff-avoiding hours", () => {
+  // State-only selection tags the defaulted county as Our estimate; explicit ZIP tags You entered.
+  const stateOnly = buildVerdictFacts({ ...example("CO", 38000, "single-2"), surface: "helper" });
+  expect(stateOnly.provenance.place.tag).toBe("estimate");
+  expect(stateOnly.provenance.place.basis?.key).toBe("provenance.countyBasisHelper");
+  expect(stateOnly.provenance.hours.basis?.key).toBe("provenance.hoursBasisHelper");
+  const withZip = buildVerdictFacts({
+    ...example("CO", 38000, "single-2"),
+    setup: setupFromFlags({ state: "CO", zip: "80903", kids: "3,7", earnings: "38000", "childcare-subsidy": true }),
+  });
+  expect(withZip.provenance.place.tag).toBe("entered");
+
+  // Food aid row equals exact sum of rounded monthly SNAP + school meals + WIC lines.
+  const r = stateOnly.now.receipt;
+  const foodRowSum = r.lines.filter(l => l.id === "snap" || l.id === "schoolmeals" || l.id === "wic").reduce((s, l) => s + l.monthly, 0);
+  expect(r.foodAidMonthly).toBe(foodRowSum);
+  expect(r.spendableCashMonthly + r.foodAidMonthly).toBe(r.keptEachMonthMonthly);
+
+  // "Past the drop" compare pill only appears when a drop is actively selected (not on Now).
+  expect(stateOnly.compareOptions.some(o => o.label.key === "compare.keepsMoreAgain")).toBe(false);
+
+  // NC single-2 at $18.27/hr clusters adjacent FNS + Subsidized Child Care drops into the full plunge.
+  const ncSetup = setupFromFlags({ state: "NC", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true });
+  const nc = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncSetup });
+  expect(nc.nextDrop).not.toBeNull();
+  expect(nc.nextDrop!.isChildcare).toBe(true);
+  expect(nc.nextDrop!.lossPerMonth).toBeGreaterThan(1000);
+
+  // When a compared raise hits a cliff, #hours leads with cliff-avoiding hours without contradicting itself.
+  const cliffSetup = setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40", "childcare-subsidy": true });
+  const cliff = buildVerdictFacts({ ...example("CO", 18.27 * 2080, "single-2"), setup: cliffSetup, pick: { kind: "pay", amount: 27 } });
+  expect(cliff.weeks!.avoidsDropHours).not.toBeNull();
+  expect(cliff.weeks!.avoidsDropHours!).toBeLessThan(40);
+  expect(["hours.cliffAvoidBestLead", "hours.cliffAvoidLead"]).toContain(cliff.weeks!.headline.key);
+  if (cliff.weeks!.best.hours <= cliff.weeks!.avoidsDropHours!) {
+    expect(cliff.weeks!.headline.key).toBe("hours.cliffAvoidBestLead");
+  }
+
+  // Reporting checklist uses unsuffixed official Medicaid name even when programLadder splits adults/children.
+  expect(cliff.reportingRules.find(r => r.program === "medicaid")?.displayName).toBe("Health First Colorado");
+
+  // State-only flags omit defaulted county so reload/share preserves Our estimate.
+  const stateOnlySetup = setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40" });
+  const stateOnlyValid = validateSetup(stateOnlySetup);
+  expect(stateOnlyValid.ok && stateOnlyValid.flags.county).toBeUndefined();
 });

@@ -120,11 +120,8 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const medicareError = fieldError("medicareStop", "medicare");
   const medicareInline = when(s.medicareStop === true, `<div class="bm-notice calc-medicare-inline" id="medicare-inline-help" role="note">
     <p>${esc(copy("medicareInlineNote"))}</p>
-    <p class="bm-caption">${esc(t("stop.freeHelp"))}</p>
     <div class="bm-row">
       <a class="bm-button bm-button--text" href="tel:18669687842">${esc(t("stop.wipa"))}</a>
-      <a class="bm-button bm-button--text" href="https://choosework.ssa.gov" rel="noopener noreferrer">${esc(t("stop.wipaWeb"))}</a>
-      <a class="bm-button bm-button--text" href="tel:18006771116">${esc(t("stop.eldercare"))}</a>
       <a class="bm-button bm-button--text" href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a>
     </div></div>`);
   const medicareGate = `<fieldset class="calc-medicare-gate">
@@ -162,7 +159,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     check("gets-childcare", "getsChildcareSubsidy", local("helpChildcare", "childcare")) +
     check("gets-medicaid", "getsMedicaid", local("helpMedicaid", "medicaid")) +
     check("gets-wic", "getsWic", copy("helpWic")) + check("gets-housing", "getsHousing", copy("helpHousing")) +
-    check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + helpError.html, true);
+    check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + caption(copy("q5ChildcareHint")) + helpError.html, true);
   const bills = question("q6Title", (s.childCount ? input("childcare", "monthlyChildcare",
     copy(s.getsChildcareSubsidy ? "childcareBillSubsidizedLabel" : "childcareBillLabel"),
     s.monthlyChildcare ?? estimatedCare(s, defaults), decimal) + basis("childcare") : "")
@@ -187,12 +184,12 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       ${input("age", "age", more(helper ? "ageHelper" : "age"), s.age)}
       ${s.married ? input("spouse-age", "spouseAge", more("spouseAge"), s.spouseAge ?? 30)
         + input("spouse-earnings", "spouseAnnualEarnings", more("spousePay"), s.spouseAnnualEarnings, decimal) : ""}
-      ${input("ssdi", "ssdiMonthly", more("ssdi"), s.ssdiMonthly, decimal)}
+      <div class="bm-field">${input("ssdi", "ssdiMonthly", more("ssdi"), s.ssdiMonthly, decimal)}${caption(more("ssdiHint"))}</div>
       ${input("child-support", "childSupportMonthly", more("childSupport"), s.childSupportMonthly, decimal)}
       ${input("unemployment", "unemploymentMonthly", more("unemployment"), s.unemploymentMonthly, decimal)}
       ${input("savings", "savings", more("savings"), s.savings, decimal)}
       ${status(false)}${s.married ? status(true) : ""}
-    </div>${caption(more("ssdiHint"))}${row(
+    </div>${row(
       check("self-employed", "selfEmployed", more("selfEmployed")),
       check("employer-coverage", "hasEmployerCoverage", more("employerCoverage")),
       check("head-start", "getsHeadStart", more("headStart")),
@@ -207,11 +204,11 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const headingText = copy(blankLanding ? (helper ? "helperWelcomeTitle" : "welcomeTitle") : "title");
   const introText = copy(blankLanding ? (helper ? "helperWelcomeIntro" : "welcomeIntro") : "intro");
   const sampleQuery = withLang(new URLSearchParams("state=CO&zip=80903&county=08041&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-tanf=1&no-wic=1&compare=25"));
-  const sampleLink = when(blankLanding && !helper, `<a class="bm-button bm-button--text" id="try-sample" href="/?${esc(sampleQuery.toString())}">${esc(copy("trySample"))}</a>`);
+  const sampleLink = when(blankLanding && !helper, `<a class="bm-button bm-button--text calc-sample-link" id="try-sample" href="/?${esc(sampleQuery.toString())}">${esc(copy("trySample"))}</a>`);
   return `<section class="calc-setup" id="setup" aria-labelledby="setup-title">
     <${titleTag} class="bm-page-title" id="setup-title" tabindex="-1">${esc(headingText)}</${titleTag}>
-    <p class="calc-setup__intro">${esc(introText)}</p>
+    <div class="calc-setup__intro-row"><p class="calc-setup__intro">${esc(introText)}</p>${sampleLink}</div>
     <form novalidate id="setup-form"><div class="bm-grid calc-setup__cards">${place}${family}${pay}${help}${bills}</div>
-      ${drawer}<div class="bm-row calc-setup__actions"><button class="bm-button bm-button--primary" id="setup-submit" type="submit">${esc(copy("submit"))}</button>${sampleLink}</div>
+      ${drawer}<div class="bm-row calc-setup__actions"><button class="bm-button bm-button--primary" id="setup-submit" type="submit">${esc(copy("submit"))}</button></div>
     </form></section>`;
 }
