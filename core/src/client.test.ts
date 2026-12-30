@@ -20,12 +20,16 @@ async function kindOf(p: Promise<unknown>): Promise<string> {
 }
 
 describe("fetchCurve", () => {
-  it("returns a CurveResponse for valid answers, one point per axis step", async () => {
-    const curve = await fetchCurve(answers, { fetchImpl: respond(() => new Response(body, { status: 200 })) });
+  it("returns a CurveResponse for valid answers, one point per axis step, carrying X-PolicyEngine-Version when present", async () => {
+    const curve = await fetchCurve(answers, {
+      fetchImpl: respond(() => new Response(body, { status: 200, headers: { "X-PolicyEngine-Version": "2.299.4" } })),
+    });
     expect(curve.points).toHaveLength(axis.count);
     expect(curve.points[curve.points.length - 1].earnings).toBe(axis.max);
     expect(curve.year).toBe("2026");
     expect(curve.currentEarnings).toBe(30000);
+    expect(curve.modelVersion).toBe("2.299.4");
+    expect(curve.evaluatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("classifies failures: upstream status, PE error JSON, timeout, network", async () => {

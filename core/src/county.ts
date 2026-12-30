@@ -29,6 +29,11 @@ export function ctRegionToLegacyCounty(fips: string): string {
   return Object.hasOwn(CT_PLANNING_REGION_TO_LEGACY_COUNTY, fips) ? CT_PLANNING_REGION_TO_LEGACY_COUNTY[fips] : fips;
 }
 
+/** True for Connecticut's 8 abolished 2020 counties (09001–09015), superseded by 9 planning regions in 2022. */
+export function isLegacyCtCounty(fips: string): boolean {
+  return fips.startsWith("090");
+}
+
 /**
  * County FIPS for a 5-digit ZIP, or null. When `state` is given, a county
  * whose FIPS prefix says it lies in a different state is dropped: a few

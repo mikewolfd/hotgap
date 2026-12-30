@@ -142,7 +142,7 @@ export async function runQueue<T>(tasks: T[], concurrency: number, worker: (task
   await Promise.all(Array.from({ length: workers }, pull));
 }
 
-async function requestOnce(fetchImpl: typeof fetch, payload: unknown, timeoutMs: number): Promise<unknown> {
+async function requestOnce(fetchImpl: typeof fetch, payload: unknown, timeoutMs: number): Promise<{ body: unknown; modelVersion: string | null }> {
   let res: Response;
   try {
     res = await fetchImpl(peUrl(), {
@@ -165,8 +165,9 @@ async function requestOnce(fetchImpl: typeof fetch, payload: unknown, timeoutMs:
         : "";
     throw new PolicyEngineError("upstream", `PolicyEngine responded ${res.status}${detail ? `: ${detail}` : ""}${hint}`, res.status);
   }
+  const headerVersion = res.headers?.get("X-PolicyEngine-Version")?.trim() || null;
   try {
-    return await res.json();
+    return { body: await res.json(), modelVersion: headerVersion };
   } catch (e) {
     // The timeout signal also aborts the body stream, so a slow body lands here.
     const { name, message } = e as Error;
@@ -175,8 +176,7 @@ async function requestOnce(fetchImpl: typeof fetch, payload: unknown, timeoutMs:
   }
 }
 
-/** POST a raw PolicyEngine payload and return the parsed JSON body. */
-export async function requestPE(payload: unknown, opts: RequestOptions = {}): Promise<unknown> {
+async function requestPEWithMeta(payload: unknown, opts: RequestOptions = {}): Promise<{ body: unknown; modelVersion: string | null }> {
   const { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, retryDelaysMs = [], sleep: wait = sleep } = opts;
   let lastError: PolicyEngineError | undefined;
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
@@ -191,6 +191,11 @@ export async function requestPE(payload: unknown, opts: RequestOptions = {}): Pr
     }
   }
   throw lastError;
+}
+
+/** POST a raw PolicyEngine payload and return the parsed JSON body. */
+export async function requestPE(payload: unknown, opts: RequestOptions = {}): Promise<unknown> {
+  return (await requestPEWithMeta(payload, opts)).body;
 }
 
 /** JSON with object keys sorted at every depth, so equal values serialize equally. */
@@ -285,15 +290,18 @@ const payloadOptionsOf = (opts: FetchCurveOptions): PayloadOptions =>
 // California's SSP. Verified live 2026-09-15 (CA family, $21k, rent $2,903):
 // SNAP $13,214 → $8,972, other benefits $4,102 → $0. That is the rule, not a
 // side effect, and it deepens the SGA cliff for a high-rent family.
-async function fetchSplicedForSSDI(answers: HouseholdAnswers, axis: AxisSpec, opts: FetchCurveOptions): Promise<CurvePoint[]> {
+async function fetchSplicedForSSDI(answers: HouseholdAnswers, axis: AxisSpec, opts: FetchCurveOptions): Promise<{ points: CurvePoint[]; modelVersion: string | null }> {
   const payloadOpts = payloadOptionsOf(opts);
   const [receiving, stopped] = await Promise.all([
-    requestPE(buildCurvePayload(answers, payloadOpts), opts),
-    requestPE(buildCurvePayload({ ...answers, ssdiMonthly: 0 }, { ...payloadOpts, ...ABOVE_SGA }), opts),
+    requestPEWithMeta(buildCurvePayload(answers, payloadOpts), opts),
+    requestPEWithMeta(buildCurvePayload({ ...answers, ssdiMonthly: 0 }, { ...payloadOpts, ...ABOVE_SGA }), opts),
   ]);
-  const withSSDI = parseOrThrow(receiving, axis.count, opts);
-  const withoutSSDI = parseOrThrow(stopped, axis.count, opts);
-  return withSSDI.map((p, i) => (p.earnings <= SGA_ANNUAL ? p : withoutSSDI[i]));
+  const withSSDI = parseOrThrow(receiving.body, axis.count, opts);
+  const withoutSSDI = parseOrThrow(stopped.body, axis.count, opts);
+  return {
+    points: withSSDI.map((p, i) => (p.earnings <= SGA_ANNUAL ? p : withoutSSDI[i])),
+    modelVersion: receiving.modelVersion ?? stopped.modelVersion,
+  };
 }
 
 /** In-flight limit for the Massachusetts feedback loop when the caller sets none (FetchCurveOptions.resampleConcurrency). */
@@ -529,27 +537,38 @@ export async function fetchCurve(answers: HouseholdAnswers, opts: FetchCurveOpti
   if (liheap && requestOpts.liheap === undefined) requestOpts.liheap = await endpointHasVariable("spm_units", liheap, requestOpts);
   if (liheap && requestOpts.liheap && requestOpts.liheapCounted === undefined) requestOpts.liheapCounted = await probeLiheapCounted(requestOpts);
   const payload = buildCurvePayload(answers, payloadOptionsOf(requestOpts));
+  const probedVersion = opts.cache ? await modelVersion(requestOpts) : null;
   const key = opts.cache && await curveCacheKey(
-    answers, policy, !!opts.deriveHours, opts.options, await modelVersion(requestOpts), payload,
+    answers, policy, !!opts.deriveHours, opts.options, probedVersion, payload,
   );
   if (key && opts.cache) {
     const hit = await opts.cache.get(key);
     if (hit) return hit;
   }
   const partTime = requestOpts.deriveHours ? partTimePointsFor(answers, axis) : [];
-  const fetchFullTime = () => answers.ssdiMonthly > 0
+  const fetchFullTime = (): Promise<{ points: CurvePoint[]; modelVersion: string | null }> => answers.ssdiMonthly > 0
     ? fetchSplicedForSSDI(answers, axis, requestOpts)
-    : requestPE(payload, requestOpts).then((body) => parseOrThrow(body, axis.count, requestOpts));
-  const [fullPoints, partTimePoints] = await Promise.all([
+    : requestPEWithMeta(payload, requestOpts).then(({ body, modelVersion: headerVersion }) => ({
+      points: parseOrThrow(body, axis.count, requestOpts),
+      modelVersion: headerVersion,
+    }));
+  const [full, partTimePoints] = await Promise.all([
     fetchFullTime(),
     fetchPartTimePoints(answers, partTime, requestOpts),
   ]);
   const swept = partTimePoints.length > 0
-    ? [...partTimePoints, ...fullPoints.slice(partTimePoints.length)]
-    : fullPoints;
+    ? [...partTimePoints, ...full.points.slice(partTimePoints.length)]
+    : full.points;
   const points = await resampleMaTafdc(answers, swept, requestOpts);
+  const resolvedVersion = full.modelVersion ?? probedVersion;
 
-  const curve: CurveResponse = { year: YEAR, currentEarnings: answers.annualEarnings, points };
+  const curve: CurveResponse = {
+    year: YEAR,
+    currentEarnings: answers.annualEarnings,
+    points,
+    ...(resolvedVersion ? { modelVersion: resolvedVersion } : {}),
+    evaluatedAt: new Date().toISOString().slice(0, 10),
+  };
   if (key) await opts.cache?.set(key, curve);
   return curve;
 }

@@ -44,9 +44,11 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     const at = x(next.toAnnual);
     const loss = pinned.annualPay < next.toAnnual;
     const cause = compact && loss ? "" : capitalize(renderMessage(next.causeText, t));
+    const atPay = `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
+    const line1 = cause ? `${atPay}: ${cause}` : atPay;
     label = `<div class="bm-chart__drop-labels" aria-hidden="true">
       <p class="bm-chart__drop-label${when(at > 58, " bm-chart__drop-label--before")}" style="--x:${at}">
-        ${esc(cause)}${when(cause && loss, "<br>")}${when(loss, `${esc(signedMoney(-next.lossPerMonth))}/${esc(t("setup.units.month"))}`)}
+        ${esc(line1)}${when(loss, "<br>")}${when(loss, `${esc(signedMoney(-next.lossPerMonth))}/${esc(t("setup.units.month"))}`)}
       </p></div>`;
   }
 
@@ -65,7 +67,7 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
 
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}${compact ? "/" + esc(t("setup.units.month")) : ""}</h2>
-      ${when(!compact, `<span class="bm-caption">${esc(t("receipt.eachMonthCol"))}</span>`)}</figcaption>
+      ${when(!compact, `<span class="bm-caption">${esc(t("receipt.eachMonthSubtitle"))}</span>`)}</figcaption>
     ${label}<div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(description, shape)}${pins}</div>
     <div class="bm-chart__axis${when(showPins, " bm-chart__axis--two-lines")}" aria-hidden="true">
       ${payTicks(payTickValues(axisTop), axisTop, thousands)}${tick}

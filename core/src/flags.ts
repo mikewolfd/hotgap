@@ -83,6 +83,7 @@ export function rawAnswersFromFlags(f: HouseholdFlags): Record<string, unknown> 
     getsHousing: f.housing === true,
     getsChildcareSubsidy: f["childcare-subsidy"] === true,
     ...(f["ccdf-enrolled"] === true ? { ccdfEnrolled: true } : {}),
+    ...(f["medicare-stop"] === true && f["continue-anyway"] === true ? { excludeMedicareSsi: true } : {}),
     getsEnergyAssistance: f["energy-assistance"] === true,
     heatInRent: f["heat-in-rent"] === true,
     hasEmployerCoverage: f["employer-coverage"] === true,

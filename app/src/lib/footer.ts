@@ -2,15 +2,23 @@ import type { SummaryJson } from "@hotgap/core";
 import { catalog, fill } from "./copy.js";
 import { h } from "./dom.js";
 import { dateWords, dayWords } from "./format.js";
+import { pageHref } from "./nav.js";
 
 /** The repository and its issue tracker (package.json `repository.url` and `bugs.url`). */
 export const REPOSITORY_URL = "https://github.com/mikewolfd/hotgap";
 export const ISSUES_URL = `${REPOSITORY_URL}/issues`;
 
+export interface FooterRulesMeta {
+  date: string;
+  version: string | null;
+}
+
 export interface Footer {
   element: HTMLElement;
   /** Fill (or clear) the run line from the sweep's summary. */
   setSummary(summary: SummaryJson | null): void;
+  /** Fill (or clear) the run line directly from live or offline rules metadata. */
+  setRules(meta: FooterRulesMeta | null): void;
 }
 
 export interface BmFooterContent {
@@ -20,16 +28,20 @@ export interface BmFooterContent {
   estimate: string;
   rules: string | null;
   openSource: string;
-  links: { text: string; href: string }[];
+  links: { text: string; href: string; external?: boolean }[];
+}
+
+function bmRulesLineFromMeta(meta: FooterRulesMeta | null): string | null {
+  if (!meta) return null;
+  const F = catalog.bm.footer;
+  const raw = meta.date;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? dayWords(raw)
+    : raw.includes("T") ? dateWords(raw) : raw;
+  return meta.version ? fill(F.rules, { date, version: meta.version }) : fill(F.rulesUnversioned, { date });
 }
 
 function bmRulesLine(summary: SummaryJson | null): string | null {
-  if (!summary) return null;
-  const F = catalog.bm.footer;
-  const { generated } = summary;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(generated) ? dayWords(generated) : dateWords(generated);
-  const version = summary.model?.version;
-  return version ? fill(F.rules, { date, version }) : fill(F.rulesUnversioned, { date });
+  return summary ? bmRulesLineFromMeta({ date: summary.generated, version: summary.model?.version ?? null }) : null;
 }
 
 export function bmFooterContent(summary: SummaryJson | null): BmFooterContent {
@@ -41,7 +53,11 @@ export function bmFooterContent(summary: SummaryJson | null): BmFooterContent {
     estimate: F.estimate,
     rules: bmRulesLine(summary),
     openSource: F.openSource,
-    links: [{ text: F.code, href: REPOSITORY_URL }, { text: F.issues, href: ISSUES_URL }],
+    links: [
+      { text: catalog.bm.nav.compareStates, href: pageHref("places") },
+      { text: F.code, href: REPOSITORY_URL, external: true },
+      { text: F.issues, href: ISSUES_URL, external: true },
+    ],
   };
 }
 
@@ -49,17 +65,20 @@ export function bmFooterContent(summary: SummaryJson | null): BmFooterContent {
 export function mountBmFooter(summary: SummaryJson | Promise<SummaryJson | null> | null = null, parent: HTMLElement = document.body): Footer {
   const c = bmFooterContent(null);
   const rules = h("p", { hidden: true });
-  const setSummary = (s: SummaryJson | null): void => {
-    const line = bmRulesLine(s);
+  const setRules = (meta: FooterRulesMeta | null): void => {
+    const line = bmRulesLineFromMeta(meta);
     rules.textContent = line ?? "";
     rules.hidden = line === null;
+  };
+  const setSummary = (s: SummaryJson | null): void => {
+    setRules(s ? { date: s.generated, version: s.model?.version ?? null } : null);
   };
   const element = h("footer", { class: "bm-footer", "data-bm-no-print": "", "aria-label": c.label },
     h("p", {}, h("strong", {}, c.label), " ", c.scope),
     h("p", {}, c.privacy), h("p", {}, c.estimate), rules, h("p", {}, c.openSource),
-    ...c.links.map(link => h("a", { href: link.href, rel: "noopener" }, link.text)));
+    ...c.links.map(link => h("a", { href: link.href, ...(link.external ? { rel: "noopener" } : {}) }, link.text)));
   parent.append(element);
   if (summary instanceof Promise) void summary.then(setSummary, () => undefined);
   else setSummary(summary);
-  return { element, setSummary };
+  return { element, setSummary, setRules };
 }

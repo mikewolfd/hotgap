@@ -21,7 +21,7 @@ it("round-trips changes and removals for every household flag without editing th
     for (const diff of [add, remove]) {
       for (const text of [whatIfLabel(diff, next), whatIfTag(diff, next)]) {
         expect(text).toBeTruthy();
-        expect(text).not.toMatch(/\u2014|hotgap|undefined|NaN/i);
+        expect(text).not.toMatch(/\u2014|hotgap|\bundefined\b|\bNaN\b/i);
       }
     }
   }
@@ -45,7 +45,7 @@ it("labels new, inverted and localized flags and names a move only once", async 
   expect(whatIfLabel({ "no-snap": true }, { state: "CA" })).toBe("Food money (CalFresh): No");
   expect(whatIfLabel({ "no-snap": null }, { state: "CA" })).toContain("Yes");
   expect(whatIfLabel({ "heavy-hours": "55", "ccdf-enrolled": true, "continue-anyway": true, "medicare-stop": true }, {}))
-    .toMatch(/55.*Medicare.*Continue anyway.*continuing rules/);
+    .toMatch(/55.*Medicare.*See working-family benefits only.*continuing rules/);
   const t = bind((await loadCatalog("es-US")).bm);
   expect(whatIfLabel({ married: true, "no-wic": true }, {}, t)).toContain(t("setup.twoAdults"));
   expect(whatIfTag({}, {})).toBe("");

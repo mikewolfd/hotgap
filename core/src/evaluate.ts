@@ -362,7 +362,7 @@ function applyEmployerCoverage(points: CurvePoint[], a: HouseholdAnswers): Curve
 // $2,435 they may not owe; MSP take-up is low and asset-tested, so charging
 // is the conservative direction.
 function applyMedicare(points: CurvePoint[], a: HouseholdAnswers): CurvePoint[] {
-  if (a.ssdiMonthly <= 0 || a.hasEmployerCoverage) return points;
+  if (a.excludeMedicareSsi || a.ssdiMonthly <= 0 || a.hasEmployerCoverage) return points;
   return points.map((p) => {
     const partB = adultOnMedicaidAt(p) ? 0 : MEDICARE_PART_B_ANNUAL;
     // PolicyEngine reports ONE medical-out-of-pocket figure for the whole SPM

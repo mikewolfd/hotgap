@@ -35,7 +35,11 @@ it("renders all seven questions in order, each with evidence, sources and a prin
   }
   expect(html).toContain('data-places-view="profile" aria-pressed="true"');
   expect(html).toContain("20,099");
+  expect(html).toContain('class="places-callout"');
   expect(html).toContain("$117,000,000");
+  const whoTable = cards[6][2].split("</table>")[0];
+  expect(whoTable).not.toContain("$117,000,000");
+  expect(html).not.toContain("places-missing");
   const reach = cards[5][2];
   expect(reach).toContain(vm.reach!.households!.toLocaleString("en-US"));
   expect(reach).toContain(bmT("profile.moeBand", { moe: money(vm.reach!.medianMoe90!) }));
@@ -66,8 +70,8 @@ it.each([["DC", "single-3"], ["DC", "married-2"], ["ME", "single-3"]])("never pr
   const html = renderProfileCard(vm.questions[5], bmT, vm);
   expect(vm.reach?.status).toBe("suppressed");
   expect(html).toContain("places-profile-card--unknown");
-  expect(html).toContain('class="bm-chip bm-chip--unknown">Not yet</span>');
-  expect(html.match(/Not yet/g)).toHaveLength(1);
+  expect(html).toContain('class="bm-chip bm-chip--unknown">Sample too small</span>');
+  expect(html).not.toContain("Not yet");
   expect(html).toContain("Small sample in Census records");
   expect(html).not.toMatch(/bm-profile-card__figure|places-bar-amount|>\s*\$?0\s*</);
 });
@@ -101,7 +105,8 @@ it("keeps known participation, unknown child care and missing waitlist costs dis
   expect(participation).toContain("irs.gov");
   expect(participation).toContain("Child care assistance <span class=\"bm-chip bm-chip--unknown\">Not yet");
   const cost = renderProfileCard(vm.questions[6]);
-  expect(cost).toMatch(/Not yet:.*cost.*waiting/);
+  expect(cost).toContain("Waitlist funding costs are not yet compiled");
+  expect(cost).not.toContain("places-missing");
   expect(participation + cost).not.toMatch(/20,099|14,517|117,000,000|117 million|colorado\.gov/i);
   expect(renderProfileMain(profile("AK", "married-3"), opts)).toContain("$230k");
   expect(renderProfileMain(profile("WV"), opts)).toContain("entry limit");

@@ -98,7 +98,7 @@ export function renderPlacesStrip(opts: {
     <label class="bm-field">${forScreenReaders(t("places.findStateTitle"))}<select class="bm-field__input" id="first-state">${renderStateOptions(states, t("places.firstStateNone"), first)}</select></label>
     <label class="bm-field" id="beside"${when(!first, " hidden")}>${forScreenReaders(compare)}<select class="bm-field__input" id="second-state">${renderStateOptions(states.filter(s => s.code !== first), compare, second)}</select></label>
     <label class="bm-field places-family">${forScreenReaders(t("places.family"))}<select class="bm-field__input" id="family-select">${renderFamilyOptions(families, selectedFamily)}</select></label>
-  </div><a class="bm-button places-try" id="try-it" href="${esc(cleanTryIt(opts.tryItHref))}">${esc(t("nav.tryWithYourPay"))}</a>`;
+  </div>`;
 }
 
 export function renderViewTabs(activeView: "overview" | "profile", t: BmTranslator = bmT): string {
@@ -126,17 +126,27 @@ function ending(s: StoryStateRecord, t: BmTranslator) {
     : t("places.endingWords." + ending, { ends: money(endsAnnual) });
 }
 
+// Plot all 51 tiles on the same horizontal x-scale (the shared baseline axisTop)
+// so AK and HI are never visually compressed against contiguous states.
+export function mapCommonAxisTop(vm: StoryViewModel): number {
+  return Math.min(...vm.allStates.map(s => s.axisTop));
+}
+
 // Households without a subsidy use the same cash and credit series as the model's four examples.
 export function mapSeries(vm: StoryViewModel) {
   const care = hasCare(vm.familyId);
-  const series = vm.allStates.map(s => care ? s.help.covered : s.points.map(p =>
-    perMonth(CASH_PROGRAMS.reduce((sum, id) => sum + (p.programs[id] ?? 0), (p.otherBenefits ?? 0) + totalCredits(creditsOf(p))))));
+  const commonTop = mapCommonAxisTop(vm);
+  const series = vm.allStates.map(s => {
+    const keep = s.points.filter(p => p.earnings <= commonTop);
+    return care ? keep.map((_, idx) => s.help.covered[idx]) : keep.map(p =>
+      perMonth(CASH_PROGRAMS.reduce((sum, id) => sum + (p.programs[id] ?? 0), (p.otherBenefits ?? 0) + totalCredits(creditsOf(p)))));
+  });
   const maximum = care ? 1 : Math.max(1, ...series.map(values => Math.max(...values)));
   return new Map(vm.allStates.map((s, i) => {
     const values = series[i];
     const atPay = values[s.points.findIndex(p => p.earnings === STORY_COMPARE_PAY)];
     const value = care ? (s.help.endsAnnual === null ? thousands(s.axisTop) + "+" : thousands(s.help.endsAnnual)) : money(atPay);
-    return [s.code, { value, shares: care ? values : values.map(v => v / maximum) }];
+    return [s.code, { value, shares: care ? values : values.map(v => v / maximum), scaleTop: commonTop }];
   }));
 }
 
@@ -148,21 +158,16 @@ export function helpPath(shares: readonly number[], x = 0, y = 0, width = 150, h
   return `M${x},${y + height}${path.join("")}V${y + height}Z`;
 }
 
-function helpShape(s: StoryStateRecord, shares: readonly number[]) {
+function helpShape(s: StoryStateRecord, shares: readonly number[], scaleTop = s.axisTop) {
   const cutoff = s.help.cutOffSoonerAnnual;
-  const x = cutoff === null ? null : onScale(cutoff, s.axisTop) * 1.5;
+  const x = cutoff === null || cutoff > scaleTop ? null : onScale(cutoff, scaleTop) * 1.5;
   return `<svg class="bm-help-shape" viewBox="0 0 150 100" preserveAspectRatio="none" aria-hidden="true">
     <path d="${helpPath(shares)}"></path>${when(x !== null, `<line class="bm-help-shape__mark" x1="${x}" x2="${x}" y1="0" y2="100"></line>`)}</svg>`;
 }
 
 export function mapNote(vm: StoryViewModel, t: BmTranslator) {
   if (!hasCare(vm.familyId)) return t("places.mapBenefits", { pay: money(STORY_COMPARE_PAY) });
-  const tops = [...new Set(vm.allStates.map(s => s.axisTop))].sort((a, b) => a - b);
-  const extra = tops.slice(1).map(top => {
-    const names = vm.allStates.filter(s => s.axisTop === top).map(s => s.name);
-    return `${listOf(names)} ${money(top)}`;
-  });
-  return [t("places.findStateNote", { axisTop: money(tops[0]) }), ...extra].join(" · ");
+  return t("places.findStateNote", { axisTop: money(mapCommonAxisTop(vm)) });
 }
 
 export function renderStateMap(vm: StoryViewModel, opts: { activeTileCode?: string; t?: BmTranslator } = {}): string {
@@ -172,10 +177,10 @@ export function renderStateMap(vm: StoryViewModel, opts: { activeTileCode?: stri
   const title = t("places.findStateTitle");
   const care = hasCare(vm.familyId);
   const tiles = each(vm.allStates, s => {
-    const [row, col] = TILES[s.code], { shares, value } = series.get(s.code)!;
+    const [row, col] = TILES[s.code], { shares, value, scaleTop } = series.get(s.code)!;
     const label = care ? t("places.tileCare", { state: s.name, ending: ending(s, t) })
       : t("places.tileMonthly", { state: s.name, amount: value, pay: money(STORY_COMPARE_PAY) });
-    return `<button class="bm-map__tile" type="button" data-state="${esc(s.code)}" aria-label="${esc(s.code)} ${esc(value)}, ${esc(label)}" tabindex="${s.code === active ? 0 : -1}" style="--row:${row};--column:${col}">${esc(s.code)}${helpShape(s, shares)}<span class="bm-map__value">${esc(value)}</span></button>`;
+    return `<button class="bm-map__tile" type="button" data-state="${esc(s.code)}" aria-label="${esc(s.code)} ${esc(value)}, ${esc(label)}" tabindex="${s.code === active ? 0 : -1}" style="--row:${row};--column:${col}">${esc(s.code)}${helpShape(s, shares, scaleTop)}<span class="bm-map__value">${esc(value)}</span></button>`;
   });
   return `<figure class="bm-card"><figcaption class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>
     <p class="bm-card__note">${esc(mapNote(vm, t))}</p></figcaption>
@@ -186,11 +191,14 @@ export function renderStateMap(vm: StoryViewModel, opts: { activeTileCode?: stri
 
 export function renderAnchorWays(vm: StoryViewModel, t: BmTranslator = bmT): string {
   const series = mapSeries(vm);
-  return card(t("places.fourWaysTitle"), `<div class="bm-card__body"><ul class="bm-help-shapes" role="list">${each(vm.anchors, ({ state, label }) => {
-    const { shares, value } = series.get(state.code)!;
-    const words = hasCare(vm.familyId) ? t("places.example", { state: state.name, ending: ending(state, t) })
+  return card(t("places.fourWaysTitle"), `<div class="bm-card__body"><ul class="bm-help-shapes" role="list">${each(vm.anchors, ({ role, state, label }) => {
+    const { shares, value, scaleTop } = series.get(state.code)!;
+    const anchorEnding = role === "fades" && state.help.ending === "lasts"
+      ? t("places.endingWords.lastsGradual", { axisTop: money(state.axisTop) })
+      : ending(state, t);
+    const words = hasCare(vm.familyId) ? t("places.example", { state: state.name, ending: anchorEnding })
       : t("places.tileMonthly", { state: state.name, amount: value, pay: money(STORY_COMPARE_PAY) });
-    return `<li class="bm-help-shapes__item">${helpShape(state, shares)}<p><strong>${esc(renderMessage(label, t))}.</strong> ${esc(words)}</p></li>`;
+    return `<li class="bm-help-shapes__item">${helpShape(state, shares, scaleTop)}<p><strong>${esc(renderMessage(label, t))}.</strong> ${esc(words)}</p></li>`;
   })}</ul></div>`);
 }
 
@@ -440,6 +448,7 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
   return `<div class="bm-page__main">
     ${vm.mode === "single" ? renderViewTabs(opts.activeView ?? "overview", t) : ""}
     <div class="places-finding"><h1 class="bm-page-title">${esc(renderMessage(vm.finding.title, t))}</h1>
-      <p class="places-summary">${esc(renderMessage(vm.finding.detail, t))}</p><p class="bm-caption">${esc(familyLabel(vm.familyId, t))}</p></div>
+      <p class="places-summary">${esc(renderMessage(vm.finding.detail, t))}</p>
+      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(vm.mode === "single", ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p></div>
     ${pages}${take}<div>${tables}${method}</div>${tryItBand(opts.tryItHref, t)}</div>`;
 }

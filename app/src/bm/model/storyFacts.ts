@@ -347,8 +347,8 @@ export function buildStoryViewModel(input: {
     leadMonthly: 0, aheadCode: null, behindCode: null,
     title: noCare ? raise.title : s ? { key: "places.singleTitle", params: { state: s.name, ending: renderMessage(endingWords(s), t) },
       fallback: `In ${s.name}, child care help ${endingWords(s).fallback}.` }
-      : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, pay, ended: nationalCounts.endedByComparePay },
-      fallback: `Child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} places at ${pay} a year. By then, it has ended in ${nationalCounts.endedByComparePay}.` },
+      : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, total: allStates.length, pay, ended: nationalCounts.endedByComparePay },
+      fallback: `At ${pay} a year, child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} of ${allStates.length} places and has ended in ${nationalCounts.endedByComparePay}.` },
     detail: s ? { key: "places.singleDetail", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where },
       fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.` }
       : noCare ? raise.detail : { key: "places.countryDetail", params: { count: nationalCounts.stopsAllAtOnce, total: allStates.length },

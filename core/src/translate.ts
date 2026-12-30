@@ -347,7 +347,7 @@ function buildHouseholdEntities(
   const key = (id: string) => (prefix ? `${prefix}${id}` : id);
   const youKey = key("you");
   const spouseKey = key("spouse");
-  const ssiPathway = opts.ssiPathway ?? true;
+  const ssiPathway = (opts.ssiPathway ?? true) && !a.excludeMedicareSsi;
   const you = person({ age: y(a.age) });
   applyImmigration(you, a.youStatus, a.youYearsInUs);
   // Liquid assets on the householder; SNAP sums them over the unit. Omitted

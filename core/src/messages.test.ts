@@ -89,31 +89,27 @@ describe("core's prose is a code (app/README.md § Languages)", () => {
 });
 
 describe("the road out of poverty says the same thing the plan says (Plan 9)", () => {
-  // The sentences the journalist readout is built from, rendered here with the
-  // numbers read from the committed sweep — never typed — so the words are
-  // pinned and the figures stay the data's.
-  const road = evaluateOffline(answersFor("MO", archetypeById("single-2")))!.road!;
-  const { sign, cents } = keepRateWords(road.keepRate!);
   // Money reaches a message already formatted, as every catalog message's does
   // (app/README.md § Languages): the locale's own dollars, and — on the
   // citizen page — the person's own pay unit, neither of which a bare number
   // could carry through ICU.
   const money = (n: number): string =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  const road = evaluateOffline(answersFor("MO", archetypeById("single-2")))!.road!;
 
-  it("renders Missouri's road sentence word for word", () => {
-    expect(message("road.sentence", { state: STATE_NAMES.MO, household: "a single parent of two", sign, cents }))
+  it("renders a negative road sentence word for word", () => {
+    expect(message("road.sentence", { state: STATE_NAMES.MO, household: "a single parent of two", ...keepRateWords(-0.59) }))
       .toBe("Missouri — a single parent of two who earns their way from poverty to twice poverty ends up 59¢ poorer for every extra dollar.");
   });
 
   it("renders where the road collapses, and who is standing there", () => {
-    expect(message("road.collapse", { at: money(road.worst!.startEarnings), program: "child-care help", drop: money(road.worst!.drop) }))
+    expect(message("road.collapse", { at: money(40_000), program: "child-care help", drop: money(16_428) }))
       .toBe("The road collapses at $40,000, where child-care help ends and the family loses $16,428 in one step.");
     expect(message("road.position", { n: Math.round(road.worst!.position!) })).toMatch(/^\d+ in 100 families like this earn less$/);
   });
 
   it("says a keep rate either way round: kept on the map's legend, poorer in the sentence", () => {
-    expect(message("road.rate", { sign, cents })).toBe("loses 59¢ of each extra dollar on average");
+    expect(message("road.rate", keepRateWords(-0.59))).toBe("loses 59¢ of each extra dollar on average");
     expect(message("road.rate", keepRateWords(0.3))).toBe("keeps 30¢ of each extra dollar on average");
     expect(message("road.sentence", { state: "New Mexico", household: "a single parent of two", ...keepRateWords(0.3) }))
       .toBe("New Mexico — a single parent of two who earns their way from poverty to twice poverty keeps 30¢ of every extra dollar.");

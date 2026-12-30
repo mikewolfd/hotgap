@@ -1,4 +1,4 @@
-import { fpl2025, householdSize, keepRate, type CurvePoint, type HouseholdEvaluation, type RoadSummary, type StateMetrics } from "@hotgap/core";
+import { fpl2026, householdSize, keepRate, type CurvePoint, type HouseholdEvaluation, type RoadSummary, type StateMetrics } from "@hotgap/core";
 
 /** A keep rate as the file stores it: four decimals, a hundredth of the cent the page prints. */
 const rate4 = (r: number | null): number | null => (r === null ? null : Math.round(r * 10_000) / 10_000);
@@ -50,7 +50,7 @@ export function stateMetrics(ev: HouseholdEvaluation): StateMetrics {
   const { analysis, escape, deferred, road } = ev;
   const points = ev.curve.points;
   const axisMax = points[points.length - 1].earnings;
-  const wide = road ? wideTop(points, road, fpl2025(ev.answers.state, householdSize(ev.answers))) : null;
+  const wide = road ? wideTop(points, road, fpl2026(ev.answers.state, householdSize(ev.answers))) : null;
   /* The largest cliff just past the road's top, where a wall one step outside
      the span is invisible to the keep rate (R3 (c): Minnesota's $27,483 at
      $56,000, one step past a road that ends at $55,000). */

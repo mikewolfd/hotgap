@@ -111,7 +111,6 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 }
 @media (max-width: 700px) {
   .calc-header { grid-template-columns: minmax(0, 1fr) auto; }
-  .calc-header .bm-wordmark__tagline { display: none; }
   .calc-household { justify-content: space-between; flex-wrap: wrap; }
   .calc-household > span { flex: 1 1 10em; }
   .calc-views { grid-row: 3; grid-column: 1 / -1; padding-bottom: var(--bm-space-1); }
@@ -189,6 +188,7 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 .calc-handout .bm-card__footnote { padding: var(--bm-space-0) 0; }
 .calc-handout .bm-drops { gap: var(--bm-space-0); }
 .calc-handout .bm-drops__item { grid-template-columns: 150px 1fr; }
+.calc-handout .bm-reports { grid-template-columns: 130px 1fr; gap: var(--bm-space-0) var(--bm-space-2); font-size: var(--bm-size-small); line-height: 1.25; }
 .calc-handout .bm-deferral { padding-block: 0; }
 .calc-handout .bm-notice { display: block; padding: var(--bm-space-0) var(--bm-space-2); }
 .calc-handout .bm-notice > * { display: inline; font-size: inherit; }

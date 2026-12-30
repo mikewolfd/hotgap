@@ -1,5 +1,5 @@
 import {
-  childcareMonthlyFor, DEFAULT_HOURS, FIPS_TO_USPS, IMMIGRATION_STATUSES, PAY_UNITS, readData, type StateDefaults,
+  childcareMonthlyFor, DEFAULT_HOURS, FIPS_TO_USPS, IMMIGRATION_STATUSES, isLegacyCtCounty, PAY_UNITS, readData, type StateDefaults,
 } from "@hotgap/core";
 import { bmT, locale } from "../../lib/copy.js";
 import { payInUnit, shortList } from "../../lib/format.js";
@@ -19,6 +19,8 @@ export interface RenderSetupOptions {
   locale?: "en" | "es-US";
   drawerOpen?: boolean;
   isFirstVisit?: boolean;
+  hasPrefilled?: boolean;
+  headingLevel?: 1 | 2;
   t?: BmTranslator;
 }
 
@@ -35,9 +37,10 @@ export function renderHouseholdSummary(s: SetupState, t = bmT): string {
   ].filter(Boolean).join(", "));
 }
 
-function countyOptions(state: string): Option[] {
+function countyOptions(state: string, currentFips?: string | null): Option[] {
   const table = readData<Record<string, string>>("county-names.json") ?? {};
-  return Object.entries(table).filter(([code]) => FIPS_TO_USPS[code.slice(0, 2)] === state)
+  return Object.entries(table)
+    .filter(([code]) => FIPS_TO_USPS[code.slice(0, 2)] === state && (state !== "CT" || !isLegacyCtCounty(code) || code === currentFips))
     .map(([code, name]) => ({ code, name: countyWords(name) })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -97,8 +100,11 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       : true;
     return `<p class="bm-caption" id="basis-${key}"${when(!show, " hidden")}>${show ? renderBasis(provenance[key], t, text) : ""}</p>`;
   };
+  const blankLanding = !!opts.isFirstVisit && !opts.hasPrefilled;
+  const headingLevel = opts.headingLevel ?? 1;
+  const cardHeading = headingLevel === 1 ? "h2" : "h3";
   const question = (n: number, body: string) => {
-    const title = `<h3 class="bm-card__title">${esc(copy(`q${n}Title`))}</h3>`;
+    const title = `<${cardHeading} class="bm-card__title">${esc(copy(`q${n}Title`))}</${cardHeading}>`;
     return n === 3 || n === 5
       ? `<fieldset class="bm-card"><legend class="bm-card__legend">${title}</legend><div class="bm-card__body">${body}</div></fieldset>`
       : `<section class="bm-card"><div class="bm-card__body">${title}${body}</div></section>`;
@@ -114,11 +120,11 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       { code: "false", name: copy("oneAdult") }, { code: "true", name: copy("twoAdults") },
     ]),
     select("kids-count", "childCount", copy("kidsCountLabel"), Array.from({ length: 7 }, (_, i) => ({ code: String(i), name: String(i) }))),
-  ) + (s.childCount ? row(...s.childAges.map((age, i) =>
+  ) + caption(copy("coParentHint")) + (s.childCount ? row(...s.childAges.map((age, i) =>
     input(`kid-age-${i}`, "childAges", t("setup.kidAgeLabel", { num: i + 1 }), age,
       `inputmode="numeric" placeholder="${esc(copy("kidAgePlaceholder"))}"`, i))) + caption(copy("kidsHint")) : ""));
   const medicareError = fieldError("medicareStop", "medicare");
-  const medicare = question(3, row(...["no", "yes"].map(value =>
+  const medicare = question(3, caption(copy("q3Hint")) + row(...["no", "yes"].map(value =>
     `<label class="bm-choice"><input class="bm-choice__input" id="setup-medicare-${value}" type="radio" name="medicare-stop" value="${value}"${when(s.medicareStop === (value === "yes"), " checked")}${medicareError.attrs}>${esc(copy(value))}</label>`))
     + medicareError.html);
   const hourly = s.payUnit === "hour";
@@ -151,7 +157,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     return select(prefix + "status", key, more(key), statuses) +
       when(s[key] !== "citizen", input(prefix + "years-in-us", years, more("yearsInUs"), s[years]));
   };
-  const counties = s.state ? countyOptions(s.state) : [];
+  const counties = s.state ? countyOptions(s.state, s.countyFips) : [];
   const drawer = `<details class="bm-drawer calc-setup__drawer" id="setup-more"${when(opts.drawerOpen, " open")}>
     <summary class="bm-drawer__summary">${esc(copy("moreDetailsSummary"))}</summary>
     <div class="bm-drawer__body"><div class="bm-grid">
@@ -175,9 +181,12 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       when(s.married, check("spouse-disabled", "spouseDisabled", more("spouseDisabled"))),
       each(s.childAges, (_, i) => check(`kid-disabled-${i}`, "childDisabled", t("setup.more.childDisabled", { num: i + 1 }), i)),
     )}</div></details>`;
+  const titleTag = headingLevel === 1 ? "h1" : "h2";
+  const headingText = copy(blankLanding ? "welcomeTitle" : "title");
+  const introText = copy(blankLanding ? "welcomeIntro" : "intro");
   return `<section class="calc-setup" id="setup" aria-labelledby="setup-title">
-    <h2 class="bm-page-title" id="setup-title" tabindex="-1">${esc(copy("title"))}</h2>
-    <p class="calc-setup__intro">${esc(copy("intro"))}</p>
+    <${titleTag} class="bm-page-title" id="setup-title" tabindex="-1">${esc(headingText)}</${titleTag}>
+    <p class="calc-setup__intro">${esc(introText)}</p>
     <form novalidate id="setup-form"><div class="bm-grid calc-setup__cards">${place}${family}${medicare}${pay}${help}${bills}</div>
       ${drawer}<button class="bm-button bm-button--primary" id="setup-submit" type="submit">${esc(copy("submit"))}</button>
     </form></section>`;

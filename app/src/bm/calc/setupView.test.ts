@@ -15,8 +15,15 @@ function render(setup: SetupState, opts: Partial<RenderSetupOptions> = {}) {
 
 it("asks all six questions before submission without filling ages or assuming a Medicare answer", () => {
   const s = withChildCount(emptySetup(), 2);
-  const html = render(s);
-  expect(html.match(/<h3 class="bm-card__title">[1-6]\./g)).toHaveLength(6);
+  const html = render(s, { isFirstVisit: true });
+  expect(html).toContain('<h1 class="bm-page-title" id="setup-title"');
+  expect(html).toContain("What a raise or extra hours will really leave you with");
+  expect(html.match(/<h2 class="bm-card__title">[1-6]\./g)).toHaveLength(6);
+  expect(html).toContain("unmarried partner");
+  expect(html).toContain("benefits household");
+  expect(html).toContain("WIC (food help for pregnancy and children under 5)");
+  expect(render(s, { isFirstVisit: false })).toContain("Check 6 things. Fix anything wrong.");
+  expect(render(s, { isFirstVisit: true, hasPrefilled: true })).toContain("Check 6 things. Fix anything wrong.");
   expect(html.match(/id="setup-kid-age-\d"[^>]+value=""/g)).toHaveLength(2);
   expect(html.match(/type="radio"/g)).toHaveLength(2);
   expect(html).not.toMatch(/type="radio"[^>]+checked/);
@@ -68,6 +75,10 @@ it("exposes every conditional field, including continuing rules, status years an
     status: "lpr", "spouse-status": "tps", kids: "0,7", pay: "19" }), true);
   const html = render(s, { drawerOpen: true });
   expect(html).toContain("Capitol Planning Region");
+  // Connecticut shows only the 9 current Planning Regions, not abolished legacy counties.
+  const countySelect = html.split('id="setup-county"')[1].split("</select>")[0];
+  expect(countySelect.match(/<option /g)).toHaveLength(9);
+  expect(countySelect).not.toContain("Fairfield County");
   expect(html).toMatch(/<details class="bm-drawer [^"]+" id="setup-more" open>/);
   expect(html).toMatch(/id="setup-ccdf-enrolled"[^>]*checked/);
   expect(html.match(/name="childDisabled"/g)).toHaveLength(2);

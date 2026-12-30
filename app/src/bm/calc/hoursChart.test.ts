@@ -41,3 +41,16 @@ it("inserts a fractional now landmark once and draws both sides of a drop at one
   expect(html).toMatch(/L([\d.]+),[\d.]+ L\1,[\d.]+/);
   expect(html).toContain(bmT("hours.footnote"));
 });
+
+it("labels the marker with the compared wage instead of 'now' when comparing a raise", () => {
+  const setup = setupFromFlags({ state: "CO", unit: "hour", pay: "18.27", kids: "3,7", "childcare-subsidy": true });
+  const result = validateSetup(setup);
+  if (!result.ok) throw Error(JSON.stringify(result.errors));
+  const f = buildVerdictFacts({
+    setup, evaluation: evaluateOffline(result.answers)!, surface: "citizen", pick: { kind: "pay", amount: 25 },
+  });
+  const html = renderHoursCurve(f);
+  expect(html).toContain("40h at $25/hr:");
+  expect(html).toContain("40, usual hours");
+  expect(html).not.toContain("40h now:");
+});

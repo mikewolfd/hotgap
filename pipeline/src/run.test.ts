@@ -196,30 +196,19 @@ describe("runPipeline", () => {
         leap: 45000,
         leapIsLowerBound: false,
         axisTop: 150000, // the fake fetch answers at the archetype's own axis (fixtureFor(axis.count, axis.max))
-        // The road out of poverty for three: $26,650 → the step out of $54,000,
-        // the first sampled point at or above twice $26,650, carried to its
-        // end. The Head Start step is on it, so the fixture's family ends up
-        // 38 cents poorer for every extra dollar it earns across it, and the
-        // whole-axis worst step is one a third of families like this have passed.
-        keepRate: -0.3807,
-        // To exactly twice poverty ($54,000), without the one-step allowance.
-        keepRateToLine: -0.4179,
-        // The level beside that slope: net income at $27,000 and at $55,000.
+        // The road out of poverty for three in 2026: $27,320 → the step out of
+        // $55,000, carried to $56,000.
+        keepRate: -0.3463,
+        keepRateToLine: -0.3807,
         netAtRoadLo: 55919,
-        netAtRoadHi: 45258,
+        netAtRoadHi: 45875,
         roadLo: 27000,
-        roadHi: 55000,
+        roadHi: 56000,
         roadCliffCount: 2,
         roadWorst: { drop: 22103, at: 30000, programs: ["headstart"] },
-        // …and the one figure the two fake states do NOT share, on identical
-        // curves: how many families like this earn less than $30,000 is a
-        // fact about the state's families, not about the curve. Wyoming 33.6,
-        // Vermont 13.7.
         biggestLossPosition: { WY: 33.6, VT: 13.7 }[state],
-        // R3: to 220% of the line ($58,630 → $59,000) the fixture loses 26¢;
-        // at its lowest on the road it is $22,337 under its start.
-        keepRateWide: -0.2578,
-        roadWideHi: 59000,
+        keepRateWide: -0.2083,
+        roadWideHi: 61000,
         deepestFall: 22337,
         pastRoadWorst: null,
         childcareAtRoadLo: 0,

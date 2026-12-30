@@ -659,16 +659,16 @@ describe("the road out of poverty, and where each cliff stands (Plan 9)", () => 
   });
 
   it("carries this household's road, the keep rate over it, and the cliffs on it", () => {
-    // A single parent of one: $21,150 for two in 2025, so the road starts at
-    // $21,000 and its last step is the one out of $43,000 — the first sampled
+    // A single parent of one: $21,640 for two in 2026, so the road starts at
+    // $22,000 and its last step is the one out of $44,000 — the first sampled
     // point at or above twice the guideline, where a limit sitting on that
     // line can only be placed (road.ts, grid resolution).
-    expect(ev.road).toMatchObject({ lo: 21000, hiStart: 43000, hi: 44000 });
+    expect(ev.road).toMatchObject({ lo: 22000, hiStart: 44000, hi: 45000 });
     const netAt = (e: number) => ev.curve.points.find((p) => p.earnings === e)!.netIncome;
-    expect(ev.road!.keepRate).toBeCloseTo((netAt(44000) - netAt(21000)) / 23000, 10);
-    expect(ev.road!.cliffs).toEqual(ev.analysis.cliffs.filter((c) => c.startEarnings >= 21000 && c.startEarnings <= 43000));
+    expect(ev.road!.keepRate).toBeCloseTo((netAt(45000) - netAt(22000)) / 23000, 10);
+    expect(ev.road!.cliffs).toEqual(ev.analysis.cliffs.filter((c) => c.startEarnings >= 22000 && c.startEarnings <= 44000));
     expect(ev.road!.worst).toBe(ev.road!.cliffs.reduce((w, c) => (c.drop > w.drop ? c : w)));
-    expect(ev.road!.familiesBelowHi).toBe(reachForArchetype("CA", "single-1", 44000));
+    expect(ev.road!.familiesBelowHi).toBe(reachForArchetype("CA", "single-1", 45000));
   });
 
   it("is null when the road runs off the end of the axis", () => {
@@ -677,10 +677,10 @@ describe("the road out of poverty, and where each cliff stands (Plan 9)", () => 
 
   it("reads the archetype path's road off the household the curve models, not the caller's", () => {
     // Five children fall back to the three-child curve, so the road is the
-    // swept family's: $32,150 for four, not $43,150 for six.
+    // swept family's: $33,000 for four in 2026, not $44,360 for six.
     const big = answersWith({ childAges: [1, 2, 3, 4, 5], childDisabled: [false, false, false, false, false] });
     const offline = evaluateOffline(big)!;
-    expect(offline.road).toMatchObject({ lo: 32000, hiStart: 65000, hi: 66000 });
+    expect(offline.road).toMatchObject({ lo: 33000, hiStart: 66000, hi: 67000 });
     expect(offline.analysis.cliffs.every((c) => c.position === reachForArchetype("CA", "single-3", c.startEarnings))).toBe(true);
   });
 });

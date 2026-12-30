@@ -4,8 +4,8 @@ import { bmT } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
 import { buildVerdictFacts, renderMessage, setupFromFlags, validateSetup } from "../model/index.js";
 import { esc } from "../shared/html.js";
-import { renderHandout } from "./handout.js";
-import { renderCalculatorMain, renderDropList, renderVerdictBand } from "./views.js";
+import { handoutFactsForClient, renderHandout } from "./handout.js";
+import { renderDropList, renderVerdictBand } from "./views.js";
 
 function example(anonymous: boolean, exact = false, state = "CO") {
   const setup = setupFromFlags({ state, kids: "3,7", pay: "12.37", hours: "38", "heavy-hours": "49",
@@ -24,6 +24,8 @@ function example(anonymous: boolean, exact = false, state = "CO") {
       return { ...p, taxes, programs: { ...p.programs, childcare: help, snap: 0, wic: 0 },
         netIncome: p.earnings + help + 1212 - 3960 - 14000, medicalOOP: 0, childcareBill: 14000 };
     });
+  } else {
+    evaluation.curve.points = evaluation.curve.points.map(({ taxes: _t, ...rest }) => rest);
   }
   const facts = buildVerdictFacts({ evaluation, setup, surface: "helper", pick: { kind: "pay", amount: 13.03 },
     pins: [{ kind: "pay", amount: 18.96 }, { kind: "heavy" }], anonymousHandout: anonymous,
@@ -31,17 +33,18 @@ function example(anonymous: boolean, exact = false, state = "CO") {
   return { setup, facts, html: renderHandout(facts, setup) };
 }
 
-it.each([false, true])("prints the same headline and totals, only upcoming drops, and only selected offers (exact=%s)", exact => {
+it.each([false, true])("prints second-person client copy with the same totals, only upcoming drops, and only selected offers (exact=%s)", exact => {
   const { facts, html } = example(false, exact);
-  const screen = renderCalculatorMain(facts);
-  expect(html).toContain(renderVerdictBand(facts));
-  expect(html.match(/<h1[^>]*>.*?<\/h1>/)?.[0]).toBe(screen.match(/<h1[^>]*>.*?<\/h1>/)?.[0]);
+  const clientFacts = handoutFactsForClient(facts);
+  expect(html).toContain(renderVerdictBand(clientFacts));
+  expect(html).toContain("You keep");
+  expect(html).not.toMatch(/\b(She keeps|she'd|They keep|they'd)\b/);
   expect(facts.handout.dropsAhead.length).toBeGreaterThan(0);
-  expect(html).toContain(renderDropList(facts, { aheadOnly: true }));
+  expect(html).toContain(renderDropList(clientFacts, { aheadOnly: true }));
   expect(html.match(/class="bm-drops__item"/g)).toHaveLength(facts.handout.dropsAhead.length);
   expect(facts.unclaimed.map(o => o.program).sort()).toEqual(["snap", "wic"]);
   expect(facts.handout.unclaimedIncluded.map(o => o.program)).toEqual(["wic"]);
-  for (const offer of facts.unclaimed) {
+  for (const offer of clientFacts.unclaimed) {
     expect(html.includes(esc(renderMessage(offer.title, bmT)))).toBe(offer.onHandout);
   }
   for (const point of [facts.now, facts.compared!.snapshot, ...facts.pinned.map(c => c.snapshot)]) {

@@ -20,7 +20,7 @@ test("helper layout, two pins, monthly totals, taxes and reporting contacts", as
   const table = page.locator("main .bm-table").first();
   await expect(table.locator("thead th")).toContainText(["Each month", "Now", "$23.27", "$19.27", "$20.27"]);
   const totals = table.locator("tr.bm-table__total, tr.bm-table__total ~ tr");
-  await expect(totals.locator("th")).toHaveText(["She keeps", "Of that, each month", "And once, at tax time"]);
+  await expect(totals.locator("th")).toHaveText(["They keep", "Of that, each month", "And once, at tax time"]);
   const [average, paycheck, refund] = await totals.evaluateAll(rows => rows.map(row =>
     [...row.querySelectorAll("td")].map(td => Number(td.firstChild!.textContent!.replace(/[$,]/g, "")))));
   expect(average).toHaveLength(4);
@@ -54,7 +54,10 @@ async function printLetter(page: Page, anonymous = false) {
   await expect(page.locator(":is([data-bm-no-print], .calc-strip, .calc-setup):visible")).toHaveCount(0);
   const handout = page.locator("#handout");
   await expect(handout).toBeVisible();
-  if (!anonymous) await expect(handout.locator("h1")).toHaveText(headline);
+  if (!anonymous) {
+    const expectedHandout = headline.replace(/\bthey keep\b/g, "you keep").replace(/\bthey'd\b/g, "you'd");
+    await expect(handout.locator("h1")).toHaveText(expectedHandout);
+  }
   await expect(handout.locator(".bm-chart__plot")).toBeVisible();
   await expect(handout).toContainText("Who to tell");
   await expect(handout).toContainText("These are estimates");

@@ -9,7 +9,7 @@ import { hydrateCivicData } from "../../lib/civicData.js";
 import { bmT as t, locale, withLang } from "../../lib/copy.js";
 import { h } from "../../lib/dom.js";
 import { mountBmFooter } from "../../lib/footer.js";
-import { esc, money } from "../../lib/format.js";
+import { money } from "../../lib/format.js";
 import { languageSwitch } from "../../lib/lang.js";
 import { stateName } from "../../lib/names.js";
 import { bmWordmark, siteNav } from "../../lib/nav.js";
@@ -150,9 +150,9 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const drawerOpen = root.querySelector<HTMLDetailsElement>("#setup-more")?.open;
     const defaults = defaultsFor(setup.state);
     const raw = editing && !formHost.hidden ? formHost.querySelectorAll<HTMLInputElement>("input[data-typed]") : [];
-    const welcome = editing && !content.innerHTML ? `<h1 class="bm-page-title calc-welcome">${esc(t("handout.anonTitle"))}</h1>` : "";
-    formHost.innerHTML = welcome + renderSetupSection({ setup, defaults, errors, stateOptions, drawerOpen,
-      provenance: setupProvenance(setup, defaults), isFirstVisit: !evaluated });
+    formHost.innerHTML = renderSetupSection({ setup, defaults, errors, stateOptions, drawerOpen,
+      provenance: setupProvenance(setup, defaults), isFirstVisit: !evaluated, hasPrefilled: Object.keys(url.flags).length > 0,
+      headingLevel: editing && !content.innerHTML ? 1 : 2 });
     formHost.hidden = !editing;
     byId("setup")!.hidden = !editing;
     // Keep a partially entered decimal or invalid value intact during dynamic field changes.
@@ -207,7 +207,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       excludedHandoutUnclaimed: helper ? url.excludedHandoutUnclaimed : [],
       rulesMeta: sweep ? { date: sweep.generated, version: sweep.model?.version ?? null } : undefined,
     });
-    footer.setSummary(sweep);
+    footer.setRules({ date: facts.meta.rulesDate, version: facts.meta.modelVersion });
     const compared = facts.compared;
     url.compare = compared?.pick ?? null;
     // The model omits the active column from pinned columns to avoid displaying it twice.
@@ -279,7 +279,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     drawHeader();
     if (setup.medicareStop && !setup.continueAnyway) {
       const office = localOfficeFor(setup.state, setup.countyFips);
-      content.innerHTML = `<div class="bm-page__main calc-narrow">${renderStopCard({ office })}</div>`;
+      content.innerHTML = `<div class="bm-page__main calc-narrow">${renderStopCard({ office, hasChildren: setup.childCount > 0 })}</div>`;
       main.focus();
       return;
     }

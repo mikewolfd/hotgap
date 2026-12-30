@@ -44,7 +44,7 @@
 // collapsing them into a score).
 import type { Cliff, CurveAnalysis } from "./analyze.js";
 import { pointAtOrBelow } from "./analyze.js";
-import { fpl2025 } from "./policyYear.js";
+import { fpl2026 } from "./policyYear.js";
 import { reachAtEarnings } from "./reachLookup.js";
 import { householdSize, type CurvePoint, type HouseholdAnswers } from "./types.js";
 
@@ -177,7 +177,7 @@ export function povertyRoad(household: RoadHousehold, points: CurvePoint[]): Roa
   if (points.length < 2) return null;
   const step = stepOf(points);
   if (!(step > 0)) return null;
-  const line = fpl2025(household.state, householdSize(household));
+  const line = fpl2026(household.state, householdSize(household));
   const besideAxis = household.married ? household.spouseAnnualEarnings : 0;
   const first = points[0].earnings;
   const last = points[points.length - 1].earnings;

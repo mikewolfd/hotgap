@@ -20,17 +20,32 @@ it("rounds equal magnitudes alike, with no negative zero or hidden dollar in a d
   expect(monthlyDelta(12, 6)).toBe(0);
 });
 
-it("reconciles every legacy grid point and independently generated exact components on every state and shape", () => {
-  let legacy = 0, exact = 0, seed = 294;
+it("reconciles every committed grid point (exact or legacy) and synthetic exact/legacy variants across every state and shape", () => {
+  let committed = 0, legacy = 0, exact = 0, seed = 294;
   for (const state of STATE_CODES) for (const shape of ARCHETYPES) {
     const a = answersFor(state, shape);
     const { points } = evaluatedStateCurve(state, shape.id);
     for (const p of points) {
       const r = buildReceipt(p, a, { point0: points[0] });
-      check(r, p.netIncome, 0);
-      if (r.baselineBadge?.fallback !== "new-applicant 2026 baseline") throw Error("Missing baseline");
-      legacy++;
+      // Whole-dollar rounded sweep points with unrounded exact taxes can differ
+      // by up to a few dollars/year from integer netIncome; legacy residual is 0.
+      if (p.taxes) {
+        check(r, p.netIncome, 5);
+        if (r.mode !== "exact_2_294" || r.baselineBadge !== null) throw Error("Expected exact mode");
+      } else {
+        check(r, p.netIncome, 0);
+        if (r.baselineBadge?.fallback !== "new-applicant 2026 baseline") throw Error("Missing baseline");
+      }
+      committed++;
     }
+    // Always verify explicit legacy (no-taxes) mode even after sweeps ship 2.299.4 taxes.
+    const stripped = points.map(({ taxes: _t, ...rest }) => rest);
+    const legacyReceipt = buildReceipt(stripped[Math.min(40, stripped.length - 1)], a, { point0: stripped[0] });
+    check(legacyReceipt, stripped[Math.min(40, stripped.length - 1)].netIncome, 0);
+    if (legacyReceipt.mode !== "legacy_residual_2_145" || legacyReceipt.baselineBadge?.fallback !== "new-applicant 2026 baseline") {
+      throw Error("Expected legacy baseline");
+    }
+    legacy++;
     for (let i = 0; i < 3; i++) {
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
       const p = points[seed % points.length];
@@ -55,7 +70,8 @@ it("reconciles every legacy grid point and independently generated exact compone
       exact++;
     }
   }
-  expect(legacy).toBeGreaterThan(90000);
+  expect(committed).toBeGreaterThan(90000);
+  expect(legacy).toBeGreaterThan(500);
   expect(exact).toBeGreaterThan(1000);
 }, 30000);
 

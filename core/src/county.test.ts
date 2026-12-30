@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { countyName, CT_PLANNING_REGION_TO_LEGACY_COUNTY, ctRegionToLegacyCounty, zipToCounty } from "./county.js";
+import { countyName, CT_PLANNING_REGION_TO_LEGACY_COUNTY, ctRegionToLegacyCounty, isLegacyCtCounty, zipToCounty } from "./county.js";
 import { readData } from "./data.js";
 
 const legacyCT = {
@@ -89,7 +89,12 @@ describe("Connecticut county vintages", () => {
 
   it("preserves every legacy name and leaves other codes unchanged", () => {
     expect(Object.keys(CT_PLANNING_REGION_TO_LEGACY_COUNTY)).toHaveLength(9);
-    for (const [fips, name] of Object.entries(legacyCT)) expect(countyName(fips)).toBe(name);
+    for (const [fips, name] of Object.entries(legacyCT)) {
+      expect(countyName(fips)).toBe(name);
+      expect(isLegacyCtCounty(fips)).toBe(true);
+    }
+    for (const region of Object.keys(CT_PLANNING_REGION_TO_LEGACY_COUNTY)) expect(isLegacyCtCounty(region)).toBe(false);
+    expect(isLegacyCtCounty("06075")).toBe(false);
     for (const fips of [...Object.keys(legacyCT), "06075", "09111", "99999", "", "constructor"]) {
       expect(ctRegionToLegacyCounty(fips)).toBe(fips);
     }

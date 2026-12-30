@@ -162,31 +162,20 @@ describe("buildSummary", () => {
       leap: 45000,
       leapIsLowerBound: false,
       axisTop: 100000,
-      // The road out of poverty for a single parent of one: $21,150 for two in
-      // 2025, so $21,000 → the step out of $43,000, which the span carries to
-      // $44,000 (road.ts, grid resolution). The Head Start step is on it,
-      // which is why the road loses 70 cents of every extra dollar — and a
-      // third of families like this earn less than the $30,000 it happens at.
-      keepRate: -0.6963,
-      // …and 75 cents measured to exactly twice poverty ($43,000), without the
-      // road's one-step allowance: this curve has no exit on the line.
-      keepRateToLine: -0.7499,
-      // The level beside that slope: net income at $21,000 and at $44,000.
-      netAtRoadLo: 55568,
-      netAtRoadHi: 39552,
-      roadLo: 21000,
-      roadHi: 44000,
+      // The road out of poverty for a single parent of one: $21,640 for two in
+      // 2026, so $22,000 → the step out of $44,000, carried to $45,000.
+      keepRate: -0.6871,
+      keepRateToLine: -0.7409,
+      netAtRoadLo: 55851,
+      netAtRoadHi: 40048,
+      roadLo: 22000,
+      roadHi: 45000,
       roadCliffCount: 3,
       roadWorst: { drop: 22103, at: 30000, programs: ["headstart"] },
       biggestLossPosition: 33.1,
-      // R3: the same slope on to 220% of the guideline — $46,530, so the
-      // point at $47,000, four steps past the road's last — still loses 56¢;
-      // the family's lowest point on the road is $21,402 under its start;
-      // nothing bigger sits within $5,000 past the top; and no child-care
-      // subsidy is inside the level (this fixture claims none).
-      keepRateWide: -0.5605,
-      roadWideHi: 47000,
-      deepestFall: 21985,
+      keepRateWide: -0.5527,
+      roadWideHi: 48000,
+      deepestFall: 22269,
       pastRoadWorst: null,
       childcareAtRoadLo: 0,
     });

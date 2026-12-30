@@ -24,8 +24,9 @@ describe("The Benefits Meter footer", () => {
     expect(c.estimate).toBe("These are estimates from public rules, not a decision from any agency.");
     expect(c.openSource).toContain("AGPL-3.0");
     expect(c.links).toEqual([
-      { text: "See the code", href: pkg.repository.url },
-      { text: "Report a problem or ask a question", href: pkg.bugs.url },
+      { text: "Compare states", href: "/places" },
+      { text: "See the code", href: pkg.repository.url, external: true },
+      { text: "Report a problem or ask a question", href: pkg.bugs.url, external: true },
     ]);
     expect(c.rules).toBeNull();
     expect(JSON.stringify(c)).not.toMatch(/HotGap|\u2014/);
@@ -64,6 +65,8 @@ describe("The Benefits Meter footer", () => {
     });
     await pending;
     expect(rules).toMatchObject({ hidden: false, textContent: bmFooterContent(summary).rules });
+    footer.setRules({ date: "2026-12-29", version: "2.299.4" });
+    expect(rules).toMatchObject({ hidden: false, textContent: "Rules as of Dec 29, 2026, from PolicyEngine US 2.299.4." });
     footer.setSummary(null);
     expect(rules).toMatchObject({ hidden: true, textContent: "" });
     expect(body.append).toHaveBeenCalledTimes(1);

@@ -16,11 +16,15 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
   const scale = moneyScale(pairs.map(([, amount]) => amount));
   const path = linePath(pairs.map(([at, amount]) => [at, scale.yOf(amount)]));
   const hoursLabel = t("setup.hoursLabel");
-  const nowLabel = t("compare.now").toLocaleLowerCase(intlLocale());
+  const comparingWage = facts.compared && Math.abs(facts.weeks.wage - facts.now.displayPay) > 1e-6;
+  const nowLabel = comparingWage ? t("hours.usualHours") : t("compare.now").toLocaleLowerCase(intlLocale());
   const ticks = points.filter(p => p.hours > firstHours && p.hours < lastHours && p.hours % 10 === 0);
   const rows = [...landmarkRows.filter(p => p.hours !== now.hours), now].sort((a, b) => a.hours - b.hours);
   const at = x(now.hours), y = scale.yOf(now.keepsMonthly);
-  const tag = `${now.hours}h ${nowLabel}: ${figures(now)}`;
+  const wageRate = "$" + facts.weeks.wage.toFixed(2).replace(/\.00$/, "") + t("compare.perHourShort");
+  const tag = comparingWage
+    ? `${t("hours.usualAtWage", { hours: now.hours, wage: wageRate })}: ${figures(now)}`
+    : `${now.hours}h ${nowLabel}: ${figures(now)}`;
   const kept = t("receipt.totalKept", { who: facts.surface === "citizen" ? "self" : "other" });
   const caption = `${hoursLabel} · ${kept} · ${t("receipt.eachMonthCol")}`;
   return `<p>${esc(lead)}</p><figure class="bm-chart bm-chart--scaled">

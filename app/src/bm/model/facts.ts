@@ -101,6 +101,8 @@ export interface ReportingRuleItem {
   windowStarts: ReportingRule["windowStarts"];
   stateNote: string;
   timingNote?: string;
+  localizedNote?: string;
+  localizedTimingNote?: string;
   triggerSummary: string;
   citation: string;
   sourceUrl: string;
@@ -160,7 +162,10 @@ export interface StopScreenModel {
   headline: BmMessage;
   body: BmMessage;
   kidsNote: BmMessage;
+  hasChildren: boolean;
   office: LocalOfficeResult;
+  wipaPhone: "1-866-968-7842";
+  wipaUrl: "https://choosework.ssa.gov";
   eldercarePhone: "1-800-677-1116";
   shipUrl: "https://www.shiphelp.org";
 }
@@ -457,8 +462,11 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number): W
   while (lo > 0 && near(points[lo - 1])) lo--;
   while (hi + 1 < points.length && near(points[hi + 1])) hi++;
   const fromHours = points[lo].hours, toHours = points[hi].hours;
+  const risingToEdge = hi === points.length - 1 && best.hours === lastHours &&
+    points[hi].keepsMonthly > points[lo].keepsMonthly &&
+    points.slice(lo, hi + 1).every((p, idx, arr) => idx === 0 || p.keepsMonthly >= arr[idx - 1].keepsMonthly);
   const params = { wage: rate(wage), best: money(best.keepsMonthly), bestHours: best.hours };
-  const headline = lo === hi ? {
+  const headline = lo === hi || risingToEdge ? {
     key: "hours.singleBestLead", params: { ...params, first: firstHours, last: lastHours },
     fallback: `At ${params.wage} an hour, ${best.hours} hours a week keeps the most of any week from ${firstHours} to ${lastHours} hours, about ${params.best} a month.`,
   } : {
@@ -505,8 +513,8 @@ function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
       untilAnnual: now.annualPay, untilKnown: false, onHandout: !excluded?.includes(program),
       title: coverage ? { key: "unclaimed.titleAnon", params: { program: name }, fallback: `Help to ask about: ${name}` }
         : { key: "unclaimed.title", params: { who, program: name, amount: money(monthlyAmount) },
-          fallback: `Help ${who === "self" ? "you" : "she"} may not be getting: ${name}, about ${money(monthlyAmount)} a month` },
-      detail: { key: "programs.couldNote", fallback: "could get, not signed up" },
+          fallback: `Help ${who === "self" ? "you" : "they"} may not be getting: ${name}, about ${money(monthlyAmount)} a month` },
+      detail: { key: "unclaimed.detailNow", fallback: "Estimated at today's pay; check before or after a raise." },
     });
   }
   const waitlistedNotices: WaitlistNotice[] = [];
@@ -552,7 +560,7 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
       note = !now.inCoverageGap && gap
         ? { key: "programs.gapStarts", params: { pay: money(gap.earnings) }, fallback: `The gap in adult coverage starts at ${money(gap.earnings)} a year.` }
         : { key: "programs.notCovered", fallback: "Not covered now." };
-    } else if (offer) note = offer.detail;
+    } else if (offer) note = { key: "programs.couldNote", fallback: "could get, not signed up" };
     else if (lastsPastAxis) note = { key: "programs.lastsPastAxis", params: { axisTop: money(axisTop) },
       fallback: `Lasts past ${money(axisTop)} a year.` };
     else note = { key: "programs.toPay", params: { pay: money(untilAnnual) }, fallback: `to ${money(untilAnnual)}` };
@@ -563,8 +571,19 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
   return programs;
 }
 
-function reports(programs: ProgramLadderItem[], compared: ComparedColumn | null, now: PointSnapshot, state: string,
-  unit: PayUnit, t?: BmTranslator): ReportingRuleItem[] {
+const CHECKED_REPORT_PROGRAMS: readonly { id: ProgramId; flag: keyof HouseholdAnswers }[] = [
+  { id: "snap", flag: "getsSnap" },
+  { id: "medicaid", flag: "getsMedicaid" },
+  { id: "childcare", flag: "getsChildcareSubsidy" },
+  { id: "tanf", flag: "getsTanf" },
+  { id: "wic", flag: "getsWic" },
+  { id: "housing", flag: "getsHousing" },
+  { id: "headstart", flag: "getsHeadStart" },
+  { id: "liheap", flag: "getsEnergyAssistance" },
+];
+
+function reports(programs: ProgramLadderItem[], answers: HouseholdAnswers, compared: ComparedColumn | null,
+  now: PointSnapshot, state: string, unit: PayUnit, locale: VerdictFacts["locale"], t?: BmTranslator): ReportingRuleItem[] {
   const raise = compared && compared.snapshot.annualPay > now.annualPay ? compared.snapshot : null;
   let prefix = "";
   if (raise) {
@@ -574,13 +593,27 @@ function reports(programs: ProgramLadderItem[], compared: ComparedColumn | null,
       ? t?.("reports.payHours", { pay, hours }) ?? `My pay will be ${pay} for ${hours} hours a week.`
       : t?.("reports.pay", { pay }) ?? `My pay will be ${pay}.`) + " ";
   }
-  return programs.filter(p => p.status === "on" && p.programId !== "eitc" && p.programId !== "ctc").map(p => {
-    const rule = reportingRuleFor(state, p.programId);
+  const byId = new Map<ProgramId, string>();
+  for (const p of programs) {
+    if (p.status === "on" && p.programId !== "eitc" && p.programId !== "ctc") byId.set(p.programId, p.displayName);
+  }
+  // Keep every program the user checked in Step 5 even if the model shows $0 at current pay.
+  for (const { id, flag } of CHECKED_REPORT_PROGRAMS) {
+    if (answers[flag] === true && !byId.has(id)) {
+      const existing = programs.find(p => p.programId === id);
+      byId.set(id, existing?.displayName ?? programDisplayName(state, civicProgramKey(id), locale));
+    }
+  }
+  return [...byId.entries()].map(([programId, displayName]) => {
+    const rule = reportingRuleFor(state, programId);
     const scope = rule.scope === "state_verified" ? state.toLowerCase() + "." : "";
-    const key = "reports.rules." + scope + p.programId.toLowerCase();
+    const key = "reports.rules." + scope + programId.toLowerCase();
     const questionWithoutPay = t?.(key + ".question") ?? rule.verbatimQuestion;
-    return { program: p.programId, displayName: p.displayName, scope: rule.scope, windowDays: rule.windowDays,
+    const localizedNote = rule.scope === "state_verified" ? (t?.(key + ".note") ?? rule.stateNote) : undefined;
+    const localizedTimingNote = rule.timingNote ? (t?.(key + ".timingNote") ?? rule.timingNote) : undefined;
+    return { program: programId, displayName, scope: rule.scope, windowDays: rule.windowDays,
       windowStarts: rule.windowStarts, stateNote: rule.stateNote, timingNote: rule.timingNote,
+      localizedNote, localizedTimingNote,
       triggerSummary: t?.(key + ".summary") ?? rule.triggerSummary,
       citation: rule.citation, sourceUrl: rule.sourceUrl, verifiedOn: rule.verifiedOn,
       questionWithoutPay, verbatimQuestion: prefix + questionWithoutPay };
@@ -592,7 +625,7 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
   const { surface, setup, t } = input, unit = setup.payUnit;
   const a = now.receipt;
   const who = surface === "citizen" ? "self" : "other";
-  const subject = who === "self" ? "you" : "she";
+  const subject = who === "self" ? "you" : "they";
   const target = compared?.snapshot ?? now, b = target.receipt;
   const pay = display(target.displayPay, unit);
   // Keep English narrative fallbacks independent of translated pay units and comparisons.
@@ -622,14 +655,14 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
   } else if (compared) {
     const dir = gain === 0 ? "even" : gain > 0 ? "up" : "down", amount = money(Math.abs(gain));
     detail = { key: "verdict.compareWithRefund", params: { dir, amount, who },
-      fallback: `With the refund counted in, ${subject} ${who === "self" ? "come" : "comes"} out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` };
+      fallback: `With the refund counted in, ${subject} come out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` };
     const earned = compared.payDeltaMonthly;
     if (earned) additionalDetails.push({ key: "verdict.compareEarned",
       params: { who, amount: money(Math.abs(earned)), dir: earned > 0 ? "up" : "down" },
-      fallback: `${who === "self" ? "You'd" : "She'd"} earn ${money(Math.abs(earned))} a month ${earned > 0 ? "more" : "less"}.` });
+      fallback: `${who === "self" ? "You'd" : "They'd"} earn ${money(Math.abs(earned))} a month ${earned > 0 ? "more" : "less"}.` });
     const change = compared.biggestNonPayChange;
     if (change) additionalDetails.push({ key: "verdict.compareBiggestChange", params: { change: say(change) },
-      fallback: `The biggest change besides pay: ${change.fallback}.` });
+      fallback: `The biggest monthly change besides pay: ${change.fallback}.` });
   } else {
     detail = { key: "verdict.nowAverage", params: { average }, fallback: `That averages ${average} a month.` };
     if (next) {
@@ -659,7 +692,7 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
 
   if (!compared) {
     const monthly = money(a.keptEachMonthMonthly), refund = money(a.atTaxTimeAnnual);
-    const keeps = who === "self" ? "you keep" : "she keeps";
+    const keeps = who === "self" ? "you keep" : "they keep";
     if (nearReceipt) {
       const near = money(nearReceipt.keptEachMonthMonthly), far = monthly;
       const fallback = `At ${pay} ${keeps} about ${near} or about ${far} a month`;
@@ -689,7 +722,7 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       const other = change ? ` or about ${delta(change)}` : "";
       return withBracketRefund({ key: "verdict.sameSide",
         params: { lead: say(lead), than, diff: change ? "yes" : "no", change: deltaParam(change) },
-        fallback: `${lead.fallback} keep about the same each month as ${who === "self" ? "you do" : "she does"} ${reference}${other}` });
+        fallback: `${lead.fallback} keep about the same each month as ${who === "self" ? "you do" : "they do"} ${reference}${other}` });
     }
     const fallback = `${lead.fallback} keep about ${delta(nearChange)} or about ${delta(paycheckChange)} than ${reference}`;
     return withBracketRefund({ key: "verdict.compareBracketHeadline",
@@ -739,22 +772,26 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
     surface, locale, state, stopped: setup.medicareStop === true && !setup.continueAnyway,
     notCountedBanner: setup.medicareStop === true && setup.continueAnyway,
     stopScreen: {
-      headline: { key: "stop.headline", fallback: "This page can't count help for them yet" },
-      body: { key: "stop.body", fallback: "Someone in the home is on Medicare, SSI or Social Security retirement. Their help follows different rules, so their part of the picture would be wrong." },
+      headline: { key: "stop.headline", fallback: "This calculator doesn't cover Medicare, SSI or Social Security retirement" },
+      body: { key: "stop.body", fallback: "Someone in the home is on Medicare, SSI or Social Security retirement. Those benefits follow different rules, so their part of the picture would be wrong." },
       kidsNote: { key: "stop.kidsNote", fallback: "Kids in the home may still get help with food, health coverage and school meals." },
-      office, eldercarePhone: "1-800-677-1116", shipUrl: "https://www.shiphelp.org",
+      hasChildren: setup.childCount > 0,
+      office, wipaPhone: "1-866-968-7842", wipaUrl: "https://choosework.ssa.gov",
+      eldercarePhone: "1-800-677-1116", shipUrl: "https://www.shiphelp.org",
     },
     office, axisTop, step, highestValidHourlyWage: Math.floor(fromAnnual(axisTop, "hour", hours)),
     countyName: setup.countyName ?? (county ? countyName(county) : null), provenance: setupProvenance(setup),
     meta: {
-      source: ev.source, rulesDate: rulesMeta?.date ?? ev.curve.year, modelVersion: rulesMeta?.version ?? null,
+      source: ev.source,
+      rulesDate: rulesMeta?.date ?? ev.curve.evaluatedAt ?? ev.curve.year,
+      modelVersion: rulesMeta?.version ?? ev.curve.modelVersion ?? null,
       ccdfMode: !a.getsChildcareSubsidy || !modeled.getsChildcareSubsidy ? "off" : modeled.ccdfEnrolled ? "continuing" : "new_applicant",
       receiptMode: now.receipt.mode,
     },
     now, ...columns, headline: verdict(input, now, columns.compared, drops, axisTop),
     curveSeries: points.map(p => ({ annualPay: p.earnings, keptMonthly: perMonth(p.netIncome) })),
     drops, nextDrop, recoveryPayAnnual, programs, unclaimed, waitlistedNotices, ccdfModelGap,
-    reportingRules: reports(programs, columns.compared, now, state, setup.payUnit, input.t),
+    reportingRules: reports(programs, a, columns.compared, now, state, setup.payUnit, locale, input.t),
     weeks: setup.payUnit === "hour" ? weeks(grid, wage, hours) : null,
     handout: { anonymous: !!input.anonymousHandout, dropsAhead, unclaimedIncluded: unclaimed.filter(u => u.onHandout) },
   };

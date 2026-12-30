@@ -166,6 +166,7 @@
       "forMe": "For me",
       "helpingSomeone": "Helping someone",
       "byState": "By state",
+      "compareStates": "Compare states",
       "tryWithYourPay": "Try it with your pay",
       "editAnswers": "Edit answers",
       "done": "Done"
@@ -189,6 +190,8 @@
       "hoursBasis": "Assumed 40 hours a week. Change it if you work different hours."
     },
     "setup": {
+      "welcomeTitle": "What a raise or extra hours will really leave you with",
+      "welcomeIntro": "Enter 6 basics to see how your monthly cash, tax refund, and benefits change, and which offices you have to tell. Free, anonymous, and we don't save what you type.",
       "title": "Check 6 things. Fix anything wrong.",
       "intro": "The answer is only as good as this page. We don't save what you type.",
       "submit": "See the answer",
@@ -200,15 +203,17 @@
       "adultsLabel": "Adults",
       "oneAdult": "1 adult",
       "twoAdults": "2 adults (married)",
+      "coParentHint": "Models 1 adult or a married couple. If you share food or child care with an unmarried partner, ask a local navigator to check your rules.",
       "kidsCountLabel": "Children under 18",
       "kidAgeLabel": "Age of child {num}",
       "kidAgePlaceholder": "0 to 17",
       "kidsHint": "Ages set child care and school meals. Enter each child's age.",
       "q3Title": "3. Is anyone in the home on Medicare, SSI or Social Security retirement?",
+      "q3Hint": "Ask only about people in your benefits household. Medicare, SSI, and Social Security follow different rules we don't model.",
       "yes": "Yes",
       "no": "No",
       "q4Title": "4. Pay and work",
-      "payAmountLabel": "Pay before taxes",
+      "payAmountLabel": "Pay before taxes ($)",
       "payUnitLabel": "Per",
       "units": {
         "hour": "hour",
@@ -220,17 +225,17 @@
       "heavyHoursLabel": "Heavy week hours, if any",
       "heavyHoursHint": "If your hours swing, enter a usual week and add a heavy week to see both.",
       "q5Title": "5. Help you get now",
-      "q5Hint": "Check what the household already receives today.",
+      "q5Hint": "Check what you already get today.",
       "helpSnap": "Food money ({name})",
       "helpChildcare": "Child care help ({name})",
       "helpMedicaid": "Health coverage ({name})",
-      "helpWic": "WIC",
+      "helpWic": "WIC (food help for pregnancy and children under 5)",
       "helpHousing": "Housing help (voucher or public housing)",
       "helpTanf": "Cash help ({name})",
       "q6Title": "6. Big bills",
       "childcareBillLabel": "Child care, dollars a month",
       "rentBillLabel": "Rent, dollars a month",
-      "rentNotSubtracted": "Rent changes food money, and is never subtracted from what you keep.",
+      "rentNotSubtracted": "Higher rent can increase food money; rent is never subtracted from what you keep.",
       "moreDetailsSummary": "More details (other income, job health plan, savings, status)",
       "more": {
         "age": "Your age",
@@ -293,21 +298,21 @@
       "perHourShort": "/hr"
     },
     "verdict": {
-      "nowHeadline": "At {pay} {who, select, self {you keep} other {she keeps}} about {monthly} a month{hasRefund, select, yes {, plus {refund} at tax time} other {}}",
-      "nowBracketHeadline": "At {pay} {who, select, self {you keep} other {she keeps}} about {near} or about {far} a month",
+      "nowHeadline": "At {pay} {who, select, self {you keep} other {they keep}} about {monthly} a month{hasRefund, select, yes {, plus {refund} at tax time} other {}}",
+      "nowBracketHeadline": "At {pay} {who, select, self {you keep} other {they keep}} about {near} or about {far} a month",
       "nowAverage": "That averages {average} a month.",
       "nextDropAhead": "Next drop: {from} to {to}, when {cause}.",
       "noDropsAhead": "No drops ahead on this page, which goes up to {axisTop} a year.",
       "compareHeadline": "{lead} {paycheck}{taxTime}",
-      "compareLeadPay": "At {pay} {who, select, self {you'd} other {she'd}}",
-      "compareLeadHeavy": "If every week were {hours} hours at {pay}, {who, select, self {you'd} other {she'd}}",
+      "compareLeadPay": "At {pay} {who, select, self {you'd} other {they'd}}",
+      "compareLeadHeavy": "If every week were {hours} hours at {pay}, {who, select, self {you'd} other {they'd}}",
       "comparePaycheckDelta": "keep about {amount} a month {dir, select, up {more} other {less}} than {than}",
       "comparePaycheckSame": "keep about the same each month as {than}",
       "compareTaxTime": ", {sameDir, select, yes {and} other {but}} get a tax refund about {amount} {dir, select, up {bigger} other {smaller}}",
       "compareBracketHeadline": "{lead} keep about {near} or about {far} than {than}",
-      "compareEarned": "{who, select, self {You'd} other {She'd}} earn {amount} a month {dir, select, up {more} other {less}}.",
-      "compareWithRefund": "With the refund counted in, {who, select, self {you come} other {she comes}} out {dir, select, even {about even} up {about {amount} a month ahead} other {about {amount} a month behind}}.",
-      "compareBiggestChange": "The biggest change besides pay: {change}.",
+      "compareEarned": "{who, select, self {You'd} other {They'd}} earn {amount} a month {dir, select, up {more} other {less}}.",
+      "compareWithRefund": "With the refund counted in, {who, select, self {you come} other {they come}} out {dir, select, even {about even} up {about {amount} a month ahead} other {about {amount} a month behind}}.",
+      "compareBiggestChange": "The biggest monthly change besides pay: {change}.",
       "besideDropDetail": "{cause} somewhere between {from} and {to}. This page can't tell which side of that {pay} is on.",
       "nowBesideDropCaveat": "This counts today's pay as already past the drop it sits beside.",
       "notCounted": "Not counted here: help for anyone in the home on Medicare, SSI or Social Security retirement.",
@@ -324,7 +329,8 @@
       "titleHelper": "Monthly money, side by side",
       "caption": "Money in and out each month",
       "eachMonthCol": "Each month",
-      "totalKept": "{who, select, self {You keep} other {She keeps}}",
+      "eachMonthSubtitle": "Each month (average, including tax refund)",
+      "totalKept": "{who, select, self {You keep} other {They keep}}",
       "ofThatEachMonth": "Of that, each month",
       "onceAtTaxTime": "And once, at tax time",
       "afterTheDrop": "after the drop",
@@ -379,21 +385,24 @@
       "legendOn": "{who, select, self {You get it now} other {Gets it now}}",
       "legendOff": "Not at this pay",
       "legendCould": "Could get, not signed up",
-      "ccdfModelGap": "Child care help in {state} is priced at the entry limit here; continuing rules for families already enrolled are not yet in the model.",
+      "ccdfModelGap": "Shown at {state}'s entry limit for new applicants; families already enrolled can earn more, which isn't modeled yet.",
       "gapStarts": "The gap in adult coverage starts at {pay} a year."
     },
     "drops": {
       "title": "What happens at each drop",
       "titleAhead": "The drops ahead",
-      "itemBody": "{cause}. {who, select, self {You'd} other {She'd}} keep about {loss} a month less at {to} a year than at {from}.",
+      "itemBody": "{cause}. {who, select, self {You'd} other {They'd}} keep about {loss} a month less at {to} a year than at {from}.",
       "newFamilyNote": "New families are cut off sooner, at {limit} a year.",
       "deferredBadge": "Wait: {until}",
       "immediateBadge": "Starts with the raise"
     },
     "reports": {
       "title": "Who to tell about the raise",
+      "titleRaise": "If you take this raise, who to tell",
       "federalFloorNote": "Where state deadlines are not listed, federal baseline rules are shown; ask your local office to confirm.",
+      "marketplaceNote": "For Marketplace health plans, update your application at HealthCare.gov or your state Marketplace, not the county office.",
       "askPrompt": "Not sure? Call and ask: \"{question}\"",
+      "askEach": "Ask: \"{question}\"",
       "callOffice": "Call {office}",
       "call211": "Call 211 for free local help",
       "stateWebsite": "State benefits website ({agency})",
@@ -406,11 +415,13 @@
         },
         "medicaid": {
           "summary": "Report changes in income, address or household size promptly. Renewal is generally annual. Children under 19 generally keep coverage for 12 months even when income rises.",
-          "question": "When must I report my new pay, and will my children keep coverage until renewal?"
+          "question": "When must I report my new pay, and will my children keep coverage until renewal?",
+          "timingNote": "Some states allow 10 days and others allow 30. Check your own deadline now."
         },
         "chip": {
           "summary": "Report changes in income, address or household size promptly. Renewal is generally annual. Children under 19 generally keep coverage for 12 months even when income rises.",
-          "question": "When do I report my new income, and when does my child’s current coverage period end?"
+          "question": "When do I report my new income, and when does my child’s current coverage period end?",
+          "timingNote": "Some states allow 10 days and others allow 30. Check your own deadline now."
         },
         "childcare": {
           "summary": "Child care help generally lasts at least 12 months. During that period, report income that exceeds 85% of state median income for your family size, accounting for irregular pay. Ask about separate rules for changes in work or training and for families phasing out of assistance.",
@@ -434,7 +445,8 @@
         },
         "ssi": {
           "summary": "Social Security asks you to report monthly wages by the sixth day of the next month unless it receives them directly from your employer. Report job changes too.",
-          "question": "Do you receive my wages directly, or should I send my pay stubs each month?"
+          "question": "Do you receive my wages directly, or should I send my pay stubs each month?",
+          "timingNote": "Report changes as soon as possible. The federal deadline is the 10th day of the month following the change."
         },
         "ssdi": {
           "summary": "Tell Social Security when you start or stop working, change jobs or have a change in hours or pay.",
@@ -467,23 +479,27 @@
         "co": {
           "snap": {
             "summary": "Under simplified reporting, report the first time your monthly income before deductions goes above 130% of the federal poverty level for your household. Report by the 10th of the following month.",
-            "question": "What is my monthly SNAP reporting limit, and do I need to report this increase by the 10th of next month?"
+            "question": "What is my monthly SNAP reporting limit, and do I need to report this increase by the 10th of next month?",
+            "note": "If you were certified above that threshold or already reported crossing it, further increases generally wait until your next periodic report or renewal."
           },
           "medicaid": {
             "summary": "Report changes that could affect Health First Colorado, including income or family size, within 10 calendar days. Use Colorado PEAK or contact your county office.",
-            "question": "How do I report this change in PEAK within 10 days and confirm you received it?"
+            "question": "How do I report this change in PEAK within 10 days and confirm you received it?",
+            "note": "Children under 19 generally keep 12 months of continuous coverage. Check each family member's renewal date in PEAK."
           },
           "childcare": {
             "summary": "During the 12-month CCCAP period, report and document income changes in writing within 10 calendar days if household income exceeds 85% of state median income.",
-            "question": "What is my family’s income limit in dollars, and where do I send written proof within 10 days?"
+            "question": "What is my family’s income limit in dollars, and where do I send written proof within 10 days?",
+            "note": "Ask your county about separate reporting rules if you stop working or attending training."
           }
         }
       }
     },
     "unclaimed": {
-      "title": "Help {who, select, self {you} other {she}} may not be getting: {program}, about {amount} a month",
+      "title": "Help {who, select, self {you} other {they}} may not be getting: {program}, about {amount} a month",
       "titleAnon": "Help to ask about: {program}",
       "detail": "{who, select, self {You said you aren't signed up. You may qualify} other {Answers say they aren't signed up. They may qualify}}, up to about {until} a year.",
+      "detailNow": "Estimated at today's pay; check before or after a raise.",
       "detailAnon": "A family this size may qualify up to about {until} a year.",
       "onHandout": "On the handout",
       "addToHandout": "Add to handout",
@@ -496,23 +512,28 @@
       "title": "Which hours keep the most",
       "flatRangeLead": "At {wage} an hour, any week from {from} to {to} hours keeps about the same, within {within} a month. The most is {best}, at {bestHours} hours.",
       "singleBestLead": "At {wage} an hour, {bestHours} hours a week keeps the most of any week from {first} to {last} hours: about {best} a month.",
-      "footnote": "Counts hours as a change in pay only, with every week the same. Some programs also have their own rules about hours."
+      "usualAtWage": "{hours}h at {wage}",
+      "usualHours": "usual hours",
+      "footnote": "Counts hours at straight-time pay only (no 1.5x overtime above 40 hours) with every week the same and a fixed child care bill. Some programs also have their own rules about hours."
     },
     "stop": {
-      "headline": "This page can't count help for them yet",
-      "body": "Someone in the home is on Medicare, SSI or Social Security retirement. Their help follows different rules, so their part of the picture would be wrong.",
+      "headline": "This calculator doesn't cover Medicare, SSI or Social Security retirement",
+      "body": "Someone in the home is on Medicare, SSI or Social Security retirement. Those benefits follow different rules, so their part of the picture would be wrong.",
       "kidsNote": "Kids in the home may still get help with food, health coverage and school meals.",
-      "freeHelp": "For the person on Medicare, SSI or Social Security, free help near you:",
+      "freeHelp": "Free benefits counseling for work and disability, Medicare, and aging:",
+      "wipa": "Ticket to Work / WIPA (SSI & SSDI): 1-866-968-7842",
+      "wipaWeb": "choosework.ssa.gov",
       "eldercare": "Eldercare Locator: 1-800-677-1116",
       "ship": "Medicare: shiphelp.org",
       "changeAnswer": "Change that answer",
-      "continueAnyway": "Continue anyway"
+      "continueAnyway": "See working-family benefits only",
+      "continueNote": "Skips Medicare, SSI and Social Security retirement and estimates only food, child care, tax credits and family health coverage."
     },
     "helper": {
       "pinButton": "Pin {label}",
       "clearPins": "Clear pins",
       "printHandout": "Print handout",
-      "anonymousToggle": "Leave out name, pay and answers",
+      "anonymousToggle": "Leave out household details and pay (for privacy)",
       "pinnedToast": "Pinned beside today's pay."
     },
     "handout": {
@@ -539,7 +560,7 @@
     },
     "places": {
       "findStateTitle": "Find your state",
-      "findStateNote": "How much of the child care bill is covered, as yearly pay rises from $0 to {axisTop}",
+      "findStateNote": "How much of the child care bill is covered, on the same $0 to {axisTop} yearly pay scale",
       "howToRead": "Full height is the whole bill. The figure is the yearly pay where help ends, and a straight right edge is a sudden stop. A white line is where a new family is cut off, when that is sooner.",
       "fourWaysTitle": "Four ways it goes",
       "whatToKnowTitle": "What to know",
@@ -564,6 +585,7 @@
       },
       "endingWords": {
         "lasts": "lasts past {axisTop} a year",
+        "lastsGradual": "gradually raises the family copay without a sudden stop up to {axisTop} a year",
         "stops": "lasts to {ends} a year, then stops all at once",
         "fades": "fades out by {ends} a year"
       },
@@ -637,10 +659,11 @@
       "saveError": "Couldn’t save. Try again.",
       "raiseTitle": "Pay rises from {from} to {to} a year. In the typical state, the family {dir, select, loss {loses} other {keeps}} {share} per extra dollar.",
       "raiseDetail": "In {count} of {total} places, the family has less money each month after the raise.",
-      "countryTitle": "Child care help covers most of the bill in {count} places at {pay} a year. By then, it has ended in {ended}.",
+      "countryTitle": "At {pay} a year, child care help covers most of the bill in {count} of {total} places and has ended in {ended}.",
       "countryDetail": "Child care help stops all at once in {count} of {total} places.",
       "singleTitle": "In {state}, child care help {ending}.",
       "singleDetail": "At {pay} a year, this family keeps {amount} a month in {place}.",
+      "singleCounty": "Modeled for {where}",
       "change": "When pay rises from {from} to {to} a year, the family keeps {amount} each month.",
       "pairLead": "At {pay} a year, this family keeps {amount} more each month in {first} than in {second}.",
       "pairSame": "At {pay} a year, this family keeps about the same each month in {first} and {second}.",
@@ -655,7 +678,8 @@
       "badges": {
         "known": "We know",
         "partial": "Partly",
-        "notYet": "Not yet"
+        "notYet": "Not yet",
+        "sampleTooSmall": "Sample too small"
       },
       "questions": {
         "enough": "Is it enough to live on?",
@@ -669,6 +693,9 @@
       "notYetPrefix": "Not yet:",
       "suppressedCell": "Small sample in Census records for this family shape in {state}; kept blank rather than printing zero.",
       "moeBand": "90% margin of error: plus or minus {moe}.",
+      "seZeroNote": "Survey replicate variance is zero in this sample cell, so the margin of error around the median could not be measured.",
+      "snapCapNote": "USDA caps SNAP participation estimates at 100%, so 100% does not mean every qualifying person is enrolled.",
+      "ccdfDenomNote": "Child care share divides children served by all children meeting the income limit, including families who do not need paid care.",
       "care": "Child care help",
       "food": "Food help",
       "credits": "Refundable tax credits",
@@ -687,10 +714,12 @@
       "median": "Median annual earnings",
       "shareBelow": "Share earning below {amount}",
       "sensitivity": "Sensitivity range {low} to {high}",
-      "affectedGap": "How many of these households face a drop in help.",
+      "affectedGap": "Census counts show households of this shape in the state, not how many currently receive benefits or hit a drop.",
       "adults": "Adults' Medicaid",
       "kids": "Children's coverage",
       "premiums": "Help with premiums",
+      "adultPremiums": "Adult Marketplace premiums",
+      "familyPremiums": "Family Marketplace premiums",
       "stateLimits": "State rules within federal limits",
       "foodMoney": "Food money (SNAP)",
       "agencies": "Congress and state agencies",
@@ -699,9 +728,9 @@
       "funding": "State rules with federal funding",
       "federal": "State and federal rules",
       "cost": "Estimated cost to serve children waiting or affected by a freeze",
-      "costGap": "What it would cost to reduce these drops.",
-      "budget": "A local budget for food, transportation and other needs.",
-      "rounding": "Taxes and rounding",
+      "costGap": "Estimating the fiscal cost of changing these cutoffs statewide is outside this model.",
+      "budget": "Compares cash after rent only. Does not include food, transportation or other living costs.",
+      "rounding": "Taxes and other",
       "extra": "Extra pay",
       "netChange": "Change in money kept",
       "dropLead": "In {state}, a raise to {pay} a year costs this family {loss} a month.",
@@ -719,13 +748,15 @@
       "narrow": "This pay range is too narrow to compare earnings at the poverty line with twice that amount.",
       "kept": "What this family keeps each month, before rent",
       "band": "The 2026 federal poverty line is {line}. Shading shows the closest pay steps from that line to twice it, {from} to {to}.",
+      "bandDual": "The 2026 federal poverty line is {line}. With one adult earning {spouse}, shading shows the other earner's pay from {from} to {to}.",
       "programs": "Monthly help by program",
       "health": "Health coverage",
       "coverageNote": "The bars show yearly pay with coverage. Health coverage stays separate from money the family can spend.",
-      "program": "Program or cost",
-      "authority": "Who sets the rules or reported the cost",
-      "limit": "Yearly pay limit or cost",
-      "waitCost": "The cost of serving families waiting for child care help.",
+      "program": "Program",
+      "authority": "Who sets the rules",
+      "limit": "First yearly pay without help",
+      "waitCost": "Waitlist funding costs are not yet compiled for this state.",
+      "waitlistCostTitle": "Reported funding gap for waiting families",
       "rentNote": "The first part of each bar covers rent of {rent} a month. The figures show what remains.",
       "keptAt": "{amount} a month at {pay} a year",
       "stackAt": "At {pay} a year, {amounts}",

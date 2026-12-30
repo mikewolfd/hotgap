@@ -42,9 +42,9 @@ function mapPicture(vm: StoryViewModel, top: number) {
   const shapes = each(vm.allStates, s => {
     const [row, col] = TILES[s.code];
     const x = 74 + (col - 1) * 88, y = top + (row - 1) * 112;
-    const { value, shares } = series.get(s.code)!;
+    const { value, shares, scaleTop } = series.get(s.code)!;
     const limit = s.help.cutOffSoonerAnnual;
-    const mark = limit === null ? "" : `<rect x="${x + 5 + onScale(limit, s.axisTop) * 0.72}" y="${y + 34}" width="2" height="40" fill="var(--bm-card)"/>`;
+    const mark = limit === null || limit > scaleTop ? "" : `<rect x="${x + 5 + onScale(limit, scaleTop) * 0.72}" y="${y + 34}" width="2" height="40" fill="var(--bm-card)"/>`;
     return `<rect x="${x}" y="${y}" width="84" height="108" rx="6" fill="var(--bm-card)" stroke="var(--bm-line)" stroke-width="2"/>
       <rect x="${x + 6}" y="${y + 34}" width="72" height="40" fill="var(--bm-fill)"/>
       <path d="${helpPath(shares, x + 6, y + 34, 72, 40)}" fill="var(--bm-bar)"/>${mark}

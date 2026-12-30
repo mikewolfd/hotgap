@@ -40,7 +40,15 @@ export async function assertZeroForbiddenCopy(page: Page) {
 }
 
 export async function assertZeroPlacesLinks(page: Page) {
-  await expect(page.locator('a[href*="/places"], a[href*="#story"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="#story"]')).toHaveCount(0);
+  // Handout print markup must never carry /places links; on-screen footer may carry a parameter-free /places link (optional lang only).
+  await expect(page.locator('#handout a[href*="/places"]')).toHaveCount(0);
+  const placesHrefs = await page.locator('a[href*="/places"]').evaluateAll(els =>
+    els.map(el => (el as HTMLAnchorElement).getAttribute("href") ?? ""));
+  for (const href of placesHrefs) {
+    const url = new URL(href, "https://example.invalid");
+    expect([...url.searchParams.keys()].every(k => k === "lang"), `Places link carried non-lang params: ${href}`).toBe(true);
+  }
 }
 
 // Start recording before the very first navigation, including boot and lazy imports.

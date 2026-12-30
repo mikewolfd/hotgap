@@ -9,8 +9,8 @@ import { familyLabel, hasCare, modelGap, payAxis, renderViewTabs, rulesLine, tho
 
 const chips = { known: "bm-chip--known", partial: "bm-chip--partial", not_yet: "bm-chip--unknown" };
 
-function chip(status: ProfileQuestionCard["status"], t: BmTranslator): string {
-  const key = status === "not_yet" ? "notYet" : status;
+function chip(status: ProfileQuestionCard["status"], t: BmTranslator, badgeKey?: ProfileQuestionCard["badgeKey"]): string {
+  const key = badgeKey ?? (status === "not_yet" ? "notYet" : status);
   return `<span class="bm-chip ${chips[status]}">${esc(t("profile.badges." + key))}</span>`;
 }
 
@@ -28,7 +28,7 @@ function bars(rows: readonly ProfileBarRow[], t: BmTranslator): string {
 }
 
 export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator = bmT): string {
-  const { axisTop, fplAnnual, lineAnnual, twiceAnnual, figure: { keptSeries, stackedHelp, marks, coverageRanges } } = vm;
+  const { axisTop, fplAnnual, lineAnnual, twiceAnnual, spousePay, figure: { keptSeries, stackedHelp, marks, coverageRanges } } = vm;
   const x = (pay: number) => onScale(pay, axisTop);
   const kept = moneyScale(keptSeries.map(p => p.monthly));
   const path = linePath(keptSeries.map(p => [x(p.annualPay), kept.yOf(p.monthly)]));
@@ -57,9 +57,12 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     label: r.label, sublabel: t("profile.span", { from: money(r.fromAnnual), to: money(r.toAnnual) + (r.lastsPastAxis ? "+" : "") }),
     segments: [[x(r.fromAnnual), x(r.toAnnual), "muted"]], amountText: thousands(r.toAnnual) + (r.lastsPastAxis ? "+" : ""),
   }));
+  const bandCaption = spousePay > 0
+    ? t("profile.bandDual", { line: money(fplAnnual), spouse: money(spousePay), from: money(lineAnnual), to: money(twiceAnnual) })
+    : t("profile.band", { line: money(fplAnnual), from: money(lineAnnual), to: money(twiceAnnual) });
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept"))}</h2>
-      <p class="bm-chart__key">${esc(t("profile.band", { line: money(fplAnnual), from: money(lineAnnual), to: money(twiceAnnual) }))}</p></figcaption>
+      <p class="bm-chart__key">${esc(bandCaption)}</p></figcaption>
     ${when(items, `<ol class="places-marks">${items}</ol>`)}
     <div class="bm-chart__plot">${gridlines(kept, money)}
       ${plotSvg(keptLabel, band + each(marks, m => dropLine(m.toAnnual, axisTop)) + `<path class="bm-chart__line" d="${path}"></path>`)}${pins}</div>
@@ -104,14 +107,17 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   // The only observed cost in this card carries its own source. Program limits alone do not establish a cost.
   if (isDecisions && !card.citations.length) missing.push(t("profile.waitCost"));
   const missingText = card.id === "who_actually_gets_it" ? listOf(missing) : missing.join(" ");
-  const gaps = missingText ? `<p class="places-missing">${unknown ? "" : `<strong>${esc(t("profile.notYetPrefix"))}</strong> `}${esc(missingText)}</p>` : "";
+  const gaps = missingText ? `<p class="bm-caption">${esc(missingText)}</p>` : "";
+  const callout = card.callout ? `<div class="places-callout"><p class="places-callout__title">${esc(renderMessage(card.callout.title, t))}</p>
+    <p class="places-callout__figure">${esc(card.callout.amountText)}</p>
+    <p class="bm-caption">${esc(card.callout.label)}${when(card.callout.sublabel, ` (${esc(card.callout.sublabel!)})`)}</p></div>` : "";
   const rent = vm && card.id === "enough_to_live_on" ? `<p class="bm-caption">${esc(t("profile.rentNote", { rent: money(vm.monthlyRent) }))}</p>` : "";
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";
   const body = isDecisions && !unknown ? decisions(card, t) : bars(isReach ? rows.slice(1) : rows, t);
   return `<section class="bm-card bm-profile-card${when(card.wide, " places-profile-card--wide")}${when(unknown, " places-profile-card--unknown")}" data-question="${esc(card.id)}">
-    <header class="bm-card__header"><h2 class="bm-card__title">${esc(renderMessage(card.question, t))}</h2>${chip(card.status, t)}</header>
+    <header class="bm-card__header"><h2 class="bm-card__title">${esc(renderMessage(card.question, t))}</h2>${chip(card.status, t, card.badgeKey)}</header>
     <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}
-      ${body}${rent}${notes}${gaps}${card.whyNamed ? `<p class="places-why">${esc(renderMessage(card.whyNamed, t))}</p>` : ""}</div>
+      ${body}${callout}${rent}${notes}${gaps}${card.whyNamed ? `<p class="places-why">${esc(renderMessage(card.whyNamed, t))}</p>` : ""}</div>
     <footer class="bm-card__footnote bm-caption">${citations}${stamp ? `<p>${esc(stamp)}</p>` : citations ? "" : "PolicyEngine US"}</footer>
   </section>`;
 }

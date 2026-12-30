@@ -30,12 +30,12 @@ it("names the actual county and both earners in citations without claiming a one
   expect(pair.provenance.citationText).not.toMatch(/wage=|kids=|rent=|secret/);
 });
 
-function guard(html: string) {
+function guard(html: string, requireLinks = true) {
   expect(html).not.toMatch(/\u2014|hotgap|\bhg\x2d|\b(eligibility|portal|verify|compliance|case)\b|\bNaN\b|undefined/i);
   const classes = [...html.matchAll(/class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/));
   for (const name of new Set(classes.filter(c => c.startsWith("bm-")))) expect(css).toMatch(new RegExp("\\." + name + "(?![\\w-])"));
   const links = [...html.matchAll(/href="([^"]+)"/g)];
-  expect(links.length).toBeGreaterThan(0);
+  if (requireLinks) expect(links.length).toBeGreaterThan(0);
   for (const [, href] of links) {
     const url = new URL(href.replaceAll("&amp;", "&"), "https://example.org");
     expect(url.hash).toBe("");
@@ -51,7 +51,10 @@ it("opens with 51 alphabetical buttons, one roving tab stop, four examples and a
   expect(buttons.map(b => b.match(/data-state="(\w+)"/)![1])).toEqual(country.allStates.map(s => s.code));
   expect(buttons.filter(b => b.includes('tabindex="0"'))).toEqual([expect.stringContaining('data-state="ME"')]);
   expect(buttons.every(b => b.includes("aria-label=") && b.includes("--row:") && b.includes("--column:"))).toBe(true);
-  expect(buttons.find(b => b.includes('"AK"'))).toContain("$92,000");
+  const ak = country.allStates.find(s => s.code === "AK")!;
+  const akExpected = ak.help.endsAnnual === null ? money(ak.axisTop) : money(ak.help.endsAnnual);
+  expect(buttons.find(b => b.includes('"AK"'))).toContain(akExpected);
+  expect(html).toContain("on the same $0 to $150,000 yearly pay scale");
   expect(html.match(/class="bm-help-shapes__item"/g)).toHaveLength(4);
   expect(html.match(/class="bm-small-curve"/g)).toHaveLength(51);
   expect(html.match(/<th scope="row"/g)).toHaveLength(51);
@@ -130,7 +133,8 @@ it("keeps caller and browser answers out of every link and citation, and uses on
   }
   const strip = renderPlacesStrip({ states: [{ code: "CO", name: '<img src="x">' }],
     families: [{ id: "single-2", label: familyLabel("single-2") }], selectedCodes: [], selectedFamily: "single-2", tryItHref: opts.tryItHref });
-  guard(strip);
+  guard(strip, false);
+  expect(strip).not.toContain('id="try-it"');
   expect(strip).toContain('id="beside" hidden');
   expect(strip).toContain("&lt;img");
 });

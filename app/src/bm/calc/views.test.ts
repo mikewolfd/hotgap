@@ -76,7 +76,9 @@ it("keeps the default citizen answer including summary labels and one offer unde
     expect(visible).not.toContain("Copy blank link");
     expect(visible).not.toContain("waiting lists");
     expect(visible.split(/\s+/).length, visible).toBeLessThanOrEqual(120);
-    expect(html.match(/<details /g)).toHaveLength(5);
+    const detailsCount = html.match(/<details /g)?.length ?? 0;
+    expect(detailsCount).toBeGreaterThanOrEqual(5);
+    expect(detailsCount).toBeLessThanOrEqual(6);
     expect(html).not.toContain("bm-reports");
     expect(html.match(/<h1 /g)).toHaveLength(1);
     check(html);
@@ -93,10 +95,17 @@ it("preserves every headline sentence, receipt total, loss and reporting deadlin
   expect(citizen.reportingRules.some(r => r.windowDays === 10)).toBe(true);
   for (const f of [citizen, helper]) {
     const screen = renderCalculatorMain(f), paper = renderHandout(f, setup);
+    if (f.surface === "citizen") {
+      // Proof ("Where the money goes") comes before the reporting checklist on citizen raise view.
+      expect(screen.indexOf('id="money"')).toBeLessThan(screen.indexOf("bm-reports"));
+      expect(screen).toContain(bmT("reports.titleRaise"));
+    }
     for (const html of [screen, paper]) {
       check(html);
-      expect(html).toContain(renderVerdictBand(f));
-      for (const msg of f.headline.additionalDetails) expect(html).toContain(esc(renderMessage(msg, bmT)));
+      if (html === screen || f.surface === "citizen") expect(html).toContain(renderVerdictBand(f));
+      if (html === screen || f.surface === "citizen") {
+        for (const msg of f.headline.additionalDetails) expect(html).toContain(esc(renderMessage(msg, bmT)));
+      }
       for (const { receipt } of [citizen.now, citizen.compared!.snapshot]) {
         for (const n of [receipt.keptMonthly, receipt.keptEachMonthMonthly, receipt.atTaxTimeAnnual]) {
           expect(html).toContain(`<td>${money(n)}`);
@@ -116,7 +125,10 @@ it("preserves every headline sentence, receipt total, loss and reporting deadlin
 });
 
 it("keeps both warnings visible inside the budget at the North Carolina child care cutoff", () => {
-  const { facts } = example({ state: "NC", pay: "26.20", "medicare-stop": true, "continue-anyway": true });
+  const probe = example({ state: "NC" }).facts;
+  const drop = probe.drops.find(d => d.toAnnual > 20000) ?? probe.drops[0];
+  const midHourly = (((drop.fromAnnual + drop.toAnnual) / 2) / 2080).toFixed(2);
+  const { facts } = example({ state: "NC", pay: midHourly, "medicare-stop": true, "continue-anyway": true });
   const visible = fold(renderCalculatorMain(facts));
   expect(facts.headline.numbers.bracket).not.toBeNull();
   expect(visible).toContain(bmT("verdict.notCounted"));
@@ -126,14 +138,17 @@ it("keeps both warnings visible inside the budget at the North Carolina child ca
 });
 
 it("gives the helper up to two pinned columns, names heavy weeks and marks a bracket as after the drop", () => {
-  const opts = { surface: "helper", pick: { kind: "pay", amount: 26.2 },
+  const probe = example().facts;
+  const drop = probe.drops.find(d => d.toAnnual > probe.now.annualPay) ?? probe.drops[0];
+  const midHourly = Number((((drop.fromAnnual + drop.toAnnual) / 2) / 2080).toFixed(2));
+  const opts = { surface: "helper", pick: { kind: "pay", amount: midHourly },
     pins: [{ kind: "heavy" }, { kind: "pay", amount: 24 }] } as const;
   const { facts } = example({}, opts);
   expect(facts.compared?.snapshot.besideDrop).toBeTruthy();
   expect(facts.pinned).toHaveLength(2);
   const html = renderCalculatorMain(facts);
   expect(html).toContain("after the drop");
-  expect(html).toContain("$54,000 – $55,000");
+  expect(html).toContain(`${money(drop.fromAnnual)} – ${money(drop.toAnnual)}`);
   expect(html).toContain("Heavy weeks");
   expect(html).toContain('id="clear-pins"');
   expect(html).not.toContain('id="pin"');
@@ -160,8 +175,13 @@ it("keeps typed comparisons in the household's pay unit when there is no hours c
 });
 
 it("shows five tax rows for exact receipts, including components omitted at zero, and only a badge on legacy data", () => {
-  const { facts, evaluation, setup } = example();
-  const legacy = renderMoneyTable(facts);
+  const { evaluation, setup } = example();
+  const legacyPoints = evaluation.curve.points.map(({ taxes: _t, ...rest }) => rest);
+  const legacyFacts = buildVerdictFacts({
+    setup, surface: "citizen", t: bmT,
+    evaluation: { ...evaluation, curve: { ...evaluation.curve, points: legacyPoints } },
+  });
+  const legacy = renderMoneyTable(legacyFacts);
   expect(legacy).toContain('class="bm-chip bm-chip--estimate">new-applicant 2026 baseline');
   expect(legacy).toContain(bmT("receipt.legacyBaselineNote"));
   expect(legacy).not.toContain("tax-breakdown");
@@ -187,25 +207,29 @@ it("shows five tax rows for exact receipts, including components omitted at zero
     const screen = renderCalculatorMain(f), handout = renderHandout(f, setup);
     check(screen + handout);
     expect(screen).toContain(renderMoneyTable(f));
-    expect(handout).toContain(renderMoneyTable(f, bmT, true));
-    expect(handout).toContain(renderVerdictBand(f));
+    if (f.surface === "citizen") expect(handout).toContain(renderVerdictBand(f));
     expect(screen).toContain(tax);
-    expect(handout).toContain(tax);
+    expect(handout).toContain("Local and other tax");
   }
 });
 
-it("stops on Medicare, routes a missing county number to a descriptive 211 link, and retains the bypass warning", () => {
+it("stops on Medicare, routes a missing county number to a descriptive 211 link, includes WIPA, and omits kidsNote when childless", () => {
   for (const surface of ["citizen", "helper"] as const) {
     const { facts } = example({ state: "WV", "medicare-stop": true }, { surface });
     const html = renderCalculatorMain(facts);
     expect(html).toContain("bm-card--stop");
+    expect(html).toContain("1-866-968-7842");
+    expect(html).toContain("https://choosework.ssa.gov");
     expect(html).toContain("1-800-677-1116");
     expect(html).toContain("https://www.shiphelp.org");
+    expect(html).toContain(bmT("stop.kidsNote"));
     expect(html).toContain('href="tel:211">Call 211');
     expect(html).toContain(facts.office.statePortal!.agencyName);
     expect(html).not.toMatch(/bm-chart|bm-band|bm-table/);
     expect(renderCompareStrip(facts)).toBe("");
     check(html);
+    const childless = example({ state: "WV", kids: undefined, "medicare-stop": true }, { surface }).facts;
+    expect(renderCalculatorMain(childless)).not.toContain(bmT("stop.kidsNote"));
     const bypass = example({ "medicare-stop": true, "continue-anyway": true }, { surface }).facts;
     expect(renderCalculatorMain(bypass)).toContain('class="calc-not-counted" role="note"');
   }

@@ -94,6 +94,8 @@ export interface HouseholdAnswers {
   getsChildcareSubsidy: boolean;
   /** Continuing CCDF eligibility at annual review. Omitted means a new application. */
   ccdfEnrolled?: boolean;
+  /** Set when the user explicitly bypasses the Medicare/SSI/Social Security stop screen. */
+  excludeMedicareSsi?: boolean;
   // Take-up of energy assistance (LIHEAP). Off by default, like every other
   // rationed program here: it is a block grant that served 3–85% of eligible
   // households in FY2024 (liheap.ts). Off, the evaluation still shows where
@@ -207,6 +209,10 @@ export interface CurveResponse {
   year: string;
   currentEarnings: number;
   points: CurvePoint[];
+  /** PolicyEngine release that computed this curve (e.g. "2.299.4"), when reported by the engine. */
+  modelVersion?: string | null;
+  /** Calendar date (YYYY-MM-DD) the live curve was computed. */
+  evaluatedAt?: string;
 }
 
 export const householdSize = (a: Pick<HouseholdAnswers, "married" | "childAges">): number => 1 + (a.married ? 1 : 0) + a.childAges.length;

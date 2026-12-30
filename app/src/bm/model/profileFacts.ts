@@ -1,5 +1,6 @@
 import {
-  archetypeById, childCoverageAt, evidenceBadge, fpl2026, heldByAdults, householdSize, PROGRAM_END_MIN, stateEmpiricalFor,
+  archetypeById, archetypeSpousePay, childCoverageAt, evidenceBadge, fpl2026, heldByAdults, householdSize,
+  povertyRoad, PROGRAM_END_MIN, stateEmpiricalFor,
   type CurvePoint, type EmpiricalDatum, type ReachSummaryCell,
 } from "@hotgap/core";
 import { english, lastIndexMatching, money } from "./index.js";
@@ -36,13 +37,22 @@ export interface ProfileBarRow {
   strong?: boolean;
 }
 
+export interface ProfileCallout {
+  title: BmMessage;
+  label: string;
+  amountText: string;
+  sublabel?: string;
+}
+
 export interface ProfileQuestionCard {
   id: ProfileQuestionId;
   question: BmMessage;
   status: EvidenceStatus;
-  badgeText: "We know" | "Partly" | "Not yet";
+  badgeKey?: "known" | "partial" | "notYet" | "sampleTooSmall";
+  badgeText: "We know" | "Partly" | "Not yet" | "Sample too small";
   answer: BmMessage | null;
   rows: readonly ProfileBarRow[];
+  callout?: ProfileCallout | null;
   notes: readonly BmMessage[];
   missingNotes: readonly BmMessage[];
   whyNamed: BmMessage | null;
@@ -56,6 +66,7 @@ export interface StateProfileViewModel {
   countyName: string;
   familyId: string;
   familySize: number;
+  spousePay: number;
   reach: ReachSummaryCell | null;
   fplAnnual: number;
   lineAnnual: number;
@@ -169,8 +180,13 @@ function participation(code: string, empirical: StateEmpiricalRecord | null, t?:
       ?? `${count(care.childrenServed)} children served out of ${count(care.incomeEligibleChildren)} meeting the income test` : "");
   if (co?.ccdfWaitlist.value != null) rows.push(textRow(t?.("profile.waiting") ?? "Children waiting or affected by a freeze",
     count(co.ccdfWaitlist.value), co.ccdfWaitlist.vintage ?? undefined));
+  const notes: BmMessage[] = [];
+  if (snap?.value === 100) notes.push({ key: "profile.snapCapNote",
+    fallback: "USDA caps SNAP participation estimates at 100%, so 100% does not mean every qualifying person is enrolled." });
+  if (care?.value != null && care.status !== "not_yet") notes.push({ key: "profile.ccdfDenomNote",
+    fallback: "Child care share divides children served by all children meeting the income limit, including families who do not need paid care." });
   return card(4, rows.some(row => row.status && row.status !== "not_yet") ? "partial" : "not_yet", rows, {
-    missingNotes, citations: sources(empirical?.eitcParticipation, snap, care, co?.ccdfWaitlist),
+    notes, missingNotes, citations: sources(empirical?.eitcParticipation, snap, care, co?.ccdfWaitlist),
   });
 }
 
@@ -178,10 +194,13 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
   empirical: StateEmpiricalRecord | null, t?: BmTranslator): ProfileQuestionCard {
   if (!cell || cell.status === "suppressed" || cell.households === null) {
     const suppressed = cell?.status === "suppressed" || empirical?.reach.suppressedCells.includes(familyId);
-    return card(5, "not_yet", [], { citations: sources(cell),
+    return card(5, "not_yet", [], {
+      ...(suppressed ? { badgeKey: "sampleTooSmall", badgeText: "Sample too small" } : {}),
+      citations: sources(cell),
       missingNotes: [suppressed ? { key: "profile.suppressedCell", params: { state: curve.name },
         fallback: `The Census sample for this family shape in ${curve.name} is too small to publish a count.` }
-        : missing("census", "A Census count for this family shape.")] });
+        : missing("census", "A Census count for this family shape.")],
+    });
   }
   const rows = [textRow(t?.("profile.households") ?? "Households of this shape", count(cell.households), cell.vintage ?? undefined)];
   if (cell.n !== null) rows.push(textRow(t?.("profile.records") ?? "Survey records", count(cell.n)));
@@ -193,6 +212,9 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
     if (cell.medianMoe90 !== null && band) {
       const moe = money(cell.medianMoe90);
       notes.push({ key: "profile.moeBand", params: { moe }, fallback: `90% margin of error: plus or minus ${moe}.` });
+    } else if (cell.seZero) {
+      notes.push({ key: "profile.seZeroNote",
+        fallback: "Survey replicate variance is zero in this sample cell, so the margin of error around the median could not be measured." });
     }
   }
   const below = familyId === "single-2" ? empirical?.reach.single2Below200Fpl : null;
@@ -202,13 +224,13 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
       span ? t?.("profile.sensitivity", { low: percent(span[0]), high: percent(span[1]) }) ?? `Sensitivity range ${percent(span[0])} to ${percent(span[1])}` : undefined));
   }
   return card(5, cell.status, rows, { notes, citations: sources(cell, below?.threshold),
-    missingNotes: [missing("affectedGap", "How many of these households face a drop in help.")] });
+    missingNotes: [missing("affectedGap", "Census counts show households of this shape in the state, not how many currently receive benefits or hit a drop.")] });
 }
 
 const coverage = (t?: BmTranslator) => [
-  { label: t?.("profile.adults") ?? "Adults' Medicaid", has: (p: CurvePoint) => heldByAdults(p, "medicaid") > PROGRAM_END_MIN },
-  { label: t?.("profile.kids") ?? "Children's coverage", has: (p: CurvePoint) => childCoverageAt(p) > PROGRAM_END_MIN },
-  { label: t?.("profile.premiums") ?? "Help with premiums", has: (p: CurvePoint) => (p.programs.aca ?? 0) > PROGRAM_END_MIN },
+  { id: "adults" as const, label: t?.("profile.adults") ?? "Adults' Medicaid", has: (p: CurvePoint) => heldByAdults(p, "medicaid") > PROGRAM_END_MIN },
+  { id: "kids" as const, label: t?.("profile.kids") ?? "Children's coverage", has: (p: CurvePoint) => childCoverageAt(p) > PROGRAM_END_MIN },
+  { id: "premiums" as const, label: t?.("profile.premiums") ?? "Help with premiums", has: (p: CurvePoint) => (p.programs.aca ?? 0) > PROGRAM_END_MIN },
 ];
 
 function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: BmTranslator): StateProfileViewModel["figure"] {
@@ -222,15 +244,22 @@ function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: B
     }),
   }));
   const coverageRanges: StateProfileViewModel["figure"]["coverageRanges"][number][] = [];
-  for (const { label, has } of coverage(t)) {
+  for (const { id, label, has } of coverage(t)) {
+    const spans: { fromAnnual: number; toAnnual: number; lastsPastAxis: boolean }[] = [];
     let start: number | null = null;
     points.forEach((p, i) => {
       if (!has(p)) return;
       start ??= p.earnings;
       if (i === points.length - 1 || !has(points[i + 1])) {
-        coverageRanges.push({ label, fromAnnual: start, toAnnual: p.earnings, lastsPastAxis: p.earnings === axisTop });
+        spans.push({ fromAnnual: start, toAnnual: p.earnings, lastsPastAxis: p.earnings === axisTop });
         start = null;
       }
+    });
+    spans.forEach((span, idx) => {
+      const spanLabel = id === "premiums" && spans.length > 1
+        ? (idx === 0 ? t?.("profile.adultPremiums") ?? "Adult Marketplace premiums" : t?.("profile.familyPremiums") ?? "Family Marketplace premiums")
+        : label;
+      coverageRanges.push({ label: spanLabel, ...span });
     });
   }
   return {
@@ -254,10 +283,14 @@ function decisions(curve: EvaluatedStateCurve, empirical: StateEmpiricalRecord |
   add(t?.("profile.assistance") ?? "Cash assistance", t?.("profile.funding") ?? "State rules with federal funding", p => p.programs.tanf > 0);
   for (const { label, has } of coverage(t)) add(label, t?.("profile.federal") ?? "State and federal rules", has);
   const cost = code === "CO" ? empirical?.ccdfWaitlistCost : null;
-  if (cost?.value != null) rows.push(textRow(t?.("profile.cost") ?? "Estimated cost to serve children waiting or affected by a freeze",
-    money(cost.value), cost.vintage ?? undefined));
-  return card(6, "partial", rows, { citations: sources(cost),
-    missingNotes: [missing("costGap", "What it would cost to reduce these drops.")] });
+  const callout: ProfileCallout | null = cost?.value != null ? {
+    title: { key: "profile.waitlistCostTitle", fallback: "Reported funding gap for waiting families" },
+    label: t?.("profile.cost") ?? "Estimated cost to serve children waiting or affected by a freeze",
+    amountText: money(cost.value),
+    sublabel: cost.vintage ?? undefined,
+  } : null;
+  return card(6, "partial", rows, { callout, citations: sources(cost),
+    missingNotes: [missing("costGap", "Estimating the fiscal cost of changing these cutoffs statewide is outside this model.")] });
 }
 
 export function buildStateProfileViewModel(input: {
@@ -269,14 +302,23 @@ export function buildStateProfileViewModel(input: {
   const supplied = input.empirical === undefined ? stateEmpiricalFor(code) : input.empirical;
   const empirical = supplied?.state === code ? supplied : null;
   const reach = empirical?.reach.cells[familyId] ?? null;
-  const familySize = householdSize(archetypeById(familyId));
+  const family = archetypeById(familyId);
+  const familySize = householdSize(family);
+  const spousePay = archetypeSpousePay(family);
   const fplAnnual = fpl2026(code, familySize);
   if (!points.length || !(step > 0)) throw new RangeError("A profile needs a nonempty pay range with a positive step");
   const at = (pay: number) => {
     const index = Math.round((pay - points[0].earnings) / step);
     return points[Math.max(0, Math.min(points.length - 1, index))];
   };
-  const lo = at(fplAnnual), hi = at(2 * fplAnnual);
+  const road = 2 * fplAnnual - spousePay >= points[0].earnings
+    ? povertyRoad(
+      { state: code, married: family.married, childAges: family.childAges, spouseAnnualEarnings: spousePay },
+      points as CurvePoint[],
+    )
+    : null;
+  const lo = road ? at(road.lo) : at(Math.max(points[0].earnings, fplAnnual - spousePay));
+  const hi = road ? at(road.hi) : at(Math.max(points[0].earnings, 2 * fplAnnual - spousePay));
   const lineAnnual = lo.earnings, twiceAnnual = hi.earnings;
   const kept = (p: CurvePoint) => perMonth(p.netIncome);
   const gain = monthlyDelta(lo.netIncome, hi.netIncome), extra = monthlyDelta(lineAnnual, twiceAnnual);
@@ -295,7 +337,7 @@ export function buildStateProfileViewModel(input: {
     : t?.("places.noChange");
   const rise = { from: money(lineAnnual), to: money(twiceAnnual), change: localizedChange ?? change };
   const household = `a household of ${familySize} in ${countyName}`;
-  const nearPovertyLine = Math.abs(lineAnnual - fplAnnual) <= step / 2;
+  const nearPovertyLine = Math.abs(lineAnnual + spousePay - fplAnnual) <= step / 2;
   const startingPay = nearPovertyLine ? "Near the poverty line" : `At ${money(lineAnnual)} a year`;
   const start = (nearPovertyLine ? t?.("profile.near") : t?.("profile.at", { pay: money(lineAnnual) })) ?? startingPay;
   const lead: StateProfileViewModel["lead"] = {
@@ -312,20 +354,22 @@ export function buildStateProfileViewModel(input: {
       params: { dir: share < 0 ? "loss" : "gain", amount: formatOfADollar(Math.abs(share)) },
       fallback: `For each extra dollar of pay, the family ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))}.` }),
   };
-  const samples = [...new Set([lo, at(1.5 * fplAnnual), hi])];
+  const samples = [...new Set([lo, at(Math.max(points[0].earnings, 1.5 * fplAnnual - spousePay)), hi])];
   const high = Math.max(1, monthlyRent, ...samples.map(kept));
   const afterRent = kept(lo) - monthlyRent;
   const enough = card(0, "partial", samples.map(p => {
-    const rent = Math.max(0, Math.min(kept(p), monthlyRent));
+    const keptNow = Math.max(0, kept(p));
+    const rent = Math.min(keptNow, monthlyRent);
     const segments = [...bar(rent, high, "muted")];
-    if (kept(p) > rent) segments.push([100 * rent / high, 100 * kept(p) / high, "good"]);
+    if (keptNow > rent) segments.push([100 * rent / high, 100 * keptNow / high, "good"]);
+    else if (keptNow < monthlyRent) segments.push([100 * keptNow / high, 100 * monthlyRent / high, "drop"]);
     return { label: money(p.earnings), amountText: money(kept(p) - monthlyRent), segments };
   }), {
     answer: { key: afterRent >= 0 ? "profile.left" : "profile.short", params: { start, amount: money(Math.abs(afterRent)) },
       fallback: afterRent >= 0 ? `${startingPay}, the family has ${money(afterRent)} left each month after rent.`
       : `${startingPay}, the family falls ${money(-afterRent)} short of rent each month.` },
     notes: [],
-    missingNotes: [missing("budget", "A local budget for food, transportation and other needs.")],
+    missingNotes: [missing("budget", "Compares cash after rent only. Does not include food, transportation or other living costs.")],
   });
   const breakdown = kinds.map(k => ({ k, amount: perMonth(help(lo, k)) })).filter(h => h.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = breakdown.reduce((n, h) => n + h.amount, 0);
@@ -341,7 +385,7 @@ export function buildStateProfileViewModel(input: {
   const changes = kinds.map(k => ({ label: helpLabel(k, t), change: monthlyDelta(help(lo, k), help(hi, k)) }));
   changes.push({ label: t?.("receipt.rows.medicalOOP") ?? "Health premiums", change: monthlyDelta(hi.medicalOOP, lo.medicalOOP) },
     { label: t?.("receipt.rows.childcareBill") ?? "Child care bill", change: monthlyDelta(hi.childcareBill ?? 0, lo.childcareBill ?? 0) });
-  changes.push({ label: t?.("profile.rounding") ?? "Taxes and rounding", change: gain - extra - changes.reduce((sum, m) => sum + m.change, 0) });
+  changes.push({ label: t?.("profile.rounding") ?? "Taxes and other", change: gain - extra - changes.reduce((sum, m) => sum + m.change, 0) });
   const climbRows = [{ label: t?.("profile.extra") ?? "Extra pay", change: extra }, ...changes.filter(m => m.change).sort((a, b) => a.change - b.change),
     { label: t?.("profile.netChange") ?? "Change in money kept", change: gain }];
   const climb = share === null ? card(2, "not_yet", [], { answer: noComparison }) : card(2, "known", climbRows.map(({ label, change }, i) => ({
@@ -358,7 +402,7 @@ export function buildStateProfileViewModel(input: {
     ? { key: "profile.drops", params: { n: drops.length }, fallback: `The family loses at least $100 a month at ${drops.length} ${drops.length === 1 ? "point" : "points"} as pay rises.` }
     : { key: "profile.noDrops", fallback: "The family never loses $100 or more a month in a single pay increase shown here." } });
   return {
-    code, stateName: name, countyName, familyId, familySize, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, ccdfModelStatus,
+    code, stateName: name, countyName, familyId, familySize, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, ccdfModelStatus,
     reach, lead, figure: figureFor(curve, marked, t),
     questions: [enough, adds, climb, ends, participation(code, empirical, t), reachCard(curve, familyId, reach, empirical, t), decisions(curve, empirical, t)],
     provenance: { rulesDate: rulesMeta.date, modelVersion: rulesMeta.version, reachVintage: reach?.vintage ?? null },

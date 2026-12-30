@@ -9,15 +9,20 @@ const profile = (code: string, familyId = "single-2") => buildStateProfileViewMo
   empirical: stateEmpiricalFor(code), rulesMeta,
 });
 
-it("uses the 2026 guideline for each household and the actual endpoint, including Alaska and Hawaii", () => {
+it("uses the 2026 guideline and family-earnings road for each household, including dual earners and Alaska/Hawaii", () => {
   for (const [code, exact] of [["AK", 34150], ["HI", 31420], ["CO", 27320]] as const) {
     const vm = profile(code);
     expect(vm.fplAnnual).toBe(exact);
     expect(vm.lineAnnual).toBe(Math.round(exact / 1000) * 1000);
-    expect(vm.twiceAnnual).toBe(Math.round(2 * exact / 1000) * 1000);
+    expect(vm.twiceAnnual).toBe(Math.ceil(2 * exact / 1000) * 1000 + 1000);
     expect(vm.figure.keptSeries.at(-1)!.annualPay).toBe(vm.axisTop);
     if (code !== "CO") expect(vm.axisTop).toBeGreaterThan(150000);
   }
+  // Dual-earner household subtracts the fixed $15,080 spouse pay from the 2026 4-person poverty line ($33,000).
+  const dual = profile("CO", "married-dual-2");
+  expect(dual.spousePay).toBe(15080);
+  expect(dual.lineAnnual).toBe(18000);
+  expect(dual.twiceAnnual).toBe(52000);
 });
 
 it("reports known IRS and USDA figures, isolates Colorado's child care observations and keeps earnings margins on earnings", () => {
@@ -35,9 +40,12 @@ it("reports known IRS and USDA figures, isolates Colorado's child care observati
       expect(evidence).toContain("14,517");
       expect(evidence).toContain("20,099");
       expect(evidence).toContain("117,000,000");
+      expect(decisions.callout?.amountText).toBe("$117,000,000");
+      expect(decisions.rows.some(r => r.amountText === "$117,000,000")).toBe(false);
       expect(participation.rows[2].badgeText).toBe("Partly");
     } else {
       expect(evidence).not.toMatch(/14,517|20,099|117,000,000|Colorado|CCCAP|colorado\.gov/);
+      expect(decisions.callout).toBeNull();
       expect(participation.rows[2].badgeText).toBe("Not yet");
     }
     expect(vm.reach).toEqual(data.reach.cells["single-2"]);
@@ -60,7 +68,7 @@ it("preserves exactly three suppressed Census cells with no invented count, acro
     expect(vm.fplAnnual).toBe(fpl2026(code, 1 + Number(a.married) + a.childAges.length));
     if (reachCell(code, a.id) === null) {
       suppressed.push(code + "/" + a.id);
-      expect(q).toMatchObject({ status: "not_yet", badgeText: "Not yet", rows: [], answer: null });
+      expect(q).toMatchObject({ status: "not_yet", badgeKey: "sampleTooSmall", badgeText: "Sample too small", rows: [], answer: null });
       expect(q.missingNotes[0].key).toBe("profile.suppressedCell");
       expect(vm.reach).toMatchObject({ status: "suppressed", households: null, n: null, medianEarnings: null, medianBounds90: null });
     } else {

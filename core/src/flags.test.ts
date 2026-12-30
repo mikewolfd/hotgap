@@ -1,6 +1,9 @@
 import { parseArgs } from "node:util";
 import { describe, expect, it } from "vitest";
+import { evaluateCurve } from "./evaluate.js";
 import { flagsFromSearchParams, HOUSEHOLD_FLAGS, rawAnswersFromFlags, searchParamsFromFlags } from "./flags.js";
+import { point } from "./testing.js";
+import { buildPEPayload } from "./translate.js";
 import { validateAnswers } from "./validate.js";
 
 describe("rawAnswersFromFlags", () => {
@@ -34,9 +37,24 @@ describe("flags ⇄ URL query", () => {
     const q = searchParamsFromFlags(values);
     expect(q.toString()).toBe("heavy-hours=48&medicare-stop=1&continue-anyway=1&ccdf-enrolled=1");
     expect(flagsFromSearchParams(q)).toEqual(values);
-    expect(rawAnswersFromFlags(values)).toEqual({ ...rawAnswersFromFlags({}), ccdfEnrolled: true });
+    expect(rawAnswersFromFlags(values)).toEqual({ ...rawAnswersFromFlags({}), ccdfEnrolled: true, excludeMedicareSsi: true });
     expect(rawAnswersFromFlags({ "childcare-subsidy": true })).not.toHaveProperty("ccdfEnrolled");
+    expect(rawAnswersFromFlags({ "medicare-stop": true })).not.toHaveProperty("excludeMedicareSsi");
     expect(flagsFromSearchParams(new URLSearchParams("heavy-hours=&medicare-stop=0&continue-anyway=false&ccdf-enrolled=0"))).toEqual({});
+
+    // Bypassing the Medicare/SSI stop screen must actually exclude SSI & Medicare Part B.
+    const bypassed = validateAnswers(rawAnswersFromFlags({
+      state: "CO", earnings: "30000", disabled: true, ssdi: "1000", "medicare-stop": true, "continue-anyway": true,
+    }));
+    expect(bypassed.ok).toBe(true);
+    if (bypassed.ok) {
+      const payload = buildPEPayload(bypassed.value).household as { people: { you: Record<string, unknown> } };
+      expect(payload.people.you.is_disabled).toEqual({ "2026": true });
+      expect(payload.people.you.is_ssi_disabled).toBeUndefined();
+      const ev = evaluateCurve(bypassed.value, { year: "2026", currentEarnings: 30000, points: [point(0, 20000, { medicalOOP: 1200 }), point(30000, 35000, { medicalOOP: 1200 })] }, "live");
+      // Without applyMedicare, medicalOOP stays 1200 rather than being replaced by Medicare Part B ($2,434.80).
+      expect(ev.curve.points[1].medicalOOP).toBe(1200);
+    }
   });
   it("round-trips, writing only what was said", () => {
     const flags = flagsFromSearchParams(new URLSearchParams("zip=94110&kids=3%2C7&pay=30000&unit=year&married&housing=1&disabled=0&rent="));

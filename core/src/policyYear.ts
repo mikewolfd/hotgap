@@ -24,13 +24,11 @@ export const SGA_ANNUAL = SGA_MONTHLY * 12; // $20,280
 // (48 contiguous 1/2/3 = 15,650 / 21,150 / 26,650; AK 19,550 / 26,430 / 33,310;
 // HI 17,990 / 24,320 / 30,650 — each an arithmetic ladder, hence base+increment.)
 /**
- * The year of the HHS guideline the road out of poverty (road.ts) and the
- * marketplace are set by — 2025, although the rules are 2026's (above). Any
- * page that prints a poverty-line figure names this vintage, never `YEAR`:
- * "$26,650 for a family of three" is the 2025 guideline, and calling it the
- * 2026 poverty line is the wrong citation (policy-data review R10).
+ * The year of the HHS guideline the road out of poverty (road.ts) and state
+ * profiles are set by — 2026 (91 FR 1798). Marketplace ACA calculations still
+ * use `fpl2025` per 26 CFR 1.36B-1(h) (above).
  */
-export const FPL_GUIDELINE_YEAR = "2025";
+export const FPL_GUIDELINE_YEAR = "2026";
 
 export const FPL_2025 = {
   contiguous: { base: 15_650, perPerson: 5_500 },
