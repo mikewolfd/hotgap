@@ -392,7 +392,7 @@
     },
     "reports": {
       "title": "Who to tell about the raise",
-      "federalFloorNote": "Federal baseline rule; ask your local office to confirm state deadlines.",
+      "federalFloorNote": "Where state deadlines are not listed, federal baseline rules are shown; ask your local office to confirm.",
       "askPrompt": "Not sure? Call and ask: \"{question}\"",
       "callOffice": "Call {office}",
       "call211": "Call 211 for free local help",

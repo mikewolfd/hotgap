@@ -29,7 +29,7 @@ export function renderHouseholdSummary(s: SetupState, t = bmT): string {
   const ages = s.childAges.filter(age => age !== null).map(String);
   return esc([
     placeName(s), t(s.married ? "setup.twoAdults" : "setup.oneAdult"),
-    ages.length && `${t("setup.kidsCountLabel")}: ${shortList(ages)}`,
+    ages.length && t("places.children", { n: ages.length, ages: shortList(ages) }),
     s.payAmount && payInUnit(Number(s.payAmount), s.payUnit),
     s.payUnit === "hour" && `${s.hoursPerWeek ?? DEFAULT_HOURS}h`,
   ].filter(Boolean).join(", "));
@@ -44,6 +44,18 @@ function countyOptions(state: string): Option[] {
 export function estimatedCare(s: SetupState, defaults?: StateDefaults | null): number | null {
   if (!defaults || s.childAges.some(age => age === null || !Number.isInteger(age) || age < 0 || age > 17)) return null;
   return s.childAges.reduce<number>((sum, age) => sum + childcareMonthlyFor(defaults, age!), 0);
+}
+
+export function hasBasis(
+  key: "hours" | "rent" | "childcare",
+  s: SetupState,
+  provenance: SetupProvenance,
+  defaults?: StateDefaults | null,
+): boolean {
+  const entry = provenance[key];
+  if (entry.tag === "entered") return true;
+  if (!entry.basis) return false;
+  return key !== "childcare" || estimatedCare(s, defaults) !== null;
 }
 
 export function renderBasis({ tag, basis }: ProvenanceEntry, t = bmT, text = ""): string {
@@ -79,8 +91,12 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   };
   const check = (id: string, key: keyof SetupState, title: string, index?: number) =>
     `<label class="bm-choice"><input class="bm-choice__input" id="setup-${id}" type="checkbox" name="${key}"${when(index === undefined ? s[key] : s.childDisabled[index], " checked")}>${esc(title)}</label>`;
-  const basis = (key: keyof SetupProvenance, text = "") =>
-    `<p class="bm-caption" id="basis-${key}">${renderBasis(provenance[key], t, text)}</p>`;
+  const basis = (key: keyof SetupProvenance, text = "") => {
+    const show = key === "hours" || key === "rent" || key === "childcare"
+      ? hasBasis(key, s, provenance, defaults)
+      : true;
+    return `<p class="bm-caption" id="basis-${key}"${when(!show, " hidden")}>${show ? renderBasis(provenance[key], t, text) : ""}</p>`;
+  };
   const question = (n: number, body: string) => {
     const title = `<h3 class="bm-card__title">${esc(copy(`q${n}Title`))}</h3>`;
     return n === 3 || n === 5
@@ -115,7 +131,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   ) + basis("hours") + when(hourly, caption(copy("heavyHoursHint"))) : ""));
   const local = (key: string, program: string) => t("setup." + key, { name: localProgramName(s.state || "US", program, lang) });
   const helpError = fieldError("confirmedCurrentHelp", "help");
-  const help = question(5, caption(copy("q5Hint")) + `<div class="bm-row" role="group" aria-label="${esc(copy("q5Title"))}"${helpError.attrs}>` +
+  const help = question(5, caption(copy("q5Hint")) + `<div class="bm-row calc-setup__checks" role="group" aria-label="${esc(copy("q5Title"))}"${helpError.attrs}>` +
     check("gets-snap", "getsSnap", local("helpSnap", "snap")) +
     check("gets-childcare", "getsChildcareSubsidy", local("helpChildcare", "childcare")) +
     check("gets-medicaid", "getsMedicaid", local("helpMedicaid", "medicaid")) +

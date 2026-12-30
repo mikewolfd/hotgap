@@ -53,7 +53,10 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 .calc-welcome + .calc-setup .bm-page-title { font-size: var(--bm-size-title); }
 .calc-setup__intro { margin: var(--bm-space-1) 0 var(--bm-space-4); }
 .calc-setup__cards, .calc-setup__drawer { margin-bottom: var(--bm-space-4); }
-.calc-setup__cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22em), 1fr)); }
+.calc-setup__cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22em), 1fr)); align-items: start; }
+.calc-setup__checks { flex-direction: column; align-items: flex-start; }
+.calc-setup .bm-field:has(#setup-zip) { flex: 0 1 7.5em; }
+.calc-setup .bm-field:has(#setup-state) { flex: 1 1 11em; }
 .calc-setup .bm-choice { padding-block: var(--bm-space-1); }
 .calc-setup .bm-field__input { min-width: var(--bm-hit); }
 .calc-setup .bm-field { min-width: 0; }

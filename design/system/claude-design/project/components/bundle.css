@@ -250,6 +250,7 @@
   justify-content: center;
   padding: 0 var(--bm-space-4);
   border-radius: var(--bm-radius-control);
+  text-decoration: none;
 }
 
 .bm-button--explained {
@@ -405,6 +406,7 @@
 /* The browser's own arrow sits hard against the edge. This is the same one, in the right place. */
 select.bm-field__input {
   appearance: none;
+  align-items: center;
   padding-right: var(--bm-space-6);
   background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(-45deg, transparent 50%, currentcolor 50%);
   background-position:
@@ -412,6 +414,14 @@ select.bm-field__input {
     right 12px center;
   background-repeat: no-repeat;
   background-size: 5px 5px;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+select.bm-field__input::picker-icon {
+  display: none;
 }
 
 :is(.bm-field__input[aria-invalid="true"], .bm-pill-input:has([aria-invalid="true"])) {

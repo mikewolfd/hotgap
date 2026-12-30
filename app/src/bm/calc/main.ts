@@ -21,7 +21,7 @@ import {
   type CalcSurface, type ComparePick, type SetupState, type SetupValidationError, type VerdictFacts,
 } from "../model/index.js";
 import { renderHandout } from "./handout.js";
-import { estimatedCare, renderBasis, renderHouseholdSummary, renderSetupSection } from "./setupView.js";
+import { estimatedCare, hasBasis, renderBasis, renderHouseholdSummary, renderSetupSection } from "./setupView.js";
 import { renderCalculatorMain, renderCompareStrip, renderErrorState, renderLoadingState, renderStopCard } from "./views.js";
 
 export interface MountCalcOptions {
@@ -232,7 +232,17 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     }
     watchScrollEdges();
     const row = byId("pay-row");
-    if (row) row.scrollLeft = scroll;
+    if (row) {
+      row.scrollLeft = scroll;
+      const active = row.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (active) {
+        const pad = 32;
+        const left = active.offsetLeft - row.offsetLeft;
+        const right = left + active.offsetWidth;
+        if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
+        else if (left < row.scrollLeft + 4) row.scrollLeft = Math.max(0, left - 4);
+      }
+    }
     let target = id ? byId(id) : null;
     if (!target && id === "pin") target = byId("clear-pins") ?? main;
     if (!target && id === "clear-pins") target = byId("pin") ?? main;
@@ -354,16 +364,24 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const typing = el instanceof HTMLInputElement && el.type === "text";
     if (typing && !["zip", "payAmount"].includes(el.name)) el.dataset.typed = "";
     // Keep the focused field and the phone keyboard in place while typing.
+    const defaults = defaultsFor(setup.state);
+    const prov = setupProvenance(setup, defaults);
+    const updateBasis = (key: "hours" | "rent" | "childcare") => {
+      const node = byId("basis-" + key);
+      if (!node) return;
+      const show = hasBasis(key, setup, prov, defaults);
+      node.hidden = !show;
+      node.innerHTML = show ? renderBasis(prov[key]) : "";
+    };
     if (el.name === "childAges" && !setup.userEnteredChildcare) {
       const bill = byId("setup-childcare");
-      if (bill instanceof HTMLInputElement) bill.value = String(estimatedCare(setup, defaultsFor(setup.state)) ?? "");
+      if (bill instanceof HTMLInputElement) bill.value = String(estimatedCare(setup, defaults) ?? "");
+      updateBasis("childcare");
     }
     const basis = previous.userEnteredHours !== setup.userEnteredHours ? "hours"
       : previous.userEnteredRent !== setup.userEnteredRent ? "rent"
       : previous.userEnteredChildcare !== setup.userEnteredChildcare ? "childcare" : null;
-    if (basis) {
-      byId("basis-" + basis)!.innerHTML = renderBasis(setupProvenance(setup)[basis]);
-    }
+    if (basis) updateBasis(basis);
     const redraw = el instanceof HTMLSelectElement || el.name === "getsChildcareSubsidy" ||
       el.name === "zip" && (setup.state !== previous.state || el.value.length === 5);
     if (redraw) {

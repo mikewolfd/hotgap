@@ -55,7 +55,12 @@ it("distinguishes estimated rent, care and hours from an explicitly entered zero
   expect(entered).toMatch(/id="setup-rent"[^>]*value="0"/);
   expect(entered).not.toContain("Typical");
   expect(entered.match(/bm-chip--entered/g)).toHaveLength(3);
-  expect(renderHouseholdSummary(s)).toMatch(/El Paso County, Colorado.*0 &amp; 7.*18\.27/);
+  expect(renderHouseholdSummary(s)).toMatch(/El Paso County, Colorado, 1 adult, 2 children aged 0 &amp; 7, \$18\.27 an hour, 40h/);
+  const oneKid = setupFromFlags({ zip: "80203", kids: "3", pay: "20" });
+  expect(renderHouseholdSummary(oneKid)).toBe("Denver County, Colorado, 1 adult, 1 child aged 3, $20.00 an hour, 40h");
+  const blank = render(emptySetup());
+  expect(blank).toContain('id="basis-rent" hidden></p>');
+  expect(blank).not.toMatch(/id="basis-rent"[^>]*>.*Our estimate/);
 });
 
 it("exposes every conditional field, including continuing rules, status years and each child's disability", () => {

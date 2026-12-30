@@ -405,7 +405,7 @@
     },
     "reports": {
       "title": "A quién avisar del aumento",
-      "federalFloorNote": "Esta es la regla federal básica. Confirma los plazos de tu estado con la oficina local.",
+      "federalFloorNote": "Cuando no aparecen plazos estatales, se muestran las reglas federales básicas. Confirma los plazos con la oficina local.",
       "askPrompt": "¿Tienes dudas? Llama y pregunta «{question}»",
       "callOffice": "Llama a {office}",
       "call211": "Llama al 211 para recibir ayuda local gratuita",

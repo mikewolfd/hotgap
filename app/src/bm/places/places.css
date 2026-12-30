@@ -18,6 +18,9 @@
   max-width: 100%;
   min-width: var(--bm-hit);
   min-height: var(--bm-hit);
+}
+
+.places-root :is(a, button, summary) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
