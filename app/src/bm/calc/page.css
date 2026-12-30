@@ -265,7 +265,7 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
   }
   .calc-columns .calc-money-card .bm-table-scroll {
     max-height: none;
-    overflow: clip;
+    overflow: visible;
   }
   .calc-columns .calc-money-card.calc-money-card--scroll-x .bm-table-scroll {
     max-height: min(75vh, 36rem);
@@ -393,10 +393,9 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 
 .calc-result .bm-reports { grid-template-columns: minmax(0, 30%) minmax(0, 1fr); }
 #hours .bm-chart { padding-block: 1em; }
-.calc-result, .calc-result .bm-chart { container-type: inline-size; }
+.calc-result #hours, .calc-result .bm-chart { container-type: inline-size; }
 @container (max-width: 15em) {
-  .calc-result .bm-chart { padding-inline: var(--bm-space-1); }
-  .calc-result #hours .bm-chart { padding-top: 5em; }
+  .calc-result #hours .bm-chart { padding-inline: var(--bm-space-1); padding-top: 5em; }
   .calc-result .bm-chart__drop-labels,
   .calc-result .bm-chart__drop-labels > .bm-chart__drop-label {
     margin-inline: 0;

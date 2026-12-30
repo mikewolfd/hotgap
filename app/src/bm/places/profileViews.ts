@@ -101,8 +101,8 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     <h3 class="bm-card__title">${esc(t("profile.programs"))}</h3><div class="bm-legend">${key}</div>
     <div class="bm-chart__plot places-plot--short">${gridlines(help, money)}
       ${plotSvg(t("profile.stackAt", { pay: money(lineAnnual), amounts: listOf(amounts) }), stack)}</div>
-    ${when(vm.abawdNote, `<p class="bm-caption">${esc(vm.abawdNote ? renderMessage(vm.abawdNote, t) : "")}</p>`)}
     ${payAxis(axisTop, t)}
+    ${when(vm.abawdNote, `<p class="bm-caption">${esc(vm.abawdNote ? renderMessage(vm.abawdNote, t) : "")}</p>`)}
     <h3 class="bm-card__title">${esc(t("profile.health"))}</h3>
     ${coverage.length ? coverageBars(coverage) : `<p>${esc(t("programs.notCovered"))}</p>`}
     <p class="bm-caption">${esc(t(vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids"))} ${esc(heroAssumptions)} ${esc(rulesLine(vm.provenance, t))}</p>
