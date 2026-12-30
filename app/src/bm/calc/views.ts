@@ -18,13 +18,13 @@ export function renderPayPills(facts: VerdictFacts, t = bmT): string {
     `<button type="button" class="bm-pill" id="pay-option-${i}" data-option="${i}" aria-pressed="${active}">${esc(renderMessage(label, t))}<span class="bm-pill__detail">${esc(detail)}</span></button>`);
 }
 
-export function renderCompareStrip(facts: VerdictFacts, opts: { typedValue?: string; typedError?: string; unit?: PayUnit; t?: BmTranslator } = {}): string {
+export function renderCompareStrip(facts: VerdictFacts, opts: { typedValue?: string; typedError?: string; unit?: PayUnit; customActive?: boolean; t?: BmTranslator } = {}): string {
   if (facts.stopped) return "";
-  const { typedValue = "", typedError = "", t = bmT } = opts;
+  const { typedValue = "", typedError = "", customActive = false, t = bmT } = opts;
   const unit = facts.weeks ? "hour" : opts.unit;
   const suffix = !unit || unit === "hour" ? t("compare.perHourShort") : "/" + t("setup.units." + unit);
   const label = unit === "hour" ? t("compare.otherLabel") : t("compare.groupLabel") + " " + suffix;
-  const custom = unit ? `<label class="bm-pill-input">
+  const custom = unit ? `<label class="bm-pill-input${when(customActive && !typedError, " calc-pill-input--active")}">
     <input class="bm-pill-input__input" id="other-pay" inputmode="decimal" aria-label="${esc(label)}"
       placeholder="${esc(t("compare.otherPlaceholder"))}" value="${esc(typedValue)}" aria-describedby="other-pay-error"${when(typedError, ' aria-invalid="true"')}>
     <span class="bm-pill-input__unit">${esc(suffix)}</span></label>` : "";
@@ -47,20 +47,24 @@ export function renderVerdictBand({ headline }: VerdictFacts, t = bmT, separateH
 
 export function renderNotCountedBanner(facts: VerdictFacts, t = bmT, print = false, compact = false): string {
   if (!facts.notCountedBanner) return "";
-  const help = print || compact ? "" : `<span class="calc-not-counted__help">${esc(t("verdict.notCountedHelp"))}
-    <a href="tel:18669687842">${esc(t("stop.wipaShort"))}</a>,
-    <a href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a>,
+  const help = print || compact ? "" : `<span class="calc-not-counted__help"><span>${esc(t("verdict.notCountedHelp"))}</span>
+    <a href="tel:18669687842">${esc(t("stop.wipaShort"))}</a>
+    <a href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a>
     <a href="tel:18007721213">${esc(t("stop.ssaShort"))}</a></span>`;
   return `<div class="calc-not-counted" role="note"><p>${esc(t("verdict.notCounted"))}</p>${help}</div>`;
 }
 
-function officeLinks(office: LocalOfficeResult | null, t: BmTranslator, print = false, primary = false, include211 = false): string {
+function officeLinks(office: LocalOfficeResult | null, t: BmTranslator, print = false, primary = false, include211 = false, compact = false): string {
   const county = office?.countyVerified && office.countyOffice.phone ? office.countyOffice : null;
   const phone = county?.phone ?? "211";
   const label = county ? t("reports.callOffice", { office: county.name }) : t("reports.call211");
   if (print) return `<strong>${esc(label)}${county ? " " + esc(phone) : ""}</strong>`;
   const site = !county && office?.statePortal;
   const extra211 = include211 && county ? `<a class="bm-button bm-button--text" href="tel:211">${esc(t("reports.call211"))}</a>` : "";
+  if (compact) {
+    return `<a class="bm-button bm-button--text" href="tel:${phone.replace(/\D/g, "")}">${esc(label)}${county ? ` (${esc(phone)})` : ""}</a>` +
+      (site && /^https?:\/\//i.test(site.url) ? `<a class="bm-button bm-button--text" href="${esc(site.url)}" rel="noopener noreferrer">${esc(t("reports.stateWebsite", { agency: site.agencyName }))}</a>` : "") + extra211;
+  }
   return `<a class="bm-button bm-button--explained${when(primary, " bm-button--primary")}" href="tel:${phone.replace(/\D/g, "")}">${esc(label)}<span class="bm-button__detail">${esc(phone)}</span></a>` +
     (site && /^https?:\/\//i.test(site.url) ? `<a class="bm-button" href="${esc(site.url)}" rel="noopener noreferrer">${esc(t("reports.stateWebsite", { agency: site.agencyName }))}</a>` : "") + extra211;
 }
@@ -310,15 +314,23 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
       detail = disclosure(print ? "handout-tax-breakdown" : "tax-breakdown", title, table(title, subRows, false));
     }
   }
+  const hasCareCapGap = !print && facts.meta.ccdfMode !== "off" && columns.some(({ snapshot }) => {
+    const bill = Math.abs(snapshot.receipt.lines.find(l => l.id === "childcareBill")?.monthly ?? 0);
+    const care = snapshot.receipt.lines.find(l => l.id === "childcare")?.monthly ?? 0;
+    const pay = (snapshot.receipt.lines.find(l => l.id === "pay")?.monthly ?? 0) +
+      (snapshot.receipt.lines.find(l => l.id === "spousePay")?.monthly ?? 0);
+    return bill > 0 && care > 0 && pay > 0 && (bill - care) > pay * 0.1;
+  });
   const ccdfRuleNote = !print && facts.meta.ccdfMode !== "off" && !facts.ccdfModelGap
     ? footnote(esc(t(facts.meta.ccdfMode === "continuing" ? "receipt.ccdfContinuingNote" : "receipt.ccdfNewNote"))) : "";
+  const ccdfCapNote = hasCareCapGap ? footnote(esc(t("receipt.ccdfCapGapNote"))) : "";
   const roundingNote = !print ? footnote(esc(t("receipt.roundingNote"))) : "";
   const beside = columns.filter(c => c.snapshot.besideDrop);
   const caveat = each(beside, c => {
     const bracket = c.snapshot.besideDrop!;
     return footnote(esc(`${c.label} (${money(bracket.stepFromAnnual)} – ${money(bracket.stepToAnnual)}): ${t("receipt.afterTheDrop")}.`));
   });
-  return table(t("receipt.caption"), rows) + detail + ccdfRuleNote + roundingNote + caveat;
+  return table(t("receipt.caption"), rows) + detail + ccdfRuleNote + ccdfCapNote + roundingNote + caveat;
 }
 
 export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
@@ -342,7 +354,8 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
       : could ? signedMoney(p.monthlyNow) : money(p.monthlyNow);
     const spoken = off ? t(p.isCoverage ? "programs.notCovered" : "programs.nothingNow")
       : could && p.isCoverage ? t("programs.couldNote") : value;
-    // An offer observed only at today's pay is not a known end point.
+    // An offer observed only at today's pay is not a known end point; omit the truncated bar so it never looks like a cliff at Now.
+    const unmappedOffer = could && p.untilKnown === false;
     const end = p.lastsPastAxis ? "→" : could || !to ? "" : tickMoney(p.untilAnnual, "year");
     const variant = off ? " bm-programs__bar--off" : could ? " bm-programs__bar--could" : "";
     const barsHtml = p.segments && p.segments.length > 1
@@ -352,12 +365,15 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
         return `<span class="bm-programs__bar${variant}" style="--to:${segTo};left:${segFrom}%;width:${+(segTo - segFrom).toFixed(2)}%"></span>`;
       })
       : `<span class="bm-programs__bar${variant}" style="--to:${to};left:${from}%;width:${+(to - from).toFixed(2)}%"></span>`;
+    const trackHtml = unmappedOffer
+      ? `<span class="bm-programs__track calc-programs__track--unmapped" aria-hidden="true"><span class="calc-programs__unmapped">${esc(t("programs.couldNoCutoff"))}</span></span>`
+      : `<span class="bm-programs__track" aria-hidden="true">
+        ${barsHtml}
+        <span class="bm-programs__end${when(p.endsInDrop, " bm-programs__end--drop")}${when(after > 0, " calc-programs__end--after")}" style="--to:${to};--after:${after}">${esc(end)}</span>
+        <span class="bm-programs__now" style="--x:${now}"></span>${when(cmp !== null && Math.abs(cmp - now) >= 1, `<span class="calc-programs__compare" style="--x:${cmp}"></span>`)}</span>`;
     return `<li class="bm-programs__item">
       <span class="bm-programs__name">${esc(p.displayName)}<span class="bm-programs__note">${esc(note)}</span></span>
-      <span class="bm-programs__track" aria-hidden="true">
-        ${barsHtml}
-        <span class="bm-programs__end${when(p.endsInDrop, " bm-programs__end--drop")}" style="--to:${to};--after:${after}">${esc(end)}</span>
-        <span class="bm-programs__now" style="--x:${now}"></span>${when(cmp !== null && Math.abs(cmp - now) >= 1, `<span class="calc-programs__compare" style="--x:${cmp}"></span>`)}</span>
+      ${trackHtml}
       <span class="bm-programs__value${when(off, " bm-programs__value--none")}">${twice(value, spoken)}</span></li>`;
   });
   const legend = [["bm-legend__swatch--on", t("programs.legendOn", { who: who(facts) })],
@@ -407,7 +423,7 @@ export function renderUnclaimedBands(facts: VerdictFacts, opts: { anonymous?: bo
       : renderMessage(offer.detail, t);
     const detail = !anonymous && facts.compared?.isHeavy && offer.detail.key === "unclaimed.detailNow"
       ? t("unclaimed.detailNowHeavy") : detailText;
-    const toggle = !print && facts.surface === "helper" ? `<button class="bm-button" id="toggle-${esc(offer.program)}"
+    const toggle = !print && facts.surface === "helper" ? `<button class="bm-button calc-handout-toggle" id="toggle-${esc(offer.program)}"
       type="button" data-toggle-unclaimed="${esc(offer.program)}" aria-pressed="${offer.onHandout}">${esc(t(offer.onHandout ? "unclaimed.onHandout" : "unclaimed.addToHandout"))}</button>` : "";
     const callHelp = !print && facts.surface === "citizen"
       ? `<a class="bm-button bm-button--text" href="tel:211">${esc(t("unclaimed.check211"))}</a>` : "";
@@ -440,7 +456,7 @@ export function renderCcdfGapNotice(facts: VerdictFacts, t = bmT, print = false,
   const ask = facts.compared ? `<p class="bm-caption">${esc(t(askKey, { question: t("programs.ccdfModelGapQuestion") }))}</p>` : "";
   const cls = prominent ? "calc-not-counted calc-gap-banner" : "bm-notice";
   return `<div class="${cls}" role="note"><h2 class="bm-card__title">${esc(gap.programName)}</h2>
-    <p>${esc(renderMessage(gap.message, t))}</p>${ask}<div class="bm-row">${officeLinks(facts.office, t, false, false, true)}</div></div>`;
+    <p>${esc(renderMessage(gap.message, t))}</p>${ask}<div class="bm-row">${officeLinks(facts.office, t, false, false, true, prominent)}</div></div>`;
 }
 
 export function renderHowItsMade(facts: VerdictFacts, t = bmT): string {
@@ -485,7 +501,9 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     ["share", t("share.title"), renderShareButtons(t)],
   ];
   const extras = each(panels, ([id, title, body]) => disclosure(id, title, body));
-  const bestUnder40 = facts.weeks?.bestUnder40;
+  const avoidsPoint = facts.weeks?.avoidsDropHours != null
+    ? facts.weeks.points.find(p => p.hours === facts.weeks!.avoidsDropHours) ?? null
+    : null;
   const heavySafe = facts.compared?.isHeavy && facts.weeks
     ? (() => {
       const below = facts.weeks.points.filter(p => p.hours < facts.compared!.snapshot.hoursPerWeek);
@@ -494,19 +512,26 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
       return best.keepsMonthly - facts.compared!.snapshot.receipt.keptMonthly >= 150 ? best : null;
     })()
     : null;
-  const escapePoint = facts.compared?.isHeavy ? heavySafe : bestUnder40;
+  const escapePoint = facts.compared?.isHeavy ? heavySafe : avoidsPoint;
   const escapePay = facts.compared?.isHeavy ? facts.compareOptions[0].detail : facts.compared?.label ?? "";
   const compareUpper = facts.compared?.snapshot.besideDrop?.stepToAnnual ?? facts.compared?.snapshot.annualPay ?? 0;
   const gapHitsChildcare = !!facts.ccdfModelGap?.enrolled && !!facts.compared &&
     facts.drops.some(d => d.isAhead && d.isChildcare && d.toAnnual <= compareUpper);
   const prominentGap = gapHitsChildcare ? renderCcdfGapNotice(facts, t, false, true) : "";
   const verdict = renderNotCountedBanner(facts, t) + prominentGap + renderVerdictBand(facts, t, heavyOvertime);
+  const heavyBetter = facts.compared?.isHeavy ? facts.weeks?.heavyBetterPoint ?? null : null;
+  const hasFixedCare = (facts.now.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
   const escapeStrip = !gapHitsChildcare && facts.compared && facts.headline.tone === "bad" && escapePoint &&
     (escapePoint.keepsMonthly >= facts.now.receipt.keptMonthly ||
       escapePoint.keepsMonthly - facts.compared.snapshot.receipt.keptMonthly >= 150)
     ? `<div class="calc-escape-strip" role="note"><span>${esc(t("verdict.hoursEscape", {
         who: who(facts), hours: escapePoint.hours, pay: escapePay, kept: money(escapePoint.keepsMonthly),
         nowKept: money(facts.compared.snapshot.receipt.keptMonthly), nowHours: facts.compared.snapshot.hoursPerWeek,
+      }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>`
+    : !gapHitsChildcare && facts.compared?.isHeavy && heavyBetter
+    ? `<div class="calc-escape-strip calc-escape-strip--calm" role="note"><span>${esc(t("verdict.hoursEscapeHeavyBetter", {
+        hours: heavyBetter.hours, kept: money(heavyBetter.keepsMonthly), nowHours: facts.compared.snapshot.hoursPerWeek,
+        hasCare: hasFixedCare ? "yes" : "no",
       }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>`
     : !gapHitsChildcare && facts.compared?.isHeavy && facts.compared.combinedDeltaMonthly < 0 && facts.weeks
     ? `<div class="calc-escape-strip" role="note"><span>${esc(t("verdict.hoursEscapePlateau"))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>` : "";
@@ -539,7 +564,7 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     const foldOffers = !facts.compared && used + words(offers) > 120;
     const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap && !gapHitsChildcare ? gap : "");
     const dropsBody = drops || `<p>${esc(t("verdict.noDropsAhead", { axisTop: money(facts.axisTop) }))}</p>`;
-    const gapAboveChart = !!facts.compared && !!warning;
+    const gapAboveChart = !!facts.compared && !!warning && !!facts.ccdfModelGap?.enrolled;
     return `<div class="bm-page__main calc-narrow">${verdictBlock}${gapAboveChart ? warning : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${chart}${foldOffers ? "" : offers}${gapAboveChart ? "" : warning}
       <div>${disclosure("money", moneyTitle, moneyBody, { open: !!facts.compared })}${reporting ? `</div>${reporting}<div>` : ""}${disclosure("drops", dropsTitle, dropsBody)}
         ${extras}</div></div>`;
@@ -556,7 +581,7 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     </section>`;
   return `<div class="bm-page__main">${verdict}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${printBar}
     <div class="calc-columns">
-      <div class="bm-stack">${chart}${card(t("receipt.titleHelper"), table, { actionsHtml })}${reporting}</div>
+      <div class="bm-stack">${chart}${card(t("receipt.titleHelper"), table, { actionsHtml, className: "calc-money-card" })}${reporting}</div>
       <div class="bm-stack">${renderProgramBars(facts, t)}${offers}${gapHitsChildcare ? "" : gap}
         ${drops ? card(t("drops.title"), `<div class="bm-card__body">${drops}</div>`) : ""}${waitlists}</div>
     </div><div>${extras}</div></div>`;

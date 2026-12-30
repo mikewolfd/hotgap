@@ -166,6 +166,59 @@
   grid-template-columns: 9em minmax(0, 1fr) 5em 4.5em;
 }
 
+.places-gains-axes {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin-bottom: var(--bm-space-1);
+}
+
+.places-gains-axis {
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr) 5em 4.5em;
+  align-items: center;
+  color: var(--bm-text-muted);
+  font-family: var(--font-bm-mono);
+  font-size: var(--bm-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.places-gains-axis--second {
+  display: none;
+}
+
+.places-gains-axis__track {
+  position: relative;
+  height: 1.3em;
+  margin-inline: 0.4em;
+}
+
+.places-gains-axis__tick {
+  position: absolute;
+  top: 0;
+  left: calc(var(--x) * 1%);
+  translate: -50% 0;
+}
+
+.places-gains__guide {
+  position: absolute;
+  top: -0.45em;
+  bottom: -0.45em;
+  left: calc(var(--x) * 1%);
+  border-left: 1px solid var(--bm-line-soft);
+  pointer-events: none;
+}
+
+@container (min-width: 50em) {
+  .places-gains-axes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--bm-space-6);
+  }
+
+  .places-gains-axis--second {
+    display: grid;
+  }
+}
+
 .places-root .bm-chart__plot {
   margin-block: var(--bm-space-4);
 }
@@ -315,6 +368,15 @@
   min-width: var(--bm-border-line);
 }
 
+.places-bar-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--bm-ink);
+  z-index: 2;
+}
+
 .places-bar-amount {
   font-family: var(--font-bm-mono);
   font-variant-numeric: tabular-nums;
@@ -389,6 +451,11 @@
   text-align: left;
 }
 
+.places-root .places-brief-top-link {
+  padding-block: 0;
+  font-size: var(--bm-size-figure);
+}
+
 .places-mark {
   display: inline-grid;
   place-items: center;
@@ -438,6 +505,14 @@
   .places-root .bm-gains__row {
     grid-template-columns: minmax(0, 1fr) 5em 4em;
     padding-block: var(--bm-space-1);
+  }
+
+  .places-gains-axis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .places-gains-axis > span:not(.places-gains-axis__track) {
+    display: none;
   }
 
   .places-root .bm-gains__track {

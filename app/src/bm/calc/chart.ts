@@ -43,7 +43,7 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   if (next) {
     const at = x(next.toAnnual);
     const showNet = next.lossPerMonth > 0;
-    const cause = compact && showNet ? "" : capitalize(renderMessage(next.causeText, t)).replace(/ a month$/i, "/mo");
+    const cause = compact && showNet ? "" : capitalize(renderMessage(next.causeText, t)).replace(/ a month$/i, "/mo").replace(/ al mes$/i, "/mes");
     const atPay = next.fromAnnual < next.toAnnual
       ? `${thousands(next.fromAnnual)}–${thousands(next.toAnnual)}/${t("setup.units.year")}`
       : `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
@@ -77,7 +77,9 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     tick = `<span class="bm-chart__tick bm-chart__tick--second-line" style="--x:${x(now.annualPay)}">${esc(thousands(now.annualPay))} = ${esc(t("compare.now"))}</span>`;
   }
 
-  const note = [t("receipt.eachMonthSubtitle"), facts.plateauHint ? renderMessage(facts.plateauHint, t) : ""].filter(Boolean).join(" · ");
+  const hasFixedCare = (now.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
+  const baseSubtitle = t(hasFixedCare ? "receipt.eachMonthSubtitleFixedCare" : "receipt.eachMonthSubtitle");
+  const note = [baseSubtitle, facts.plateauHint ? renderMessage(facts.plateauHint, t) : ""].filter(Boolean).join(" ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2></figcaption>
     ${label}<div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(description, shape)}${pins}</div>

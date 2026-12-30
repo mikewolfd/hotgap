@@ -76,6 +76,7 @@ it("keeps the default citizen answer including summary labels and one offer unde
     expect(visible).not.toContain("Copy blank link");
     expect(visible).not.toContain("waiting lists");
     expect(visible.split(/\s+/).length, visible).toBeLessThanOrEqual(120);
+    if (unclaimed.length) expect(visible).toContain("Help you may not be getting");
     const detailsCount = html.match(/<details /g)?.length ?? 0;
     expect(detailsCount).toBeGreaterThanOrEqual(5);
     expect(detailsCount).toBeLessThanOrEqual(7);

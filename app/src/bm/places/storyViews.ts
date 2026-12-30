@@ -233,6 +233,21 @@ export function raiseScale(rows: StoryViewModel["raise"]["rows"]) {
   return (value: number) => (value - low) / (span || 1);
 }
 
+function raiseScaleTicks(rows: StoryViewModel["raise"]["rows"]): readonly { value: number; pct: number }[] {
+  const amounts = rows.flatMap(r => [r.beforeMonthly, r.afterMonthly]);
+  const low = Math.floor(Math.min(...amounts) / 500) * 500;
+  const high = Math.max(...amounts);
+  const span = high - low;
+  if (span <= 0) return [];
+  const step = span > 3500 ? 2000 : span > 1200 ? 1000 : 500;
+  const ticks: { value: number; pct: number }[] = [];
+  const first = Math.ceil(low / step) * step;
+  for (let v = first; v <= high; v += step) {
+    ticks.push({ value: v, pct: +((v - low) / span * 100).toFixed(2) });
+  }
+  return ticks;
+}
+
 export function centsExample({ moreOnFewerCents: pair }: StoryViewModel["raise"], t = bmT) {
   if (!pair) return "";
   const { better: a, steepest: b } = pair;
@@ -247,6 +262,15 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
   const title = renderMessage(vm.raise.title, t), detail = renderMessage(vm.raise.detail, t);
   const example = centsExample(vm.raise, t);
   const scale = raiseScale(rows);
+  const ticks = raiseScaleTicks(rows);
+  const tickLabel = (v: number) => v % 1000 === 0 ? thousands(v) : money(v);
+  const tickRow = (extraClass = "") => ticks.length
+    ? `<div class="places-gains-axis${extraClass}" aria-hidden="true"><span></span><span class="places-gains-axis__track">${each(ticks, tk =>
+      `<span class="places-gains-axis__tick" style="--x:${tk.pct}">${esc(tickLabel(tk.value))}</span>`)}</span><span></span><span></span></div>`
+    : "";
+  const trackGuides = ticks.length
+    ? ticks.map(tk => `<span class="places-gains__guide" style="--x:${tk.pct}"></span>`).join("")
+    : "";
   const pos = (n: number) => (scale(n) * 100).toFixed(2);
   const pays = Array.from({ length: Math.floor(vm.chartAxisTop / 10_000) }, (_, i) => (i + 1) * 10_000);
   const options = (choices: number[], selected: number) => each(choices, pay =>
@@ -266,8 +290,9 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
       <span><span class="bm-gains__dot"></span> ${esc(t("places.keptAt", { pay: money(from) }))}</span>
       <span><span class="bm-gains__dot bm-gains__dot--after"></span> ${esc(t("places.afterKey", { pay: money(to) }))}</span>
       <span>${esc(t("places.centsKey"))}</span><span class="bm-gains__row--loss"><span class="bm-gains__value">${esc(t("places.red"))}</span> ${esc(t("places.lossKey"))}</span>
-    </p><div class="bm-gains" id="raise-bars" role="img" aria-label="${esc(label)}">${each(rows, r =>
-      `<span class="bm-gains__row${when(r.isLoss, " bm-gains__row--loss")}" data-state="${esc(r.code)}" style="--from:${pos(r.beforeMonthly)};--to:${pos(r.afterMonthly)}"><span>${esc(r.name)}${when(gapCodes.has(r.code), "*")}</span><span class="bm-gains__track"><span class="bm-gains__span"></span><span class="bm-gains__dot"></span><span class="bm-gains__dot bm-gains__dot--after"></span></span><span class="bm-gains__amount">${esc(money(r.afterMonthly))}</span><span class="bm-gains__value">${esc(formatOfADollar(r.shareOfExtraDollar))}</span></span>`)}
+    </p><div class="places-gains-axes" aria-hidden="true">${tickRow()}${tickRow(" places-gains-axis--second")}</div>
+    <div class="bm-gains" id="raise-bars" role="img" aria-label="${esc(label)}">${each(rows, r =>
+      `<span class="bm-gains__row${when(r.isLoss, " bm-gains__row--loss")}" data-state="${esc(r.code)}" style="--from:${pos(r.beforeMonthly)};--to:${pos(r.afterMonthly)}"><span>${esc(r.name)}${when(gapCodes.has(r.code), "*")}</span><span class="bm-gains__track">${trackGuides}<span class="bm-gains__span"></span><span class="bm-gains__dot"></span><span class="bm-gains__dot bm-gains__dot--after"></span></span><span class="bm-gains__amount">${esc(money(r.afterMonthly))}</span><span class="bm-gains__value">${esc(formatOfADollar(r.shareOfExtraDollar))}</span></span>`)}
     </div></div><p class="bm-caption">${esc(t("places.order"))} ${esc(t("method.kept"))}${esc(careAssumeNote)}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p>
     <p><button class="bm-button" id="save-raise" type="button">${esc(t("places.saveRaise"))}</button></p></div></section>`;
 }
@@ -391,7 +416,7 @@ const lineColor = (i: number) => i ? "bm-line-two" : "bm-line-one";
 export function dropSummary(s: StoryStateRecord, t = bmT, includeState = true): string {
   const d = s.biggestDrop;
   if (!d.lossMonthly) return t("places.noDrop", { state: s.name });
-  const cause = d.causeLabel.replace(/ a month$/i, "/mo");
+  const cause = d.causeLabel.replace(/ a month$/i, "/mo").replace(/ al mes$/i, "/mes");
   return includeState
     ? t("places.dropSummary", { state: s.name, pay: thousands(d.toAnnual), cause, loss: signedMoney(-d.lossMonthly) })
     : t("places.dropSummarySingle", { pay: thousands(d.toAnnual), cause, loss: signedMoney(-d.lossMonthly) });
@@ -447,8 +472,14 @@ function stateDetails(vm: StoryViewModel, href: string, t: BmTranslator) {
     const s = vm.shown[0];
     const p = s.points.find(pt => pt.earnings === STORY_COMPARE_PAY);
     if (!p?.childcareBill) return "";
+    const bill = perMonth(p.childcareBill);
+    const care = perMonth(p.programs.childcare ?? 0);
     const oop = perMonth((p.childcareBill ?? 0) - (p.programs.childcare ?? 0));
-    return `<p>${esc(t("places.singleCareAtPay", { pay: money(STORY_COMPARE_PAY), amount: money(oop), state: s.name }))}</p>`;
+    const spousePay = archetypeSpousePay(archetypeById(vm.familyId));
+    const capGap = care > 0 && oop > ((STORY_COMPARE_PAY + spousePay) / 12) * 0.1;
+    return `<p>${esc(t("places.singleCareMarketAtPay", {
+      pay: money(STORY_COMPARE_PAY), amount: money(oop), bill: money(bill), state: s.name, capGap: capGap ? "yes" : "no",
+    }))}</p>`;
   })() : "";
   const notes = singleCareNote + [vm.pairNotes?.whyAheadCare, vm.pairNotes?.changesOverAt?.message].map(m => m ? `<p>${esc(renderMessage(m, t))}</p>` : "").join("");
   const shapes = hasCare(vm.familyId) ? `<ul class="bm-help-shapes" role="list">${each(vm.shown, s => {
@@ -498,6 +529,7 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
     ${vm.mode === "single" ? renderViewTabs(opts.activeView ?? "overview", t) : ""}
     <div class="places-finding"><h1 class="bm-page-title">${esc(renderMessage(vm.finding.title, t))}</h1>
       <p class="places-summary">${esc(renderMessage(vm.finding.detail, t))}</p>
-      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(vm.mode === "single", ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p>${lag}</div>
+      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(vm.mode === "single", ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p>
+      ${when(vm.mode === "single" && vm.shown[0], `<p class="places-no-print"><button type="button" class="bm-button bm-button--text places-brief-link places-brief-top-link" data-open-profile="1">${esc(t("places.seeFullBriefTop", { state: vm.shown[0]?.name ?? "" }))}</button></p>`)}${lag}</div>
     ${pages}${take}<div>${tables}${method}</div>${tryItBand(opts.tryItHref, t)}</div>`;
 }

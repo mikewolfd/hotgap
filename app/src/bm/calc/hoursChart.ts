@@ -57,9 +57,10 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
       ${when(lastHours > firstHours, `<span class="bm-chart__tick" style="--x:100">${esc(lastHours)}h</span>`)}
       <span class="bm-chart__tick bm-chart__tick--second-line" style="--x:50">${esc(hoursLabel)}</span>
     </div></figure>
+    ${when(hasCutoffRow, `<p class="bm-caption">${esc(t("hours.cutoffNote"))}</p>`)}
     <div class="bm-table-scroll"${scrollRegion(caption)}><table class="bm-table">
       <caption class="bm-sr-only">${esc(caption)}</caption>
       <thead><tr><th scope="col">${esc(hoursLabel)}</th><th scope="col">${esc(kept)}</th></tr></thead>
       <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${esc(rowSuffix(p))}</th><td>${esc(figures(p))}</td></tr>`)}</tbody>
-    </table></div>${when(hasCutoffRow, `<p class="bm-caption">${esc(t("hours.cutoffNote"))}</p>`)}`;
+    </table></div>`;
 }

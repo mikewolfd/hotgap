@@ -5,7 +5,7 @@ import {
   type ProfileQuestionCard, type StateProfileViewModel,
 } from "../model/index.js";
 import { dropLine, each, esc, gridlines, linePath, moneyScale, onScale, plotSvg, scrollRegion, when } from "../shared/html.js";
-import { familyLabel, hasCare, modelGap, payAxis, renderTakeAway, renderViewTabs, rulesLine, thousands, tryItBand } from "./storyViews.js";
+import { assumptions, familyLabel, hasCare, modelGap, payAxis, renderTakeAway, renderViewTabs, rulesLine, thousands, tryItBand } from "./storyViews.js";
 
 const chips = { known: "bm-chip--known", partial: "bm-chip--partial", not_yet: "bm-chip--unknown" };
 
@@ -23,11 +23,13 @@ function bars(rows: readonly ProfileBarRow[], t: BmTranslator, isDc = false): st
   return `<div class="places-bars">${each(rows, row => {
     const segments = each(row.segments, ([start, end, tone]) =>
       `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--places-tone-${tone})"></span>`);
+    const marker = row.marker !== undefined
+      ? `<span class="places-bar-mark" style="left:${row.marker}%"></span>` : "";
     const badge = row.status ? chip(row.status, t, undefined, isDc) : "";
     const sublabel = row.sublabel ? formatVintage(row.sublabel) : "";
     return `<div class="places-bar-row${when(row.strong, " places-bar-row--strong")}">
       <span>${esc(row.label)} ${badge}${when(sublabel, `<small>${esc(sublabel)}</small>`)}</span>
-      <span aria-hidden="true"${when(segments, ' class="places-bar-track"')}>${segments}</span>
+      <span aria-hidden="true"${when(segments, ' class="places-bar-track"')}>${segments}${marker}</span>
       <span class="places-bar-amount">${row.status === "not_yet" ? "" : esc(row.amountText)}</span></div>`;
   })}</div>`;
 }
@@ -66,7 +68,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   const keptLabel = keptSeries.filter(p => p.annualPay === lineAnnual || p.annualPay === twiceAnnual)
     .map(p => t("profile.keptAt", { amount: money(p.monthly), pay: money(p.annualPay) })).join(". ");
   const layers = stackedHelp.filter(layer => layer.series.some(p => p.top > p.bottom));
-  const help = moneyScale(layers.flatMap(layer => layer.series.map(p => p.top)));
+  const help = moneyScale(layers.flatMap(layer => layer.series.map(p => p.top)), 0, 0);
   const stack = each(layers, ({ kind, series }) => {
     const upper = linePath(series.map(p => [x(p.annualPay), help.yOf(p.top)]));
     const lower = linePath([...series].reverse().map(p => [x(p.annualPay), help.yOf(p.bottom)]));
@@ -79,25 +81,31 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     return `${t("profile." + kind)} ${money(p.top - p.bottom)}`;
   });
   const coverage: ProfileBarRow[] = coverageRanges.map(r => ({
-    label: r.label, sublabel: t("profile.span", { from: money(r.fromAnnual), to: money(r.toAnnual) + (r.lastsPastAxis ? "+" : "") }),
-    segments: [[x(r.fromAnnual), x(r.toAnnual), "muted"]], amountText: thousands(r.toAnnual) + (r.lastsPastAxis ? "+" : ""),
+    label: r.label,
+    segments: [[x(r.fromAnnual), x(r.toAnnual), "muted"]],
+    amountText: `${thousands(r.fromAnnual)}–${thousands(r.toAnnual)}${r.lastsPastAxis ? "+" : ""}`,
   }));
   const bandCaption = spousePay > 0
     ? t("profile.bandDual", { line: money(fplAnnual), spouse: money(spousePay), from: money(lineAnnual), to: money(twiceAnnual) })
     : t("profile.band", { line: money(fplAnnual), from: money(lineAnnual), to: money(twiceAnnual) });
+  const heroAssumptions = [
+    assumptions(vm.familyId, vm.ccdfModelStatus, t),
+    vm.hasCareCapGap ? t("places.careCapNote") : "",
+  ].filter(Boolean).join(" ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept", { who: vm.hasKids ? "family" : "household" }))}</h2>
-      <p class="bm-chart__key">${esc(bandCaption)}</p></figcaption>
+      <p class="bm-chart__key">${esc(t("method.kept"))} ${esc(bandCaption)}</p></figcaption>
     ${when(items, `<ol class="places-marks">${items}</ol>`)}
     <div class="bm-chart__plot">${gridlines(kept, money)}
       ${plotSvg(keptLabel, band + each(marks, m => dropLine(m.toAnnual, axisTop)) + `<path class="bm-chart__line" d="${path}"></path>`)}${pins}</div>
     <h3 class="bm-card__title">${esc(t("profile.programs"))}</h3><div class="bm-legend">${key}</div>
     <div class="bm-chart__plot places-plot--short">${gridlines(help, money)}
       ${plotSvg(t("profile.stackAt", { pay: money(lineAnnual), amounts: listOf(amounts) }), stack)}</div>
+    ${when(vm.abawdNote, `<p class="bm-caption">${esc(vm.abawdNote ? renderMessage(vm.abawdNote, t) : "")}</p>`)}
     ${payAxis(axisTop, t)}
     <h3 class="bm-card__title">${esc(t("profile.health"))}</h3>
     ${coverage.length ? coverageBars(coverage) : `<p>${esc(t("programs.notCovered"))}</p>`}
-    <p class="bm-caption">${esc(t(vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids"))} ${esc(rulesLine(vm.provenance, t))}</p>
+    <p class="bm-caption">${esc(t(vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids"))} ${esc(heroAssumptions)} ${esc(rulesLine(vm.provenance, t))}</p>
   </figure>`;
 }
 
@@ -159,9 +167,12 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
     <p class="places-callout__figure">${esc(card.callout.amountText)}</p>
     <p class="bm-caption">${esc(card.callout.label)}${when(card.callout.sublabel, ` (${esc(formatVintage(card.callout.sublabel!))})`)}</p>${when(calloutCount, `<p class="bm-caption">${esc(calloutCount)}</p>`)}</div>` : "";
   const hasShortfall = rows.some(r => r.segments.some(([, , tone]) => tone === "drop"));
+  const hasCashTick = rows.some(r => r.marker !== undefined);
   const rentKey = vm && !vm.hasKids
-    ? (hasShortfall ? "profile.rentNoteShortfall2Br" : "profile.rentNote2Br")
-    : (hasShortfall ? "profile.rentNoteShortfall" : "profile.rentNote");
+    ? "profile.rentRef2Br"
+    : hasShortfall
+    ? (hasCashTick ? "profile.rentNoteShortfallCashTick" : "profile.rentNoteShortfall")
+    : (hasCashTick ? "profile.rentNoteCashTick" : "profile.rentNote");
   const rent = vm && card.id === "enough_to_live_on"
     ? `<p class="bm-caption">${esc(t(rentKey, { rent: money(vm.monthlyRent) }))}</p>` : "";
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";

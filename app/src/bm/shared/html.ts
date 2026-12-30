@@ -44,9 +44,12 @@ export interface MoneyScale {
   marks: number[];
 }
 
-export function moneyScale(amounts: readonly number[], atLeast = 0): MoneyScale {
-  const step = 2500;
-  const highest = Math.ceil(Math.max(step, atLeast, ...amounts) / step) * step;
+export function moneyScale(amounts: readonly number[], atLeast = 0, stepOverride?: number): MoneyScale {
+  const peak = Math.max(0, atLeast, ...amounts);
+  const step = stepOverride === 0
+    ? (peak <= 600 ? 250 : peak <= 1500 ? 500 : peak <= 3500 ? 1000 : 2500)
+    : (stepOverride ?? 2500);
+  const highest = Math.ceil(Math.max(step, peak) / step) * step;
   const minVal = Math.min(0, ...amounts);
   const lowest = minVal < 0 ? Math.floor(minVal / 500) * 500 : 0;
   const span = highest - lowest;

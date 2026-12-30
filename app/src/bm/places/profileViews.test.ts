@@ -126,10 +126,16 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(dcWho).not.toContain("statewide");
   const single0 = renderProfileMain(profile("CO", "single-0"), opts);
   expect(single0).toContain("typical 2-bedroom rent");
+  expect(single0).toContain("ABAWD");
   expect(single0).not.toContain("the family falls");
+  expect(profile("CO", "single-0").questions[0].rows.some(r => r.segments.some(([, , tone]) => tone === "drop"))).toBe(false);
   const coProfile = renderProfileMain(profile("CO"), opts);
   expect(coProfile).not.toMatch(/2026-\d{2}-\d{2}/);
   expect(coProfile).toContain("Net:");
+  expect(coProfile).toContain("/mo averaged from yearly tax credits");
+  expect(coProfile).toContain("places-bar-mark");
+  expect(coProfile).toContain("(also $67k–$72k)");
+  expect(coProfile).toContain("Print state brief");
 });
 
 it("does not emit private query strings or executable links from citations", () => {

@@ -33,6 +33,7 @@ export interface ProfileBarRow {
   status?: EvidenceStatus;
   badgeText?: ProfileQuestionCard["badgeText"];
   segments: readonly (readonly [number, number, "care" | "food" | "credits" | "cash" | "good" | "drop" | "muted" | "ink"])[];
+  marker?: number;
   amountText: string;
   strong?: boolean;
 }
@@ -76,6 +77,8 @@ export interface StateProfileViewModel {
   twiceAnnual: number;
   axisTop: number;
   monthlyRent: number;
+  hasCareCapGap: boolean;
+  abawdNote: BmMessage | null;
   ccdfModelStatus: EvaluatedStateCurve["ccdfModelStatus"];
 
   lead: {
@@ -298,12 +301,37 @@ function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: B
 function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord | null, t?: BmTranslator): ProfileQuestionCard {
   const { points, code } = curve;
   const rows: ProfileBarRow[] = [];
+  const compactK = (n: number) => `$${Math.round(n / 1000)}k`;
   function add(label: string, who: string, has: (p: CurvePoint) => boolean) {
+    const first = points.findIndex(has);
     const last = lastIndexMatching(points, has);
     if (last < 0) return;
-    const value = points[last + 1]
-      ? money(points[last + 1].earnings)
-      : (t?.("profile.aboveAxis", { axisTop: money(curve.axisTop) }) ?? `Above ${money(curve.axisTop)} (top of chart)`);
+    const gaps: { from: number; to: number }[] = [];
+    if (first >= 0 && last > first) {
+      let gapStart: number | null = null;
+      let gapEnd: number | null = null;
+      for (let i = first + 1; i < last; i++) {
+        if (!has(points[i])) {
+          if (gapStart === null) gapStart = points[i].earnings;
+          gapEnd = points[i].earnings;
+        } else if (gapStart !== null && gapEnd !== null) {
+          gaps.push({ from: gapStart, to: gapEnd });
+          gapStart = gapEnd = null;
+        }
+      }
+      if (gapStart !== null && gapEnd !== null) gaps.push({ from: gapStart, to: gapEnd });
+    }
+    const gapsText = gaps.map(g => g.from === g.to ? compactK(g.from) : `${compactK(g.from)}–${compactK(g.to)}`).join(", ");
+    const nextPoint = points[last + 1];
+    let value: string;
+    if (nextPoint) {
+      const end = money(nextPoint.earnings);
+      value = gapsText ? (t?.("profile.alsoGap", { end, gaps: gapsText }) ?? `${end} (also ${gapsText})`) : end;
+    } else {
+      value = gapsText
+        ? (t?.("profile.aboveAxisAlso", { axisTop: money(curve.axisTop), gaps: gapsText }) ?? `Above ${money(curve.axisTop)} (top of chart; also ${gapsText})`)
+        : (t?.("profile.aboveAxis", { axisTop: money(curve.axisTop) }) ?? `Above ${money(curve.axisTop)} (top of chart)`);
+    }
     rows.push(textRow(label, value, who));
   }
   const isDc = code === "DC";
@@ -392,7 +420,7 @@ export function buildStateProfileViewModel(input: {
       : { key: "profile.riseLead", params: { state: name, ...rise, who },
         fallback: `In ${name}, ${whoWord} keeps ${change} each month as pay rises ${range}.` },
     summary: { key: "profile.poverty", params: { size: familySize, county: countyName, amount: money(fplAnnual), twice: money(2 * fplAnnual) },
-      fallback: `Modeled for ${countyName}. The 2026 federal poverty line for a household of ${familySize} is ${money(fplAnnual)} a year (twice that is ${money(2 * fplAnnual)}).` },
+      fallback: `Modeled for ${countyName}. The 2026 federal poverty line for a household of ${familySize} is ${money(fplAnnual)} a year (twice that is ${money(2 * fplAnnual)}; shading adds one $1,000 step so cutoffs at twice poverty count).` },
     why: main?.causeMessage ?? (share === null ? noComparison : { key: "profile.perDollar",
       params: { dir: share < 0 ? "loss" : "gain", amount: formatOfADollar(Math.abs(share)), who },
       fallback: `For each extra dollar of pay, ${theWhoWord} ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))}.` }),
@@ -411,13 +439,19 @@ export function buildStateProfileViewModel(input: {
       : null,
   };
   const samples = [...new Set([lo, at(Math.max(points[0].earnings, 1.5 * fplAnnual - spousePay)), hi])];
-  const high = Math.max(1, monthlyRent, ...samples.map(kept));
+  const high = Math.max(1, hasKids ? monthlyRent : 0, ...samples.map(kept));
   const afterRent = kept(lo) - monthlyRent;
   const foodAtLo = perMonth(help(lo, "food")), creditsAtLo = perMonth(help(lo, "credits"));
+  const cashAtLo = kept(lo) - foodAtLo - creditsAtLo;
   const cashAfterRent = afterRent - foodAtLo - creditsAtLo;
   const headlineListsBreakdown = hasKids && afterRent >= 0 && cashAfterRent < 0 && (foodAtLo > 0 || creditsAtLo > 0);
+  const checkCapGap = (p: CurvePoint) => {
+    const bill = p.childcareBill ?? 0, care = p.programs.childcare ?? 0, gross = p.earnings + spousePay;
+    return bill > 0 && care > 0 && gross > 0 && (bill - care) > gross * 0.1;
+  };
+  const hasCareCapGap = hasKids && samples.some(checkCapGap);
   const enoughNotes: BmMessage[] = [];
-  if (!headlineListsBreakdown) {
+  if (hasKids && !headlineListsBreakdown) {
     if (foodAtLo > 0 && creditsAtLo > 0) {
       enoughNotes.push({
         key: "profile.leftBreakdown", params: { food: money(foodAtLo), credits: money(creditsAtLo) },
@@ -435,22 +469,62 @@ export function buildStateProfileViewModel(input: {
       });
     }
   }
+  if (hasCareCapGap) {
+    enoughNotes.push({
+      key: "places.careCapNote",
+      fallback: "Assumes the family pays any gap between county market child care rates and the state's provider payment cap.",
+    });
+  }
+  const abawdNote: BmMessage | null = !hasKids ? (() => {
+    const snap0 = points[0]?.programs.snap ?? 0;
+    if (snap0 === 0) {
+      const startPt = points.find(p => p.earnings > 0 && p.programs.snap > 0);
+      if (!startPt) return null;
+      return {
+        key: "profile.abawdNote",
+        params: { pay: money(startPt.earnings) },
+        fallback: `Reflects SNAP's 20-hour/week work rule for adults without dependents (ABAWD); without an exemption or waiver, SNAP starts at ${money(startPt.earnings)}/yr here.`,
+      };
+    }
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].programs.snap - points[i - 1].programs.snap >= 1200) {
+        return {
+          key: "profile.abawdNoteRises",
+          params: { pay: money(points[i].earnings) },
+          fallback: `Reflects SNAP's 20-hour/week work rule for adults without dependents (ABAWD); without an exemption or waiver, full-year SNAP starts at ${money(points[i].earnings)}/yr here.`,
+        };
+      }
+    }
+    return null;
+  })() : null;
   const enoughAnswer: BmMessage = !hasKids
-    ? { key: afterRent >= 0 ? "profile.keptOver2Br" : "profile.keptUnder2Br",
-      params: { start, kept: money(kept(lo)), amount: money(Math.abs(afterRent)), rent: money(monthlyRent) },
-      fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(Math.abs(afterRent))} ${afterRent >= 0 ? "over" : "under"} typical 2-bedroom county rent of ${money(monthlyRent)}).` }
+    ? (foodAtLo > 0 && creditsAtLo > 0
+      ? { key: "profile.keptNoKidsBoth",
+        params: { start, kept: money(kept(lo)), cash: money(cashAtLo), food: money(foodAtLo), credits: money(creditsAtLo) },
+        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(cashAtLo)} in cash, ${money(foodAtLo)}/mo in restricted food aid, and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits).` }
+      : foodAtLo > 0
+      ? { key: "profile.keptNoKidsFood",
+        params: { start, kept: money(kept(lo)), cash: money(cashAtLo), food: money(foodAtLo) },
+        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(cashAtLo)} in cash and ${money(foodAtLo)}/mo in restricted food aid).` }
+      : creditsAtLo > 0
+      ? { key: "profile.keptNoKidsCredits",
+        params: { start, kept: money(kept(lo)), cash: money(cashAtLo), credits: money(creditsAtLo) },
+        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in (${money(cashAtLo)} in cash and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits).` }
+      : { key: "profile.keptNoKids",
+        params: { start, kept: money(kept(lo)) },
+        fallback: `${startingPay}, this household has ${money(kept(lo))} a month all-in.` })
     : headlineListsBreakdown
     ? (foodAtLo > 0 && creditsAtLo > 0
       ? { key: "profile.leftCashShort",
         params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent) },
-        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)} in restricted food aid and ${money(creditsAtLo)} in yearly tax credits leaves ${money(afterRent)} a month.` }
+        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` }
       : foodAtLo > 0
       ? { key: "profile.leftCashShortFood",
         params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), food: money(foodAtLo), amount: money(afterRent) },
-        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)} in restricted food aid leaves ${money(afterRent)} a month.` }
+        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month.` }
       : { key: "profile.leftCashShortCredits",
         params: { start, cashShort: money(-cashAfterRent), rent: money(monthlyRent), credits: money(creditsAtLo), amount: money(afterRent) },
-        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(creditsAtLo)} in yearly tax credits leaves ${money(afterRent)} a month.` })
+        fallback: `${startingPay}, monthly cash falls ${money(-cashAfterRent)} short of ${money(monthlyRent)} rent; counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month.` })
     : afterRent >= 0 && (foodAtLo > 0 || creditsAtLo > 0)
     ? { key: "profile.leftAllIn", params: { start, amount: money(afterRent), who },
       fallback: `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent (including food aid and 1/12 of yearly tax credits).` }
@@ -459,11 +533,16 @@ export function buildStateProfileViewModel(input: {
       : `${startingPay}, ${theWhoWord} falls ${money(-afterRent)} short of rent each month.` };
   const enough = card(0, "partial", samples.map(p => {
     const keptNow = Math.max(0, kept(p));
+    if (!hasKids) {
+      return { label: money(p.earnings), amountText: money(kept(p)), segments: bar(keptNow, high, "good") };
+    }
     const rent = Math.min(keptNow, monthlyRent);
     const segments = [...bar(rent, high, "muted")];
     if (keptNow > rent) segments.push([100 * rent / high, 100 * keptNow / high, "good"]);
     else if (keptNow < monthlyRent) segments.push([100 * keptNow / high, 100 * monthlyRent / high, "drop"]);
-    return { label: money(p.earnings), amountText: money(kept(p) - monthlyRent), segments };
+    const cashNow = Math.max(0, kept(p) - perMonth(help(p, "food")) - perMonth(help(p, "credits")));
+    const marker = keptNow >= monthlyRent && cashNow < monthlyRent ? +(100 * cashNow / high).toFixed(2) : undefined;
+    return { label: money(p.earnings), amountText: money(kept(p) - monthlyRent), segments, ...(marker !== undefined ? { marker } : {}) };
   }), {
     answer: enoughAnswer,
     notes: enoughNotes,
@@ -474,7 +553,10 @@ export function buildStateProfileViewModel(input: {
   const total = breakdown.reduce((n, h) => n + h.amount, 0);
   const hasCareHelp = breakdown.some(h => h.k === "care");
   const adds = card(1, "known", [
-    ...breakdown.map(({ k, amount }) => ({ label: helpLabel(k, t), amountText: money(amount), segments: bar(amount, total, k) })),
+    ...breakdown.map(({ k, amount }) => ({
+      label: k === "credits" ? (t?.("profile.creditsMonthly") ?? "Refundable tax credits (/mo avg)") : helpLabel(k, t),
+      amountText: money(amount), segments: bar(amount, total, k),
+    })),
     { label: t?.("profile.total") ?? "Total help", amountText: money(total), segments: bar(total, total, "ink"), strong: true },
   ], {
     answer: {
@@ -509,7 +591,7 @@ export function buildStateProfileViewModel(input: {
     ? { key: "profile.drops", params: { n: drops.length, who }, fallback: `${hasKids ? "The family" : "This household"} loses at least $100 a month at ${drops.length} ${drops.length === 1 ? "point" : "points"} as pay rises.` }
     : { key: "profile.noDrops", params: { who }, fallback: `${hasKids ? "The family" : "This household"} never loses $100 or more a month in a single pay increase shown here.` } });
   return {
-    code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, ccdfModelStatus,
+    code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, hasCareCapGap, abawdNote, ccdfModelStatus,
     reach, lead, figure: figureFor(curve, marked, t),
     questions: [enough, adds, climb, ends, participation(code, empirical, t), reachCard(curve, familyId, reach, empirical, t), decisions(curve, empirical, t)],
     provenance: { rulesDate: rulesMeta.date, modelVersion: rulesMeta.version, reachVintage: reach?.vintage ?? null },

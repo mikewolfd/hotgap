@@ -99,9 +99,11 @@ function profileFor(curve: EvaluatedStateCurve, familyId: string, summary: Summa
     const change = gain ? bmT(gain < 0 ? "places.less" : "places.more", { amount: money(Math.abs(gain)) })
       : bmT("profile.unchanged");
     const hasKids = archetypeById(familyId).childAges.length > 0;
-    rent.notes = [...rent.notes, english(bmT(hasKids ? "profile.medianRent" : "profile.medianRent2Br", {
-      line, amount: money(Math.abs(typical.afterRentMonthly)), dir: typical.afterRentMonthly < 0 ? "short" : "left",
-    }))];
+    if (hasKids) {
+      rent.notes = [...rent.notes, english(bmT("profile.medianRent", {
+        line, amount: money(Math.abs(typical.afterRentMonthly)), dir: typical.afterRentMonthly < 0 ? "short" : "left",
+      }))];
+    }
     if (hasCare(familyId)) {
       help.notes = [...help.notes, english(bmT("profile.medianCare", { line, amount: money(typical.helpMonthly) }))];
     }

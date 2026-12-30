@@ -143,6 +143,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   let seq = 0, typingTimer = 0, toastTimer = 0;
   let typedValue = "", typedError = "";
   let errors: readonly SetupValidationError[] = [];
+  let compareObserver: ResizeObserver | null = null;
+  let payRowObserver: ResizeObserver | null = null;
 
   function notify(text: string) {
     window.clearTimeout(toastTimer);
@@ -197,6 +199,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
 
   function clearResult() {
     window.clearTimeout(typingTimer);
+    compareObserver?.disconnect();
+    payRowObserver?.disconnect();
     facts = evaluation = heavyEvaluation = null;
     typedError = typedValue = "";
     byId("compare")?.remove();
@@ -240,13 +244,16 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       all.findIndex(p => samePick(p, pin)) === i &&
       (compared && samePick(pin, compared.pick) || pinned.some(c => samePick(pin, c.pick)))) : [];
     if (compared && url.pins.some(pin => samePick(pin, compared.pick))) compared.isPinned = true;
-    if (compared?.pick.kind === "pay" && !typedValue && !facts.compareOptions.some(o => o.active)) {
-      typedValue = String(compared.pick.amount);
+    const customActive = Boolean(compared?.pick.kind === "pay" && !facts.compareOptions.some(o => o.active));
+    if (customActive && !typedValue) {
+      typedValue = String(compared!.pick.kind === "pay" ? compared!.pick.amount : "");
     }
     syncAddress();
     drawHeader();
+    compareObserver?.disconnect();
+    payRowObserver?.disconnect();
     byId("compare")?.remove();
-    main.insertAdjacentHTML("beforebegin", renderCompareStrip(facts, { typedValue, typedError, unit: setup.payUnit }));
+    main.insertAdjacentHTML("beforebegin", renderCompareStrip(facts, { typedValue, typedError, unit: setup.payUnit, customActive }));
     content.innerHTML = renderCalculatorMain(facts);
     handout.innerHTML = renderHandout(facts, setup);
     body.dataset.print = "handout";
@@ -255,22 +262,57 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       if (d instanceof HTMLDetailsElement) d.open = true;
     }
     watchScrollEdges();
+    const compareStrip = byId("compare");
+    if (compareStrip && typeof ResizeObserver === "function") {
+      const syncCompareHeight = () => {
+        const isSticky = getComputedStyle(compareStrip).position === "sticky";
+        const h = isSticky ? Math.round(compareStrip.getBoundingClientRect().height) : 0;
+        const cardEl = content.querySelector<HTMLElement>(".calc-money-card");
+        const scrollEl = cardEl?.querySelector<HTMLElement>(".bm-table-scroll");
+        const tableEl = scrollEl?.querySelector<HTMLElement>(".bm-table");
+        if (cardEl && scrollEl && tableEl) {
+          cardEl.classList.remove("calc-money-card--scroll-x");
+          const overflows = tableEl.scrollWidth > scrollEl.clientWidth + 1;
+          cardEl.classList.toggle("calc-money-card--scroll-x", overflows);
+        }
+        for (const th of content.querySelectorAll<HTMLElement>(".calc-money-card .bm-table thead th")) {
+          th.style.top = cardEl?.classList.contains("calc-money-card--scroll-x") ? "0px" : `${h}px`;
+        }
+      };
+      compareObserver = new ResizeObserver(syncCompareHeight);
+      compareObserver.observe(compareStrip);
+      const moneyCard = content.querySelector<HTMLElement>(".calc-money-card");
+      if (moneyCard) compareObserver.observe(moneyCard);
+      syncCompareHeight();
+    }
     const scrollPayItemIntoView = (row: HTMLElement, active: HTMLElement) => {
       const pad = 32;
       const rowRect = row.getBoundingClientRect();
       const actRect = active.getBoundingClientRect();
+      if (!rowRect.width || !actRect.width) return;
       const left = actRect.left - rowRect.left + row.scrollLeft;
       const right = left + actRect.width;
+      const prev = row.scrollLeft;
       if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
       else if (left < row.scrollLeft + 4) row.scrollLeft = Math.max(0, left - 4);
+      if (row.scrollLeft !== prev) row.dispatchEvent(new Event("scroll"));
     };
     const row = byId("pay-row");
     if (row) {
       row.scrollLeft = scroll;
-      const active = (id === "other-pay" ? row.querySelector<HTMLElement>(".bm-pill-input") : null)
+      const findActive = () => (id === "other-pay" ? row.querySelector<HTMLElement>(".bm-pill-input") : null)
         ?? row.querySelector<HTMLElement>('[aria-pressed="true"]')
-        ?? (typedValue ? row.querySelector<HTMLElement>(".bm-pill-input") : null);
-      if (active) scrollPayItemIntoView(row, active);
+        ?? (customActive || typedValue ? row.querySelector<HTMLElement>(".bm-pill-input") : null);
+      const syncActivePill = () => {
+        const active = findActive();
+        if (active) scrollPayItemIntoView(row, active);
+      };
+      syncActivePill();
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(syncActivePill);
+      if (typeof ResizeObserver === "function") {
+        payRowObserver = new ResizeObserver(() => syncActivePill());
+        payRowObserver.observe(row);
+      }
     }
     let target = id ? byId(id) : null;
     if (!target && id === "pin") target = byId("clear-pins") ?? main;
@@ -600,6 +642,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   void boot();
   return { destroy() {
     abort.abort();
+    compareObserver?.disconnect();
+    payRowObserver?.disconnect();
     seq++;
     window.clearTimeout(typingTimer);
     window.clearTimeout(toastTimer);

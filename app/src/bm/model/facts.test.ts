@@ -469,6 +469,8 @@ it("tracks county provenance, clusters adjacent drops, sums rounded food rows, a
 
   // NC entry-limit child care gap suppresses "Past the drop" & uses warn tone for enrolled families,
   // while explicit new applicants (ccdfEnrolled: false) still see the unhedged red entry-limit cliff.
+  // Enrolled NC Now also qualifies Next drop inline with the entry-limit caveat.
+  expect(nc.headline.additionalDetails.some(m => m.key === "verdict.nextDropAheadGap")).toBe(true);
   const ncDropWage = Math.ceil((nc.nextDrop!.toAnnual / 2080) * 100) / 100;
   const ncDrop = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncSetup, pick: { kind: "pay", amount: ncDropWage } });
   expect(ncDrop.ccdfModelGap?.status).toBe("entry_only_model_gap");
@@ -478,6 +480,10 @@ it("tracks county provenance, clusters adjacent drops, sums rounded food rows, a
   const ncNewAppDrop = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncNewAppSetup, pick: { kind: "pay", amount: ncDropWage } });
   expect(ncNewAppDrop.headline.tone).toBe("bad");
   expect(ncNewAppDrop.compareOptions.some(o => o.label.key === "compare.keepsMoreAgain")).toBe(true);
+  // At $27/hr in NC, avoidsDrop picks full-time 37h (above today's $38k pay), not part-time 25h.
+  const ncAt27 = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncNewAppSetup, pick: { kind: "pay", amount: 27 } });
+  expect(ncAt27.weeks!.avoidsDropHours).toBeGreaterThanOrEqual(30);
+  expect(ncAt27.weeks!.avoidsDropHours).toBeLessThan(40);
 
   // Heavy weeks with child care bill discloses fixed-care & yearly-credit caveat.
   const heavyCare = buildVerdictFacts({
