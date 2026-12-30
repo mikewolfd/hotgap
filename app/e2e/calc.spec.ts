@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { HouseholdEvaluation, CurvePoint } from "@hotgap/core";
 import { test, expect, visit, citizen, assertZeroForbiddenCopy, assertZeroPlacesLinks } from "./support.js";
 
@@ -95,7 +96,14 @@ test("a heavy week survives a reload and keeps the usual week as its baseline", 
 });
 
 test("both sides of a $1,000 drop appear in the headline and chart", async ({ page }) => {
-  await visit(page, citizen.replace("18.27", "26.20"));
+  const co = JSON.parse(readFileSync(new URL("../../core/data/states/CO.json", import.meta.url), "utf8")) as {
+    archetypes: Record<string, { points: CurvePoint[] }>;
+  };
+  const pts = co.archetypes["single-2"].points;
+  const dropIdx = pts.findIndex((p, i) => i > 20 && p.netIncome - pts[i - 1].netIncome < -2000);
+  expect(dropIdx).toBeGreaterThan(20);
+  const midHourly = (((pts[dropIdx - 1].earnings + pts[dropIdx].earnings) / 2) / 2080).toFixed(2);
+  await visit(page, citizen.replace("18.27", midHourly));
   await expect(page.locator("main h1")).toHaveText(/\$[\d,]+ or about \$[\d,]+ a month/);
   await expect(page.locator("main .bm-chart__tag").first()).toHaveText(/\$[\d,]+ or \$[\d,]+/);
   await expect(page.locator("main .bm-band").first()).toContainText(/between .* and /);

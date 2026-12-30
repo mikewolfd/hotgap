@@ -33,6 +33,7 @@ export interface StateHelpSummary {
   covered: readonly number[];
   endsAnnual: number | null;
   ending: CareHelpEnding;
+  sharpDropAnnual: number | null;
   coveredAtComparePay: number;
   cutOffSoonerAnnual: number | null;
 }
@@ -161,6 +162,7 @@ export function evaluatedStateCurve(code: string, familyId: string, options: {
 
 export function formatOfADollar(share: number): string {
   const cents = Math.round(Math.abs(share) * 100);
+  if (share < 0 && cents === 0) return `−${Math.max(0.1, +(Math.abs(share) * 100).toFixed(1)).toFixed(1)}¢`;
   const sign = share < 0 && cents ? "−" : "";
   return sign + (cents >= 100 ? "$" + (cents / 100).toFixed(2) : cents + "¢");
 }
@@ -193,13 +195,23 @@ function record(curve: EvaluatedStateCurve, drops: StateBiggestDrop[]): StorySta
   const covered = points.map(p => p.childcareBill ? Math.max(0, Math.min(1, (p.programs.childcare ?? 0) / p.childcareBill)) : 0);
   const last = lastIndexMatching(covered, share => share > 0);
   const endsAnnual = points[last + 1]?.earnings ?? null;
-  const ending = endsAnnual === null ? "lasts" : last < 0 || covered[last] < 0.1 ? "fades" : "stops";
+  let maxDropShare = 0, maxDropAnnual = 0;
+  for (let i = 1; i < points.length; i++) {
+    const prevCc = points[i - 1].programs.childcare ?? 0;
+    const cc = points[i].programs.childcare ?? 0;
+    if (points[i].earnings > 20000 && cc < prevCc) {
+      const d = covered[i - 1] - covered[i];
+      if (d > maxDropShare) { maxDropShare = d; maxDropAnnual = points[i].earnings; }
+    }
+  }
+  const ending: CareHelpEnding = endsAnnual === null ? "lasts" : last < 0 || maxDropShare < 0.1 ? "fades" : "stops";
+  const sharpDropAnnual = ending === "stops" && maxDropAnnual > 0 && maxDropAnnual < endsAnnual! ? maxDropAnnual : null;
   const coveredAtComparePay = covered[points.indexOf(pointAt(curve, STORY_COMPARE_PAY))];
   const biggestDrop = drops.reduce<StateBiggestDrop>((best, d) => d.lossMonthly > best.lossMonthly ? d : best,
     { fromAnnual: 0, toAnnual: 0, lossMonthly: 0, causeLabel: "", isChildcare: false });
   return { code, name, countyName, axisTop, points, ccdfModelStatus, biggestDrop,
     where: code === "DC" ? name : `${countyName}, ${name}`,
-    help: { covered, endsAnnual, ending, coveredAtComparePay,
+    help: { covered, endsAnnual, ending, sharpDropAnnual, coveredAtComparePay,
       cutOffSoonerAnnual: limit !== null && limit < (endsAnnual ?? Infinity) ? limit : null } };
 }
 
@@ -276,10 +288,15 @@ function raisePlot(states: StoryStateRecord[], range: PlacesRaiseRange): StoryVi
 }
 
 function endingWords(s: StoryStateRecord): BmMessage {
-  const { ending, endsAnnual } = s.help;
+  const { ending, endsAnnual, sharpDropAnnual } = s.help;
   if (ending === "lasts") return { key: "places.endingWords.lasts", params: { axisTop: money(s.axisTop) },
     fallback: `lasts past ${money(s.axisTop)} a year` };
   const ends = money(endsAnnual ?? 0);
+  if (ending === "stops" && sharpDropAnnual !== null) {
+    const drop = money(sharpDropAnnual);
+    return { key: "places.endingWords.dropsThenEnds", params: { drop, ends },
+      fallback: `drops sharply at ${drop} and ends by ${ends} a year` };
+  }
   return ending === "stops" ? { key: "places.endingWords.stops", params: { ends }, fallback: `stops at ${ends} a year, all at once` }
     : { key: "places.endingWords.fades", params: { ends }, fallback: `fades out by ${ends} a year` };
 }
@@ -308,7 +325,7 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, t?: BmTransl
     aheadCode: lead ? a.code : null, behindCode: lead ? b.code : null, leadMonthly: lead,
     title: { key: lead ? "places.pairLead" : "places.pairSame",
       params: { pay: money(pay), first: a.name, second: b.name, ...(lead ? { amount: money(lead) } : {}) },
-      fallback: `At ${money(pay)} a year, this family keeps ${lead ? `${money(lead)} more each month in ${a.name} than in ${b.name}` : `about the same each month in ${a.name} and ${b.name}`}.` },
+      fallback: `Before rent, at ${money(pay)} a year this family keeps ${lead ? `${money(lead)} more each month in ${a.name} than in ${b.name}` : `about the same each month in ${a.name} and ${b.name}`}.` },
     detail: shown.some(s => s.help.endsAnnual === 0)
       ? { key: "places.pairMonthly", params: { first: a.name, second: b.name, a: money(monthly(a, pay)), b: money(monthly(b, pay)) },
       fallback: `The family keeps ${money(monthly(a, pay))} a month in ${a.name} and ${money(monthly(b, pay))} in ${b.name}.` }

@@ -126,10 +126,13 @@ export function modelGap(states: readonly Pick<StoryStateRecord, "name" | "ccdfM
 }
 
 function ending(s: StoryStateRecord, t: BmTranslator) {
-  const { ending, endsAnnual } = s.help;
+  const { ending, endsAnnual, sharpDropAnnual } = s.help;
   if (endsAnnual === 0) return t("places.noneCounted");
-  return endsAnnual === null ? t("places.endingWords.lasts", { axisTop: money(s.axisTop) })
-    : t("places.endingWords." + ending, { ends: money(endsAnnual) });
+  if (endsAnnual === null) return t("places.endingWords.lasts", { axisTop: money(s.axisTop) });
+  if (ending === "stops" && sharpDropAnnual !== null) {
+    return t("places.endingWords.dropsThenEnds", { drop: money(sharpDropAnnual), ends: money(endsAnnual) });
+  }
+  return t("places.endingWords." + ending, { ends: money(endsAnnual) });
 }
 
 // Plot all 51 tiles on the same horizontal x-scale (the shared baseline axisTop)
@@ -241,6 +244,10 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
   const pays = Array.from({ length: Math.floor(vm.chartAxisTop / 10_000) }, (_, i) => (i + 1) * 10_000);
   const options = (choices: number[], selected: number) => each(choices, pay =>
     `<option value="${pay}"${when(pay === selected, " selected")}>${esc(money(pay))}</option>`);
+  const gapCodes = hasCare(vm.familyId)
+    ? new Set(vm.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code))
+    : new Set<string>();
+  const gapNote = gapCodes.size ? " " + t("places.entryGapFootnote") : "";
   const label = [title, t("places.raiseSummary"), ...rows.map(r =>
     `${r.name}, ${money(r.beforeMonthly)}, ${money(r.afterMonthly)}, ${formatOfADollar(r.shareOfExtraDollar)}`)].join(" ");
   return `<section class="bm-card" id="raise"><header class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>
@@ -252,8 +259,8 @@ export function renderRaiseDotPlot(vm: StoryViewModel, t: BmTranslator = bmT): s
       <span><span class="bm-gains__dot bm-gains__dot--after"></span> ${esc(t("places.afterKey", { pay: money(to) }))}</span>
       <span>${esc(t("places.centsKey"))}</span><span class="bm-gains__row--loss"><span class="bm-gains__value">${esc(t("places.red"))}</span> ${esc(t("places.lossKey"))}</span>
     </p><div class="bm-gains" id="raise-bars" role="img" aria-label="${esc(label)}">${each(rows, r =>
-      `<span class="bm-gains__row${when(r.isLoss, " bm-gains__row--loss")}" data-state="${esc(r.code)}" style="--from:${pos(r.beforeMonthly)};--to:${pos(r.afterMonthly)}"><span>${esc(r.name)}</span><span class="bm-gains__track"><span class="bm-gains__span"></span><span class="bm-gains__dot"></span><span class="bm-gains__dot bm-gains__dot--after"></span></span><span class="bm-gains__amount">${esc(money(r.afterMonthly))}</span><span class="bm-gains__value">${esc(formatOfADollar(r.shareOfExtraDollar))}</span></span>`)}
-    </div></div><p class="bm-caption">${esc(t("places.order"))} ${esc(t("method.kept"))} ${esc(rulesLine(vm.provenance, t))}</p>
+      `<span class="bm-gains__row${when(r.isLoss, " bm-gains__row--loss")}" data-state="${esc(r.code)}" style="--from:${pos(r.beforeMonthly)};--to:${pos(r.afterMonthly)}"><span>${esc(r.name)}${when(gapCodes.has(r.code), "*")}</span><span class="bm-gains__track"><span class="bm-gains__span"></span><span class="bm-gains__dot"></span><span class="bm-gains__dot bm-gains__dot--after"></span></span><span class="bm-gains__amount">${esc(money(r.afterMonthly))}</span><span class="bm-gains__value">${esc(formatOfADollar(r.shareOfExtraDollar))}</span></span>`)}
+    </div></div><p class="bm-caption">${esc(t("places.order"))} ${esc(t("method.kept"))}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p>
     <p><button class="bm-button" id="save-raise" type="button">${esc(t("places.saveRaise"))}</button></p></div></section>`;
 }
 
@@ -373,11 +380,13 @@ export function layOut(vm: StoryViewModel, t = bmT) {
 }
 
 const lineColor = (i: number) => i ? "bm-line-two" : "bm-line-one";
-export function dropSummary(s: StoryStateRecord, t = bmT): string {
+export function dropSummary(s: StoryStateRecord, t = bmT, includeState = true): string {
   const d = s.biggestDrop;
-  return d.lossMonthly ? t("places.dropSummary", {
-    state: s.name, pay: thousands(d.toAnnual), cause: d.causeLabel, loss: signedMoney(-d.lossMonthly),
-  }) : t("places.noDrop", { state: s.name });
+  if (!d.lossMonthly) return t("places.noDrop", { state: s.name });
+  const cause = d.causeLabel.replace(/ a month$/i, "/mo");
+  return includeState
+    ? t("places.dropSummary", { state: s.name, pay: thousands(d.toAnnual), cause, loss: signedMoney(-d.lossMonthly) })
+    : t("places.dropSummarySingle", { pay: thousands(d.toAnnual), cause, loss: signedMoney(-d.lossMonthly) });
 }
 
 export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): string {
@@ -388,7 +397,7 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
   const labels = each(shown, (s, i) => {
     const x = drops[i] ?? 0;
     const before = !stacked && (pair ? (i === 0 ? x <= drops[1]! : x < drops[0]!) : x > 50);
-    const text = dropSummary(s, t);
+    const text = dropSummary(s, t, pair);
     return `<p class="bm-chart__drop-label${when(before, " bm-chart__drop-label--before")} ${lineColor(i)}" style="--x:${stacked ? 0 : x}">${esc(text).replaceAll(" · ", stacked ? " · " : "<br>")}</p>`;
   });
   const shapes = lines.map((line, i) =>
@@ -410,7 +419,7 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
         return `<span class="bm-chart__name${cls} ${lineColor(n.position)}" style="--x:${n.x};--y:${n.y}">${esc(n.name)}</span>`;
       })}${pin}</div>
     </div>${payAxis(top, t)}
-    <p class="bm-caption">${esc(listOf(shown.map(s => s.where)))}. ${esc(assumptions(vm.familyId, pair ? undefined : shown[0].ccdfModelStatus, t))} ${esc(rulesLine(vm.provenance, t))}</p>
+    <p class="bm-caption">${esc(shown.map(s => s.where).join(" · "))}. ${esc(assumptions(vm.familyId, pair ? undefined : shown[0].ccdfModelStatus, t))} ${esc(rulesLine(vm.provenance, t))}</p>
     ${when(hasCare(vm.familyId), modelGap(shown, t))}</figure>`;
 }
 
@@ -456,7 +465,7 @@ export function renderTakeAway(country: boolean, t: BmTranslator, includePrint =
   const first = includePrint
     ? explainedButton("print-profile", t("places.printProfile"), t("places.printProfileNote"), "bm-button--primary")
     : explainedButton("save-image", t(country ? "places.saveMap" : "places.saveChart"), t("places.imageNote"), "bm-button--primary");
-  return card(t("places.takeAwayTitle"), `<div class="bm-card__body"><div class="bm-grid">
+  return card(t("places.takeAwayTitle"), `<div class="bm-card__body"><div class="bm-grid places-takeaway-grid">
     ${first}
     ${explainedButton("cite", t("places.copyCitation"), t("places.citationNote"))}
     ${explainedButton("download", t("places.downloadData"), country ? t("places.countryCsv") : t("places.stateCsv"))}

@@ -111,6 +111,7 @@ export interface ReportingRuleItem {
   verifiedOn: string;
   questionWithoutPay: string;
   verbatimQuestion: string;
+  checkedZero?: boolean;
 }
 
 export interface CompareOption {
@@ -152,6 +153,7 @@ export interface WeeksModel {
   best: WeeksPoint;
   bestUnder40: WeeksPoint | null;
   avoidsDropHours: number | null;
+  bestFullTimeSafeHours: number | null;
   heavyHours: number | null;
   nearlyRange: { fromHours: number; toHours: number; withinMonthly: number };
   points: readonly WeeksPoint[];
@@ -523,10 +525,16 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
     fallback: `At ${params.wage}/hr, working ${fromHours} to ${toHours} hours leaves about the same, within ${money(withinMonthly)} a month. The most is ${params.best}, at ${best.hours} hours.`,
   };
   const validHeavy = heavyHours && heavyHours >= firstHours && heavyHours <= lastHours ? heavyHours : null;
+  const fullTimeSafe = avoidsDrop && avoidsDrop.hours < 30
+    ? points.filter(p => p.hours >= 30 && p.hours < nowPoint.hours && p.keepsMonthly - nowPoint.keepsMonthly >= 150)
+    : [];
+  const bestFullTimeSafe = fullTimeSafe.length ? fullTimeSafe[fullTimeSafe.length - 1] : null;
   const landmarks = new Set([firstHours, lastHours, fromHours, toHours, nowPoint.hours, best.hours,
-    ...(avoidsDrop ? [avoidsDrop.hours] : []), ...(validHeavy ? [validHeavy] : [])]);
+    ...(avoidsDrop ? [avoidsDrop.hours] : []), ...(bestFullTimeSafe ? [bestFullTimeSafe.hours] : []),
+    ...(validHeavy ? [validHeavy] : [])]);
   return { wage, overtime, firstHours, lastHours, points, now: nowPoint, best, bestUnder40,
-    avoidsDropHours: avoidsDrop?.hours ?? null, heavyHours: validHeavy, headline,
+    avoidsDropHours: avoidsDrop?.hours ?? null, bestFullTimeSafeHours: bestFullTimeSafe?.hours ?? null,
+    heavyHours: validHeavy, headline,
     nearlyRange: { fromHours, toHours, withinMonthly }, landmarkRows: points.filter(p => landmarks.has(p.hours) || p.hours % 10 === 0) };
 }
 
@@ -708,10 +716,16 @@ function reports(programs: ProgramLadderItem[], answers: HouseholdAnswers, compa
     }
   }
   // Keep every program the user checked in Step 5 even if the model shows $0 at current pay.
+  const checkedZeroIds = new Set<ProgramId>();
   for (const { id, flag } of CHECKED_REPORT_PROGRAMS) {
     if (answers[flag] === true && !byId.has(id)) {
       const existing = id === "medicaid" ? null : programs.find(p => p.programId === id);
       byId.set(id, existing?.displayName ?? programDisplayName(state, civicProgramKey(id), locale));
+      if (id !== "medicaid") {
+        const nowVal = now.receipt.lines.find(l => l.programId === id)?.monthly ?? 0;
+        const cmpVal = compared?.snapshot.receipt.lines.find(l => l.programId === id)?.monthly ?? 0;
+        if (nowVal === 0 && cmpVal === 0) checkedZeroIds.add(id);
+      }
     }
   }
   return [...byId.entries()].map(([programId, displayName]) => {
@@ -726,7 +740,8 @@ function reports(programs: ProgramLadderItem[], answers: HouseholdAnswers, compa
       localizedNote, localizedTimingNote,
       triggerSummary: t?.(key + ".summary") ?? rule.triggerSummary,
       citation: rule.citation, sourceUrl: rule.sourceUrl, verifiedOn: rule.verifiedOn,
-      questionWithoutPay, verbatimQuestion: prefix + questionWithoutPay };
+      questionWithoutPay, verbatimQuestion: prefix + questionWithoutPay,
+      checkedZero: checkedZeroIds.has(programId) };
   });
 }
 
@@ -787,6 +802,12 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       additionalDetails.push({
         key: ot ? "verdict.heavyWithOvertime" : "verdict.heavyStraightTime",
         fallback: ot ? "Counts hours over 40 at 1.5× overtime pay." : "Counts all hours at straight-time pay (no 1.5× overtime).",
+      });
+    }
+    if (compared.isHeavy && (now.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0) {
+      additionalDetails.push({
+        key: "verdict.heavyFixedCare", params: { who },
+        fallback: `Assumes ${who === "self" ? "your" : "their"} child care bill stays fixed for extra hours; occasional heavy weeks reduce yearly tax credits less, though one heavy month can still cross a monthly reporting limit.`,
       });
     }
     const change = compared.biggestNonPayChange;
@@ -925,18 +946,18 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
       isChildcare: cause?.id === "childcare" || dominant.isChildcare,
     };
   })();
-  const recoveryPayAnnual = recovery(points, nextDrop);
+  const gap = a.getsChildcareSubsidy && ccdfContinuingSupport(state).status === "entry_only_model_gap";
+  const ccdfModelGap: CcdfModelGapNotice | null = gap ? {
+    state, status: "entry_only_model_gap", programName: programDisplayName(state, "childcare", locale),
+    message: { key: "programs.ccdfModelGap", params: { state: STATE_NAMES[state] },
+      fallback: `Shown at ${STATE_NAMES[state]}'s entry limit for new applicants; enrolled families can earn more (not modeled yet).` },
+  } : null;
+  const recoveryPayAnnual = ccdfModelGap && nextDrop?.isChildcare ? null : recovery(points, nextDrop);
   const columns = comparisons(input, grid, now, recoveryPayAnnual);
   const { unclaimed, waitlistedNotices } = offersFor(input, now);
   const programs = programLadder(input, points, now, drops, unclaimed, waitlistedNotices);
   const county = setupCounty(setup, state) ?? a.countyFips;
   const office = localOfficeFor(state, county);
-  const gap = a.getsChildcareSubsidy && ccdfContinuingSupport(state).status === "entry_only_model_gap";
-  const ccdfModelGap: CcdfModelGapNotice | null = gap ? {
-    state, status: "entry_only_model_gap", programName: programDisplayName(state, "childcare", locale),
-    message: { key: "programs.ccdfModelGap", params: { state: STATE_NAMES[state] },
-      fallback: `Child care help in ${STATE_NAMES[state]} uses the limit for new families here. The model doesn't yet cover continuing rules.` },
-  } : null;
   const modeled = modeledAnswers(ev);
   const snap130Monthly = Math.round((fpl2026(state, householdSize(a)) * 1.3) / 12);
   let smi85Annual: number | null = null;

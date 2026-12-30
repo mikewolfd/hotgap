@@ -16,8 +16,8 @@ test("the cartogram has 51 keyboard destinations, four examples and an alphabeti
     await expect(current).toBeFocused();
   }
   await expect(page.locator(".bm-help-shapes__item")).toHaveText([
-    /A lot of help, and it lasts.*New Mexico/, /A lot of help, then a sudden stop.*Maine/,
-    /A sudden stop, early on.*Nevada/, /No sudden stop.*Vermont/,
+    /A lot of help, and it lasts/, /A lot of help, then a sudden stop/,
+    /A sudden stop, early on/, /No sudden stop/,
   ]);
   await page.setViewportSize({ width: 375, height: 667 });
   await noOverflow(page);
@@ -40,7 +40,7 @@ test("the raise plot ranks monthly dollars after the raise and pairs them with t
       share: row.querySelector(".bm-gains__value")!.textContent,
     })));
     expect(rows).toHaveLength(51);
-    expect(rows.every(r => /^−?(\d+¢|\$\d+\.\d{2})$/.test(r.share!))).toBe(true);
+    expect(rows.every(r => /^−?(\d+(?:\.\d)?¢|\$\d+\.\d{2})$/.test(r.share!))).toBe(true);
     const amounts = rows.map(r => r.amount);
     expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
     return rows;
@@ -109,7 +109,7 @@ test("seven sourced questions print with the profile and distinguish uncollected
   for (const [state, amount] of [["AK", "$41,250"], ["HI", "$37,950"]]) {
     await visit(page, `/places?state=${state}&family=single-3&view=profile`);
     await expect(page.locator(".places-summary")).toContainText(amount);
-    await expect(page.locator(".bm-chart__key")).toContainText(`2026 poverty line (${amount})`);
+    await expect(page.locator(".bm-chart__key")).toContainText(`2026 poverty line of ${amount}`);
   }
 });
 

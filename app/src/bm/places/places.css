@@ -149,6 +149,14 @@
   outline-offset: calc(-1 * var(--bm-border-strong));
 }
 
+.places-root .bm-help-shape__mark {
+  stroke-width: 3;
+}
+
+.places-takeaway-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+}
+
 .places-figures {
   max-width: 45rem;
 }
@@ -231,6 +239,20 @@
   color: var(--bm-ink);
   font: var(--bm-weight-bold) var(--bm-size-verdict) / 1.2 var(--font-bm-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.places-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.places-sources a {
+  display: inline-flex;
+  align-items: center;
 }
 
 .places-profile .bm-card__footnote a {

@@ -48,13 +48,15 @@ export function moneyScale(amounts: readonly number[], atLeast = 0): MoneyScale 
   const step = 2500;
   const highest = Math.ceil(Math.max(step, atLeast, ...amounts) / step) * step;
   const minVal = Math.min(0, ...amounts);
-  const lowest = minVal < 0 ? Math.floor(minVal / step) * step : 0;
+  const lowest = minVal < 0 ? Math.floor(minVal / 500) * 500 : 0;
   const span = highest - lowest;
-  const count = Math.round(span / step) + 1;
+  const marks: number[] = [];
+  for (let v = highest; v >= 0; v -= step) marks.push(v);
+  if (lowest <= -1000) marks.push(lowest);
   return {
     highest, lowest, step,
     yOf: amount => +(100 * (highest - amount) / span).toFixed(2),
-    marks: Array.from({ length: count }, (_, i) => highest - i * step),
+    marks,
   };
 }
 

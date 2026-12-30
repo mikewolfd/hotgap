@@ -49,14 +49,15 @@ export function renderNotCountedBanner(facts: VerdictFacts, t = bmT, print = fal
   return `<div class="calc-not-counted" role="note"><p>${esc(t("verdict.notCounted"))}</p>${help}</div>`;
 }
 
-function officeLinks(office: LocalOfficeResult | null, t: BmTranslator, print = false): string {
+function officeLinks(office: LocalOfficeResult | null, t: BmTranslator, print = false, primary = false, include211 = false): string {
   const county = office?.countyVerified && office.countyOffice.phone ? office.countyOffice : null;
   const phone = county?.phone ?? "211";
   const label = county ? t("reports.callOffice", { office: county.name }) : t("reports.call211");
   if (print) return `<strong>${esc(label)}${county ? " " + esc(phone) : ""}</strong>`;
   const site = !county && office?.statePortal;
-  return `<a class="bm-button bm-button--explained" href="tel:${phone.replace(/\D/g, "")}">${esc(label)}<span class="bm-button__detail">${esc(phone)}</span></a>` +
-    (site && /^https?:\/\//i.test(site.url) ? `<a class="bm-button" href="${esc(site.url)}" rel="noopener noreferrer">${esc(t("reports.stateWebsite", { agency: site.agencyName }))}</a>` : "");
+  const extra211 = include211 && county ? `<a class="bm-button bm-button--text" href="tel:211">${esc(t("reports.call211"))}</a>` : "";
+  return `<a class="bm-button bm-button--explained${when(primary, " bm-button--primary")}" href="tel:${phone.replace(/\D/g, "")}">${esc(label)}<span class="bm-button__detail">${esc(phone)}</span></a>` +
+    (site && /^https?:\/\//i.test(site.url) ? `<a class="bm-button" href="${esc(site.url)}" rel="noopener noreferrer">${esc(t("reports.stateWebsite", { agency: site.agencyName }))}</a>` : "") + extra211;
 }
 
 // The stop decision precedes evaluation. Only the directory is needed at that point.
@@ -70,7 +71,7 @@ export function renderStopCard(facts: Pick<VerdictFacts, "stopScreen"> | { offic
   const phone = screen?.eldercarePhone ?? "1-800-677-1116";
   return `<section class="bm-card bm-card--stop"><div class="bm-card__body">
     <h1 class="bm-card__headline">${say("headline")}</h1><p>${say("body")}</p>${when(hasChildren, `<p>${say("kidsNote")}</p>`)}
-    <div class="bm-row">${officeLinks(office, t)}</div>
+    <div class="bm-row">${officeLinks(office, t, false, true)}</div>
     <div class="calc-stop-resources">
       <p class="bm-caption">${esc(t("stop.freeHelp"))}</p>
       <ul class="calc-stop-resources__list" role="list">
@@ -82,7 +83,7 @@ export function renderStopCard(facts: Pick<VerdictFacts, "stopScreen"> | { offic
     </div>
     <div class="calc-stop-actions">
       ${button("change-medicare", t("stop.changeAnswer"))}
-      <div class="calc-stop-actions__bypass">${button("continue-anyway", t("stop.continueAnyway"), true)}
+      <div class="calc-stop-actions__bypass">${button("continue-anyway", t("stop.continueAnyway"))}
         <p class="bm-caption">${esc(t("stop.continueNote"))}</p></div>
     </div>
   </div></section>`;
@@ -93,6 +94,8 @@ export function renderStopCard(facts: Pick<VerdictFacts, "stopScreen"> | { offic
 export function plainRule(text: string): string {
   return text.replace(/\u2019/g, "'")
     .replace(/federal poverty level/g, "federal poverty line")
+    .replace(/SNAP, Medicaid or TANF/g, "SNAP, Medicaid, or TANF")
+    .replace(/income, work or household members/g, "income, work, or household members")
     .replace(/Child care eligibility/g, "Child care help")
     .replace(/CCCAP eligibility period/g, "CCCAP period")
     .replace(/report and verify/g, "report and document")
@@ -148,6 +151,9 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
     : (!print && facts.surface === "citizen" ? "reports.titleRaise" : "reports.title");
   const title = t(titleKey);
   const askKey = helperTone ? "reports.askEachHelper" : "reports.askEach";
+  const snapTarget = facts.compared?.snapshot ?? facts.now;
+  const spouseAnnual = snapTarget.receipt.lines.find(l => l.id === "spousePay")?.annual ?? 0;
+  const modeledMonthlyPay = money(Math.round((snapTarget.annualPay + spouseAnnual) / 12));
   const list = each(rules, rule => {
     const deadlineKey = rule.windowDays === 10 && rule.windowStarts === "month_end" ? "reports.deadlines.month10"
       : rule.program === "childcare" && rule.windowDays === 10 ? "reports.deadlines.care10"
@@ -155,16 +161,20 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
       : rule.windowDays === 30 ? "reports.deadlines.days30"
       : rule.program === "schoolmeals" ? "reports.deadlines.schoolYear"
       : rule.program === "childcare" ? "reports.deadlines.care12mo"
+      : rule.program === "wic" ? "reports.deadlines.wic"
+      : rule.program === "tanf" ? "reports.deadlines.tanf"
       : "";
     const deadline = !print && deadlineKey ? `<span class="bm-table__note calc-report-deadline">${esc(t(deadlineKey))}</span>` : "";
     const name = `<strong>${esc(rule.displayName)}${deadline}</strong>`;
     const baseText = trigger(rule, neutralize);
     const snapExtra = rule.program === "snap" && !anon && facts.meta.snap130Monthly > 0
-      ? " " + t("reports.snap130Monthly", { amount: money(facts.meta.snap130Monthly) }) : "";
+      ? " " + t("reports.snap130Monthly", { amount: money(facts.meta.snap130Monthly), pay: modeledMonthlyPay }) : "";
     const smiExtra = rule.program === "childcare" && !anon && facts.meta.smi85Monthly && facts.meta.smi85Annual
-      ? " " + t("reports.ccdf85Smi", { monthly: money(facts.meta.smi85Monthly), annual: money(facts.meta.smi85Annual) }) : "";
+      ? " " + t("reports.ccdf85Smi", { monthly: money(facts.meta.smi85Monthly), annual: money(facts.meta.smi85Annual), pay: modeledMonthlyPay }) : "";
+    const zeroExtra = rule.checkedZero && !anon
+      ? " " + t(helperTone ? "reports.checkedZeroHelper" : "reports.checkedZero") : "";
     const extraAsk = !print ? `<span class="bm-table__note">${esc(t(askKey, { question: question(rule, anon, t) }))}</span>` : "";
-    return `<li class="bm-reports__item">${name}<span>${esc(baseText + snapExtra + smiExtra)}${extraAsk}</span></li>`;
+    return `<li class="bm-reports__item">${name}<span>${esc(baseText + snapExtra + smiExtra + zeroExtra)}${extraAsk}</span></li>`;
   });
   const floorNote = t("reports.federalFloorNote");
   const floor = rules.some(r => r.scope === "federal_floor") ? esc(neutralize ? neutralizeAnon(floorNote) : floorNote) : "";
@@ -185,7 +195,7 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
   return card(title, `<div class="bm-card__body">
     ${when(list, `<ul class="bm-reports" role="list">${list}</ul>`)}${when(floor, `<p class="bm-caption">${floor}</p>`)}
     ${when(marketplace, `<p class="bm-caption">${marketplace}</p>`)}
-    ${scopeLead}<div class="bm-row">${officeLinks(office, t)}</div></div>`);
+    ${scopeLead}<div class="bm-row">${officeLinks(office, t, false, false, true)}</div></div>`);
 }
 
 export function renderReportingCard(facts: VerdictFacts, t = bmT): string {
@@ -247,7 +257,9 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
     if (line.isAnnualRefund) return "";
     const amounts = receipts.map(r => r.lines[i].monthly);
     if (line.onlyWhenPresent && !amounts.some(Boolean)) return "";
-    const note = line.id === "snap" && snapJumpedOnCareDrop ? t("receipt.snapJumpNote") : (line.noteKey ? t(line.noteKey) : "");
+    const note = line.id === "snap" && snapJumpedOnCareDrop ? t("receipt.snapJumpNote")
+      : line.id === "medicalOOP" && !print && !now.adultCovered && !now.inCoverageGap && amounts.some(Boolean) && columns.every(c => c.snapshot.kidsCovered) ? t("receipt.rows.medicalOopAdultMarketplace")
+      : (line.noteKey ? t(line.noteKey) : "");
     return row(receiptLabel(line, facts, t), amounts, note);
   })
     + when(splitCashFood,
@@ -255,7 +267,7 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
       + row(t("receipt.monthlyFoodRow"), receipts.map(r => r.foodAidMonthly), "", "calc-table__sub"))
     + row(t("receipt.ofThatEachMonth"), receipts.map(r => r.keptEachMonthMonthly), "", "calc-table__sub")
     + row(t("receipt.onceAtTaxTime"), receipts.map(r => r.atTaxTimeAnnual), t("receipt.onceAtTaxTimeNote"), "calc-table__annual", "/" + t("setup.units.year"))
-    + row(t("receipt.totalKept", { who: who(facts) }), receipts.map(r => r.keptMonthly), t("receipt.totalKeptNote"), "bm-table__total");
+    + row(t("receipt.totalKept"), receipts.map(r => r.keptMonthly), t("receipt.totalKeptNote"), "bm-table__total");
   const footnote = (content: string) => `<p class="bm-card__footnote bm-caption">${content}</p>`;
   let detail = "";
   if (now.receipt.mode === "legacy_residual_2_145" && now.receipt.baselineBadge) {
@@ -272,17 +284,19 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
   }
   const ccdfRuleNote = !print && facts.meta.ccdfMode !== "off" && !facts.ccdfModelGap
     ? footnote(esc(t(facts.meta.ccdfMode === "continuing" ? "receipt.ccdfContinuingNote" : "receipt.ccdfNewNote"))) : "";
+  const roundingNote = !print ? footnote(esc(t("receipt.roundingNote"))) : "";
   const beside = columns.filter(c => c.snapshot.besideDrop);
   const caveat = each(beside, c => {
     const bracket = c.snapshot.besideDrop!;
     return footnote(esc(`${c.label} (${money(bracket.stepFromAnnual)} – ${money(bracket.stepToAnnual)}): ${t("receipt.afterTheDrop")}.`));
   });
-  return table(t("receipt.caption"), rows) + detail + ccdfRuleNote + caveat;
+  return table(t("receipt.caption"), rows) + detail + ccdfRuleNote + roundingNote + caveat;
 }
 
 export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
   if (!facts.programs.length) return "";
   const now = onScale(facts.now.annualPay, facts.axisTop);
+  const cmp = facts.compared ? onScale(facts.compared.snapshot.annualPay, facts.axisTop) : null;
   const rows = each(facts.programs, p => {
     const to = onScale(p.untilAnnual, facts.axisTop);
     const from = Math.min(to, onScale(p.fromAnnual, facts.axisTop));
@@ -290,8 +304,10 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
     const hideRedundantTo = p.note.key === "programs.toPay" && !p.lastsPastAxis && p.status !== "could" && to > 0;
     const note = hideRedundantTo ? "" : renderMessage(p.note, t);
     const off = p.status === "off", could = p.status === "could";
+    const isTaxCredit = p.programId === "eitc" || p.programId === "ctc" || p.programId === "stateCredits";
     const value = off ? "–" : p.isCoverage || p.monthlyNow === null ? could ? "?" : t("programs.covered")
       : p.isPremiumCredit ? t("programs.creditAmount", { amount: money(p.monthlyNow) })
+      : isTaxCredit ? t("programs.yearlyAvg", { amount: money(p.monthlyNow) })
       : could ? signedMoney(p.monthlyNow) : money(p.monthlyNow);
     const spoken = off ? t(p.isCoverage ? "programs.notCovered" : "programs.nothingNow")
       : could && p.isCoverage ? t("programs.couldNote") : value;
@@ -303,7 +319,7 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
       <span class="bm-programs__track" aria-hidden="true">
         <span class="bm-programs__bar${variant}" style="--to:${to};left:${from}%;width:${+(to - from).toFixed(2)}%"></span>
         <span class="bm-programs__end${when(p.endsInDrop, " bm-programs__end--drop")}" style="--to:${to};--after:${after}">${esc(end)}</span>
-        <span class="bm-programs__now" style="--x:${now}"></span></span>
+        <span class="bm-programs__now" style="--x:${now}"></span>${when(cmp !== null && Math.abs(cmp - now) >= 1, `<span class="calc-programs__compare" style="--x:${cmp}"></span>`)}</span>
       <span class="bm-programs__value${when(off, " bm-programs__value--none")}">${twice(value, spoken)}</span></li>`;
   });
   const legend = [["bm-legend__swatch--on", t("programs.legendOn", { who: who(facts) })],
@@ -311,7 +327,7 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
   return card(t("programs.title"), `<ul class="bm-programs" role="list">${rows}</ul>
     <p class="bm-card__footnote bm-legend" aria-hidden="true">${each(legend, ([style, text]) =>
       `<span class="bm-legend__item"><span class="bm-legend__swatch ${style}"></span>${esc(text)}</span>`)}</p>`,
-    { note: t("programs.scaleNote", { axisTop: tickMoney(facts.axisTop, "year") }) });
+    { note: t(cmp !== null ? "programs.scaleNoteCompared" : "programs.scaleNote", { axisTop: tickMoney(facts.axisTop, "year") }) });
 }
 
 function renderDropItems(drops: readonly VerdictFacts["drops"][number][], facts: VerdictFacts, anonymous: boolean, t: BmTranslator): string {
@@ -396,7 +412,7 @@ export function renderShareButtons(t = bmT): string {
 }
 
 export function renderLoadingState(t = bmT): string {
-  return `<div class="bm-page__main calc-narrow"><h1 class="bm-card__headline" role="status">${esc(t("errors.loading"))}</h1></div>`;
+  return `<div class="bm-page__main calc-narrow calc-loading"><h1 class="bm-card__headline" role="status">${esc(t("errors.loading"))}</h1><div class="calc-loading__bar" aria-hidden="true"></div></div>`;
 }
 
 export function renderErrorState(error: ApiErrorCode | "network" | "timeout",
@@ -426,16 +442,20 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
   ];
   const extras = each(panels, ([id, title, body]) => disclosure(id, title, body));
   const bestUnder40 = facts.weeks?.bestUnder40;
-  const escapeStrip = facts.compared && !facts.compared.isHeavy && facts.headline.tone === "bad" && bestUnder40 &&
+  const compareUpper = facts.compared?.snapshot.besideDrop?.stepToAnnual ?? facts.compared?.snapshot.annualPay ?? 0;
+  const gapHitsChildcare = !!facts.ccdfModelGap && !!facts.compared &&
+    facts.drops.some(d => d.isAhead && d.isChildcare && d.toAnnual <= compareUpper);
+  const escapeStrip = !gapHitsChildcare && facts.compared && !facts.compared.isHeavy && facts.headline.tone === "bad" && bestUnder40 &&
     (bestUnder40.keepsMonthly >= facts.now.receipt.keptMonthly ||
       bestUnder40.keepsMonthly - facts.compared.snapshot.receipt.keptMonthly >= 150)
     ? `<div class="calc-escape-strip" role="note"><span>${esc(t("verdict.hoursEscape", {
         who: who(facts), hours: bestUnder40.hours, pay: facts.compared.label, kept: money(bestUnder40.keepsMonthly),
+        nowKept: money(facts.compared.snapshot.receipt.keptMonthly), nowHours: facts.compared.snapshot.hoursPerWeek,
       }))}</span> <button type="button" class="bm-button bm-button--text calc-jump-hours" id="jump-hours">${esc(t("verdict.hoursEscapeAction"))}</button></div>` : "";
   const heavyOvertimeBar = facts.compared?.isHeavy && facts.compared.snapshot.hoursPerWeek > 40
     ? `<div class="calc-overtime-bar"><label class="bm-choice"><input class="bm-choice__input" id="verdict-overtime" data-overtime-toggle="1" type="checkbox"${when(facts.meta.overtime, " checked")}>${esc(t("setup.overtimeLabel"))}</label></div>` : "";
   const newApplicantCliffNote = facts.meta.ccdfMode === "new_applicant" && !facts.ccdfModelGap && facts.compared &&
-    facts.headline.tone === "bad" && facts.drops.some(d => d.isChildcare && d.toAnnual <= facts.compared!.snapshot.annualPay)
+    facts.headline.tone === "bad" && facts.drops.some(d => d.isAhead && d.isChildcare && d.toAnnual <= compareUpper)
     ? `<p class="bm-notice" role="note">${esc(t("verdict.newApplicantCareNote"))}</p>` : "";
   if (!helper) {
     const moneyTitle = t("receipt.titleSelf"), dropsTitle = t("drops.title");
@@ -457,21 +477,25 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     const foldOffers = !facts.compared && used + words(offers) > 120;
     const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap ? gap : "");
     const dropsBody = drops || `<p>${esc(t("verdict.noDropsAhead", { axisTop: money(facts.axisTop) }))}</p>`;
-    return `<div class="bm-page__main calc-narrow">${verdictBlock}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${chart}${foldOffers ? "" : offers}${warning}
+    const gapAboveChart = !!facts.compared && !!warning;
+    return `<div class="bm-page__main calc-narrow">${verdictBlock}${gapAboveChart ? warning : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${chart}${foldOffers ? "" : offers}${gapAboveChart ? "" : warning}
       <div>${disclosure("money", moneyTitle, moneyBody, { open: !!facts.compared })}${reporting ? `</div>${reporting}<div>` : ""}${disclosure("drops", dropsTitle, dropsBody)}
         ${extras}</div></div>`;
   }
   const canPin = facts.compared && !facts.compared.isPinned && facts.pinned.length < 2;
+  const pinFullNote = !canPin && facts.compared && !facts.compared.isPinned && facts.pinned.length >= 2
+    ? `<span class="bm-caption">${esc(t("helper.pinLimit"))}</span>` : "";
   const actionsHtml = (canPin ? button("pin", t("helper.pinButton", { label: facts.compared!.label })) : "")
+    + pinFullNote
     + (facts.pinned.length || facts.compared?.isPinned ? button("clear-pins", t("helper.clearPins")) : "");
   const printBar = `<section class="bm-row calc-print-bar calc-no-print"><h2 class="bm-sr-only">${esc(t("helper.printHandout"))}</h2>
       ${button("print", t("helper.printHandout"), true)}
       <label class="bm-choice"><input class="bm-choice__input" type="checkbox" id="anonymous"${when(facts.handout.anonymous, " checked")}>${esc(t("helper.anonymousToggle"))}</label>
     </section>`;
-  return `<div class="bm-page__main">${verdict}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${printBar}
+  return `<div class="bm-page__main">${verdict}${gapHitsChildcare ? gap : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${printBar}
     <div class="calc-columns">
       <div class="bm-stack">${chart}${card(t("receipt.titleHelper"), table, { actionsHtml })}${reporting}</div>
-      <div class="bm-stack">${renderProgramBars(facts, t)}${offers}${gap}
+      <div class="bm-stack">${renderProgramBars(facts, t)}${offers}${gapHitsChildcare ? "" : gap}
         ${drops ? card(t("drops.title"), `<div class="bm-card__body">${drops}</div>`) : ""}${waitlists}</div>
     </div><div>${extras}</div></div>`;
 }

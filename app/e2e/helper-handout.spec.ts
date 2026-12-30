@@ -24,7 +24,7 @@ test("helper layout, two pins, monthly totals, taxes and reporting contacts", as
   const totalRow = table.locator("tr.bm-table__total");
   await expect(eachMonthRow.locator("th")).toContainText("Each month total");
   await expect(annualRow.locator("th")).toContainText("Refundable tax credits, at tax time");
-  await expect(totalRow.locator("th")).toContainText("They keep");
+  await expect(totalRow.locator("th")).toContainText("All-in monthly average");
   const readAmounts = (row: ReturnType<typeof table.locator>) =>
     row.locator("td").evaluateAll(cells => cells.map(td => Number(td.firstChild!.textContent!.replace(/[$,/a-z]/gi, "").replace(/−/g, "-"))));
   const [average, paycheck, refund] = await Promise.all([readAmounts(totalRow), readAmounts(eachMonthRow), readAmounts(annualRow)]);

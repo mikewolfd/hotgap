@@ -466,4 +466,18 @@ it("tracks county provenance, clusters adjacent drops, sums rounded food rows, a
   const stateOnlySetup = setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40" });
   const stateOnlyValid = validateSetup(stateOnlySetup);
   expect(stateOnlyValid.ok && stateOnlyValid.flags.county).toBeUndefined();
+
+  // NC entry-limit child care gap suppresses "Past the drop" compare pill.
+  const ncDropWage = Math.ceil((nc.nextDrop!.toAnnual / 2080) * 100) / 100;
+  const ncDrop = buildVerdictFacts({ ...example("NC", 18.27 * 2080, "single-2"), setup: ncSetup, pick: { kind: "pay", amount: ncDropWage } });
+  expect(ncDrop.ccdfModelGap?.status).toBe("entry_only_model_gap");
+  expect(ncDrop.compareOptions.some(o => o.label.key === "compare.keepsMoreAgain")).toBe(false);
+
+  // Heavy weeks with child care bill discloses fixed-care & yearly-credit caveat.
+  const heavyCare = buildVerdictFacts({
+    ...coBase,
+    setup: setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40", "heavy-hours": "50", "childcare-subsidy": true }),
+    pick: { kind: "heavy" },
+  });
+  expect(heavyCare.headline.additionalDetails.some(m => m.key === "verdict.heavyFixedCare")).toBe(true);
 });

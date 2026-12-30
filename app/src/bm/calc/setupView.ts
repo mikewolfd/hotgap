@@ -1,5 +1,5 @@
 import {
-  childcareMonthlyFor, DEFAULT_HOURS, FIPS_TO_USPS, IMMIGRATION_STATUSES, isLegacyCtCounty, PAY_UNITS, readData, type StateDefaults,
+  ccdfContinuingSupport, childcareMonthlyFor, DEFAULT_HOURS, FIPS_TO_USPS, IMMIGRATION_STATUSES, isLegacyCtCounty, PAY_UNITS, readData, type StateDefaults,
 } from "@hotgap/core";
 import { bmT, locale, withLang } from "../../lib/copy.js";
 import { payInUnit, shortList } from "../../lib/format.js";
@@ -153,13 +153,16 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     : copy(key + "Generic");
   const helpError = fieldError("confirmedCurrentHelp", "help");
   const helpTitleKey = helper ? "q5TitleHelper" : "q5Title";
+  const careHint = s.state && ccdfContinuingSupport(s.state).status === "entry_only_model_gap"
+    ? t("setup.q5ChildcareGapHint", { state: stateName(s.state) })
+    : copy("q5ChildcareHint");
   const help = question(helpTitleKey, caption(copy(helper ? "q5HintHelper" : "q5Hint"))
     + `<div class="bm-row calc-setup__checks" role="group" aria-label="${esc(copy(helpTitleKey))}"${helpError.attrs}>` +
     check("gets-snap", "getsSnap", local("helpSnap", "snap")) +
     check("gets-childcare", "getsChildcareSubsidy", local("helpChildcare", "childcare")) +
     check("gets-medicaid", "getsMedicaid", local("helpMedicaid", "medicaid")) +
     check("gets-wic", "getsWic", copy("helpWic")) + check("gets-housing", "getsHousing", copy("helpHousing")) +
-    check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + caption(copy("q5ChildcareHint")) + helpError.html, true);
+    check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + caption(careHint) + helpError.html, true);
   const bills = question("q6Title", (s.childCount ? input("childcare", "monthlyChildcare",
     copy(s.getsChildcareSubsidy ? "childcareBillSubsidizedLabel" : "childcareBillLabel"),
     s.monthlyChildcare ?? estimatedCare(s, defaults), decimal) + basis("childcare") : "")

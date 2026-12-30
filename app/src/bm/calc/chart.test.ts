@@ -23,7 +23,7 @@ it.each([["CO", "single-2", 150000], ["AK", "single-2", 175000], ["AK", "married
   expect(axis).toMatch(/bm-chart__tick bm-chart__optional/);
   expect(axis.match(/bm-chart__tick--second-line/g)).toHaveLength(1);
   expect(axis).toContain(`--x:${onScale(facts.now.annualPay, top)}`);
-  expect(html.match(/class="bm-chart__drop"/g) ?? []).toHaveLength(facts.drops.length);
+  expect(html.match(/class="bm-chart__drop(?:\s|")/g) ?? []).toHaveLength(facts.drops.length);
   for (const drop of facts.drops) expect(html).toContain(money(drop.toAnnual));
 });
 
@@ -54,9 +54,9 @@ it("shows both sides inside a $1,000 step, with no personal information in the a
 it("extends the y-axis cleanly below $0 when monthly net drops negative", () => {
   const a = { ...answersFor("CO", archetypeById("single-2")), annualEarnings: 38000 };
   const evaluation = evaluateOffline(a)!;
-  evaluation.curve.points = evaluation.curve.points.map((p, i) => i === 0 ? { ...p, netIncome: -6000 } : p);
+  evaluation.curve.points = evaluation.curve.points.map((p, i) => i === 0 ? { ...p, netIncome: -12000 } : p);
   const facts = buildVerdictFacts({ evaluation, surface: "citizen", setup: setupFromFlags({ state: "CO", earnings: "38000" }) });
   const html = renderMoneyCurve(facts);
-  expect(html).toContain("−$2,500");
+  expect(html).toContain("−$1,000");
   expect(html).toContain("$0");
 });

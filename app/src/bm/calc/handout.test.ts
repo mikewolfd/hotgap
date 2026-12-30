@@ -37,7 +37,7 @@ it.each([false, true])("prints second-person client copy with the same totals, o
   const { facts, html } = example(false, exact);
   const clientFacts = handoutFactsForClient(facts);
   expect(html).toContain(renderVerdictBand(clientFacts));
-  expect(html).toContain("You keep");
+  expect(html).toContain("All-in monthly average");
   expect(html).not.toMatch(/\b(She keeps|she'd|They keep|they'd)\b/);
   expect(facts.handout.dropsAhead.length).toBeGreaterThan(0);
   expect(html).toContain(renderDropList(clientFacts, { aheadOnly: true }));

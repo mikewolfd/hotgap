@@ -22,7 +22,7 @@ it("asks all five numbered cards before submission without filling ages or assum
   expect(html.match(/<h2 class="bm-card__title">[1-5]\./g)).toHaveLength(5);
   expect(html).toContain("unmarried partner");
   expect(html).toContain("benefits household");
-  expect(html).toContain("WIC (food help for pregnancy and children under 5)");
+  expect(html).toContain("WIC (pregnancy and kids under 5)");
   expect(render(s, { isFirstVisit: false })).toContain("Check 5 things. Fix anything wrong.");
   expect(render(s, { isFirstVisit: true, hasPrefilled: true })).toContain("Check 5 things. Fix anything wrong.");
   const helperBlank = render(emptySetup(), { isFirstVisit: true, surface: "helper" });

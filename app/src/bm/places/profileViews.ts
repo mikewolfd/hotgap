@@ -71,7 +71,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     ? t("profile.bandDual", { line: money(fplAnnual), spouse: money(spousePay), from: money(lineAnnual), to: money(twiceAnnual) })
     : t("profile.band", { line: money(fplAnnual), from: money(lineAnnual), to: money(twiceAnnual) });
   return `<figure class="bm-card bm-chart bm-chart--scaled">
-    <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept"))}</h2>
+    <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept", { who: vm.hasKids ? "family" : "household" }))}</h2>
       <p class="bm-chart__key">${esc(bandCaption)}</p></figcaption>
     ${when(items, `<ol class="places-marks">${items}</ol>`)}
     <div class="bm-chart__plot">${gridlines(kept, money)}
@@ -103,14 +103,16 @@ function sources(card: ProfileQuestionCard): string {
     }
     grouped.set(key, existing);
   }
-  return [...grouped.values()].map(({ label, href, vintages }) => {
+  const items = [...grouped.values()].map(({ label, href, vintages }) => {
     const suffix = vintages.length ? ` (${esc(vintages.join(", "))})` : "";
-    return href ? `<a href="${esc(href)}" rel="noreferrer">${esc(label)}${suffix}</a>` : esc(label) + suffix;
-  }).join(" · ");
+    const link = href ? `<a href="${esc(href)}" rel="noreferrer">${esc(label)}${suffix}</a>` : esc(label) + suffix;
+    return `<li>${link}</li>`;
+  });
+  return items.length ? `<ul class="places-sources" role="list">${items.join("")}</ul>` : "";
 }
 
-function decisions(card: ProfileQuestionCard, t: BmTranslator): string {
-  return `<div class="bm-table-scroll"${scrollRegion(renderMessage(card.question, t))}><table class="bm-table places-who-table">
+function decisions(card: ProfileQuestionCard, title: string, t: BmTranslator): string {
+  return `<div class="bm-table-scroll"${scrollRegion(title)}><table class="bm-table places-who-table">
     <thead><tr><th scope="col">${esc(t("profile.program"))}</th><th scope="col">${esc(t("profile.authority"))}</th><th scope="col">${esc(t("profile.limit"))}</th></tr></thead>
     <tbody>${each(card.rows, r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.sublabel ?? "")}</td><td>${esc(r.amountText)}</td></tr>`)}</tbody></table></div>`;
 }
@@ -134,13 +136,17 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
     <p class="places-callout__figure">${esc(card.callout.amountText)}</p>
     <p class="bm-caption">${esc(card.callout.label)}${when(card.callout.sublabel, ` (${esc(formatVintage(card.callout.sublabel!))})`)}</p></div>` : "";
   const hasShortfall = rows.some(r => r.segments.some(([, , tone]) => tone === "drop"));
+  const rentKey = vm && !vm.hasKids
+    ? (hasShortfall ? "profile.rentNoteShortfall2Br" : "profile.rentNote2Br")
+    : (hasShortfall ? "profile.rentNoteShortfall" : "profile.rentNote");
   const rent = vm && card.id === "enough_to_live_on"
-    ? `<p class="bm-caption">${esc(t(hasShortfall ? "profile.rentNoteShortfall" : "profile.rentNote", { rent: money(vm.monthlyRent) }))}</p>` : "";
+    ? `<p class="bm-caption">${esc(t(rentKey, { rent: money(vm.monthlyRent) }))}</p>` : "";
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";
-  const body = isDecisions && !unknown ? decisions(card, t) : bars(isReach ? rows.slice(1) : rows, t);
+  const title = isDecisions && !card.callout ? t("profile.questions.whoNoCost") : renderMessage(card.question, t);
+  const body = isDecisions && !unknown ? decisions(card, title, t) : bars(isReach ? rows.slice(1) : rows, t);
   const footContent = `${citations}${stamp ? `<p>${esc(stamp)}</p>` : citations || empiricalOnly ? "" : "PolicyEngine US"}`;
   return `<section class="bm-card bm-profile-card${when(card.wide, " places-profile-card--wide")}${when(unknown, " places-profile-card--unknown")}" data-question="${esc(card.id)}">
-    <header class="bm-card__header"><h2 class="bm-card__title">${esc(renderMessage(card.question, t))}</h2>${chip(card.status, t, card.badgeKey)}</header>
+    <header class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>${chip(card.status, t, card.badgeKey)}</header>
     <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}
       ${body}${callout}${rent}${notes}${gaps}${card.whyNamed ? `<p class="places-why">${esc(renderMessage(card.whyNamed, t))}</p>` : ""}</div>
     ${when(footContent, `<footer class="bm-card__footnote bm-caption">${footContent}</footer>`)}
@@ -159,7 +165,7 @@ export function renderProfileMain(vm: StateProfileViewModel, opts: {
     ${renderViewTabs("profile", t)}
     <div class="places-profile-top"><h1 class="bm-page-title">${esc(renderMessage(vm.lead.title, t))}</h1>
     <p class="places-summary">${esc(renderMessage(vm.lead.summary, t))}</p>
-    <p class="places-why">${esc(familyLabel(vm.familyId, t))} · ${esc(renderMessage(vm.lead.why, t))}</p>${lag}</div>
+    <p class="places-why">${esc(renderMessage(vm.lead.why, t))}${vm.lead.careHoursNote ? ` ${esc(renderMessage(vm.lead.careHoursNote, t))}` : ""}</p>${lag}</div>
     ${when(hasCare(vm.familyId), modelGap([{ name: vm.stateName, ccdfModelStatus: vm.ccdfModelStatus }], t))}
     ${renderProfileFigure(vm, t)}
     <div class="bm-profile-grid">${each(vm.questions, q => renderProfileCard(q, t, vm))}</div>

@@ -61,11 +61,15 @@ function raisePicture(vm: StoryViewModel, top: number, t: BmTranslator) {
   const key = dot(74, top + 20, "bar", false) + text(95, top + 28, 24, t("places.imageMonthly", { pay: money(range.from) })) +
     dot(444, top + 20, "bar", true) + text(464, top + 28, 24, t("places.imageMonthly", { pay: money(range.to) })) +
     text(1135, top + 28, 24, t("places.keptPerDollar"), "end");
+  const gapCodes = hasCare(vm.familyId)
+    ? new Set(vm.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code))
+    : new Set<string>();
   const lines = each(rows, (r, i) => {
     const left = i < count ? 66 : 620, y = top + 82 + i % count * 36;
     const from = left + 213 + scale(r.beforeMonthly) * 90, to = left + 213 + scale(r.afterMonthly) * 90;
     const tone = r.isLoss ? "drop" : "bar";
-    return text(left, y, Math.min(23, 300 / r.name.length), r.name, "start", "ink", 500) +
+    const rowName = gapCodes.has(r.code) ? r.name + "*" : r.name;
+    return text(left, y, Math.min(23, 300 / rowName.length), rowName, "start", "ink", 500) +
       `<line x1="${from}" x2="${to}" y1="${y - 8}" y2="${y - 8}" stroke="var(--bm-${tone})" stroke-width="4"/>` +
       dot(from, y - 8, tone, false) + dot(to, y - 8, tone, true) +
       text(left + 416, y, 22, money(r.afterMonthly), "end", "ink", 500, true) +
@@ -114,7 +118,7 @@ export function buildShareSvg(vm: StoryViewModel, opts: BuildShareSvgOptions = {
     map ? mapNote(vm, t) : vm.mode === "pair" ? t("places.lines", { first: states[0].name, second: states[1].name }) : ""].filter(Boolean).join(" · ");
   const notes = [map && hasCare(vm.familyId) ? t("places.howToRead") : t("method.kept"),
     assumptions(vm.familyId, country || states.length > 1 ? undefined : states[0].ccdfModelStatus, t),
-    hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && t(gaps.length > 1 ? "programs.ccdfModelGapMulti" : "programs.ccdfModelGap", { state: listOf(gaps) }),
+    hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && (raise ? "*" : "") + t(gaps.length > 1 ? "programs.ccdfModelGapMulti" : "programs.ccdfModelGap", { state: listOf(gaps) }),
     raise && centsExample(vm.raise, t), t("places.imageEstimate"), rules].filter(Boolean).join(" ");
   const titles = wrap(title, 40), context = wrap(about, 64), footnotes = wrap(notes, 74);
   const aboutY = 132 + titles.length * 56;

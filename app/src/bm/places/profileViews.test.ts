@@ -98,8 +98,8 @@ it("lists all missing participation measures together when state data is unavail
 });
 
 it("uses the translated question to label the policy table region", () => {
-  const card = profile("NC").questions[6];
-  const question = "¿Quién puede cambiar las reglas y cuánto costaría?";
+  const card = profile("CO").questions[6];
+  const question = "¿Quién fija estas reglas y cuánto cuestan las listas de espera?";
   const html = renderProfileCard(card, (key, params) => key === card.question.key ? question : bmT(key, params));
   expect(html).toContain(`<h2 class="bm-card__title">${question}</h2>`);
   expect(html).toContain(`role="region" aria-label="${question}"`);
@@ -120,7 +120,13 @@ it("keeps known participation without filler badges, unknown child care with No 
   // DC uses District/DC Council wording rather than state agencies/legislatures, and ISO dates format cleanly.
   const dcWho = renderProfileCard(profile("DC").questions[6]);
   expect(dcWho).toContain("Congress and DC Council");
+  expect(dcWho).toContain("Federal law (Congress)");
+  expect(dcWho).toContain("across the District");
   expect(dcWho).not.toContain("state legislatures");
+  expect(dcWho).not.toContain("statewide");
+  const single0 = renderProfileMain(profile("CO", "single-0"), opts);
+  expect(single0).toContain("typical 2-bedroom rent");
+  expect(single0).not.toContain("the family falls");
   const coProfile = renderProfileMain(profile("CO"), opts);
   expect(coProfile).not.toMatch(/2026-\d{2}-\d{2}/);
   expect(coProfile).toContain("Net:");

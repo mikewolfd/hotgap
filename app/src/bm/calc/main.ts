@@ -31,7 +31,16 @@ export interface MountCalcOptions {
 
 const langParams = () => withLang(new URLSearchParams());
 const stateOptions = STATE_CODES.map(code => ({ code, name: stateName(code) })).sort((a, b) => a.name.localeCompare(b.name));
-const defaultsFor = (state: string) => STATE_CODES.includes(state) ? stateDefaults(state) : null;
+const defaultsFor = (state: string) => {
+  if (!STATE_CODES.includes(state)) return null;
+  try { return stateDefaults(state); } catch { return null; }
+};
+function looksLikeCompleteUrl(flags: HouseholdFlags): boolean {
+  if (isCompleteUrlFlags(flags)) return true;
+  const hasPay = Boolean((flags.pay ?? flags.earnings)?.trim());
+  const hasPlace = Boolean(flags.state?.trim() || /^\d{5}$/.test((flags.zip ?? "").trim()));
+  return hasPay && hasPlace;
+}
 const samePick = (a: ComparePick, b: ComparePick) => a.kind === b.kind && (a.kind === "heavy" || b.kind === "pay" && a.amount === b.amount);
 
 function needsHeavyEvaluation(s: SetupState): boolean {
@@ -121,7 +130,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   const byId = (id: string) => root.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   const summaryP = loadSummary();
   const footer = mountBmFooter(null, page, helper ? "caseworker" : "citizen");
-  let setup = emptySetup(), editing = false, ready = false, evaluated = false;
+  let setup = emptySetup(), editing = false, ready = false, evaluated = false, userTouched = false, pendingSubmit = false;
   let summary: SummaryJson | null = null;
   let evaluation: HouseholdEvaluation | null = null, heavyEvaluation: HouseholdEvaluation | null = null;
   let facts: VerdictFacts | null = null;
@@ -364,7 +373,24 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
 
   root.addEventListener("submit", event => {
     event.preventDefault();
-    if (ready && editing) submit();
+    if (!editing) return;
+    userTouched = true;
+    if (!ready) {
+      const check = validateSetup({ ...setup, confirmedCurrentHelp: true });
+      const pendingZip = /^\d{5}$/.test(setup.zip.trim()) && !setup.state;
+      const filtered = check.ok ? [] : check.errors.filter(err => !(pendingZip && (err.field === "zip" || err.field === "state")));
+      if (filtered.length) {
+        errors = filtered;
+        drawSetup(true);
+        return;
+      }
+      errors = [];
+      pendingSubmit = true;
+      drawSetup();
+      content.innerHTML = renderLoadingState();
+      return;
+    }
+    submit();
   }, { signal });
   root.addEventListener("input", event => {
     const el = event.target;
@@ -381,6 +407,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       return;
     }
     if (!editing || !formHost.contains(el)) return;
+    userTouched = true;
     const previous = setup;
     setup = changeAnswer(setup, el);
     const typing = el instanceof HTMLInputElement && el.type === "text";
@@ -514,19 +541,43 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   }, { signal });
 
   async function boot() {
+    setup = { ...setupFromFlags(url.flags, defaultsFor), overtime: url.overtime };
     drawHeader();
-    content.innerHTML = renderLoadingState();
+    if (looksLikeCompleteUrl(url.flags)) content.innerHTML = renderLoadingState();
+    else openSetup("");
     const [loaded, meta] = await Promise.all([hydrateCivicData("calc"), summaryP]);
     if (signal.aborted) return;
     if (["state-defaults", "program-names", "local-offices", "reporting-rules", "unclaimed-rules"].some(name => !loaded[name + ".json"])) {
+      editing = false;
+      formHost.hidden = true;
+      drawHeader();
       content.innerHTML = renderErrorState("network");
       return;
     }
     summary = meta;
-    setup = { ...setupFromFlags(url.flags, defaultsFor), overtime: url.overtime };
+    if (!userTouched) setup = { ...setupFromFlags(url.flags, defaultsFor), overtime: url.overtime };
+    else if (setup.zip || setup.state) {
+      const state = setup.state || zipToState(setup.zip) || "";
+      const fromZip = setup.zip ? zipToCounty(setup.zip, state) : null;
+      const fips = fromZip ?? setup.countyFips ?? defaultsFor(state)?.countyFips ?? null;
+      setup = { ...setup, state, countyFips: fips, countyName: fips ? countyName(fips) : null, userEnteredCounty: setup.userEnteredCounty || !!fromZip };
+    }
     ready = true;
     if (isCompleteUrlFlags(url.flags)) await runEvaluate(true);
-    else openSetup("");
+    else if (pendingSubmit) {
+      pendingSubmit = false;
+      submit();
+    } else if (!userTouched) {
+      openSetup("");
+    } else if (editing) {
+      const active = document.activeElement instanceof HTMLElement && formHost.contains(document.activeElement) ? document.activeElement : null;
+      const activeId = active?.id ?? "";
+      const pos = active instanceof HTMLInputElement && active.type === "text" ? active.selectionStart : null;
+      drawSetup();
+      const restored = activeId ? byId(activeId) : null;
+      restored?.focus({ preventScroll: true });
+      if (pos !== null && restored instanceof HTMLInputElement) restored.setSelectionRange(pos, pos);
+    }
   }
   void boot();
   return { destroy() {

@@ -43,7 +43,7 @@ it("applies Rule 19 to actual dollars at the higher pay, including losses and a 
       expect(better.shareOfExtraDollar).toBeLessThan(steepest.shareOfExtraDollar);
     }
   }
-  expect([0.11, -0.25, 1.14, -0.001].map(formatOfADollar)).toEqual(["11¢", "−25¢", "$1.14", "0¢"]);
+  expect([0.11, -0.25, 1.14, -0.001, 0].map(formatOfADollar)).toEqual(["11¢", "−25¢", "$1.14", "−0.1¢", "0¢"]);
 });
 
 it("chooses four distinct examples by shape, independently of input order and state identity", () => {

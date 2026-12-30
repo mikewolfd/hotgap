@@ -48,11 +48,14 @@ it("renders all map shapes and every raise pair in the model's order", () => {
   expect(map.match(/fill="var\(--bm-bar\)"/g)).toHaveLength(51);
   const raise = buildShareSvg(country, { raiseOnly: true }).svg;
   expect(raise.match(/<circle /g)).toHaveLength(104);
+  const gapCodes = new Set(country.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code));
   const text = [...raise.matchAll(/<text [^>]*>([^<]+)<\/text>/g)].map(m => m[1]);
   for (const r of country.raise.rows) {
-    const i = text.indexOf(r.name);
-    expect(text.slice(i, i + 3)).toEqual([r.name, money(r.afterMonthly), formatOfADollar(r.shareOfExtraDollar)]);
+    const label = gapCodes.has(r.code) ? r.name + "*" : r.name;
+    const i = text.indexOf(label);
+    expect(text.slice(i, i + 3)).toEqual([label, money(r.afterMonthly), formatOfADollar(r.shareOfExtraDollar)]);
   }
+  if (gapCodes.size) expect(raise).toContain("*Shown at entry limits");
 });
 
 it("draws actual endpoints and distinguishes the second state with a dashed line", () => {
