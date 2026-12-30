@@ -146,6 +146,7 @@ describe("2.294.0 tax records", () => {
     const result = buildReceipt(p, a);
     check(result, r.netIncome, 0.01);
     expect(result.creditsBreakdown.local).toBe(r.taxes.localRefundableCredits);
+    expect(result.spendableCashMonthly + result.foodAidMonthly).toBe(result.keptEachMonthMonthly);
     expect(result.lines.find(l => l.id === "akPfd")?.annual).toBe(r.taxes.akPfd ?? 0);
     const taxes = result.lines.find(l => l.id === "taxes")!;
     expect(taxes.subLines!.reduce((n, l) => n + l.annual, 0)).toBeCloseTo(taxes.annual, 2);

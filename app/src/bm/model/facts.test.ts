@@ -367,3 +367,29 @@ it("translates whole messages with the exact catalog keys and arguments", () => 
     "verdict.nextDropAhead", "verdict.nowBesideDropCaveat", "unclaimed.title", "unclaimed.titleAnon",
     "profile.suppressedCell"]) expect(seen.has(key), key).toBe(true);
 });
+
+it("supports 1.5x overtime, splits cash vs food aid when divergent, and reconciles state tax credits in the program ladder", () => {
+  const args = example("CO", 18.27 * 2080, "single-2");
+  const baseSetup = setupFromFlags({ state: "CO", kids: "3,7", pay: "18.27", hours: "40", "heavy-hours": "50", "childcare-subsidy": true });
+  const straight = buildVerdictFacts({ ...args, setup: baseSetup, pick: { kind: "heavy" } });
+  const overtime = buildVerdictFacts({ ...args, setup: { ...baseSetup, overtime: true }, pick: { kind: "heavy" } });
+  expect(straight.compared!.snapshot.annualPay).toBeCloseTo(18.27 * 50 * 52, 0);
+  expect(overtime.compared!.snapshot.annualPay).toBeCloseTo(18.27 * 55 * 52, 0);
+  expect(straight.headline.additionalDetails.some(m => m.key === "verdict.heavyStraightTime")).toBe(true);
+  expect(overtime.headline.additionalDetails.some(m => m.key === "verdict.heavyWithOvertime")).toBe(true);
+  expect(overtime.weeks!.overtime).toBe(true);
+
+  const raise = buildVerdictFacts({ ...args, setup: baseSetup, pick: { kind: "pay", amount: 20.27 } });
+  expect(raise.headline.additionalDetails.some(m => m.key === "verdict.cashVsFood")).toBe(true);
+  expect(raise.programs.some(p => p.programId === "stateCredits")).toBe(true);
+  expect(raise.programs.some(p => p.programId === "ctc" && p.displayName === "Refundable Child Tax Credit")).toBe(true);
+  expect(raise.programs.find(p => p.programId === "aca")?.isPremiumCredit).toBe(true);
+
+  // Overtime above 40 usual hours stays consistent across now, raises, and hours curve, and never crashes near axisTop.
+  const otSetup = setupFromFlags({ state: "CO", kids: "3,7", pay: "55", hours: "50", "childcare-subsidy": true });
+  const otArgs = example("CO", 55 * 50 * 52, "single-2");
+  const otFacts = buildVerdictFacts({ ...otArgs, setup: { ...otSetup, overtime: true } });
+  expect(otFacts.now.displayPay).toBe(55);
+  expect(otFacts.weeks!.now).toBeDefined();
+  expect(otFacts.weeks!.now.hours).toBeLessThanOrEqual(otFacts.weeks!.lastHours);
+});

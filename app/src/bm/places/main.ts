@@ -27,6 +27,8 @@ import { tileNeighbor } from "./tiles.js";
 
 export interface MountPlacesOptions { initialSearch?: string }
 const CONCURRENCY = 8;
+/** Version of the live calculator engine; when the precomputed snapshot lags behind, show a slim version notice. */
+const LIVE_MODEL_VERSION = "2.299.4";
 const lang = () => withLang(new URLSearchParams());
 const address = (state: PlacesUrlState) => buildPlacesHref(state, lang());
 
@@ -119,9 +121,11 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   const main = h("main", { id: "main", tabindex: -1 });
   const announcer = h("p", { id: "announcer", class: "bm-sr-only", role: "status" });
   const toast = h("p", { id: "toast", class: "places-toast", role: "status" });
-  const header = h("header", { class: "bm-page__header places-header" }, bmWordmark(), siteNav("places"));
+  const nav = siteNav("places");
+  nav.classList.add("places-views");
+  const header = h("header", { class: "bm-page__header places-header" }, bmWordmark(), nav);
   const page = h("div", { class: "bm-page" }, header, strip, main);
-  const footer = mountBmFooter(null, page);
+  const footer = mountBmFooter(null, page, "places");
   root.replaceChildren(h("a", { class: "bm-skip-link", href: "#main" }, bmT("brand.skipToAnswer")), page, announcer, toast);
   watchScrollEdges();
   const lifetime = new AbortController();
@@ -151,7 +155,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
 
   function controls(state: PlacesUrlState, tryItHref: string) {
     const families = summary.archetypes.map(a => ({ id: a.id, label: familyLabel(a.id) }));
-    strip.innerHTML = renderPlacesStrip({ states, families, selectedCodes: state.states, selectedFamily: state.family, tryItHref });
+    strip.innerHTML = renderPlacesStrip({ states, families, selectedCodes: state.states, selectedFamily: state.family, activeView: state.view, tryItHref });
     // The shared language switch mirrors the current address. Rebuild even its English return link from public choices.
     const languages = languageSwitch();
     for (const link of languages.querySelectorAll("a")) {
@@ -187,10 +191,16 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
     try {
       const curves = await loadEvaluatedCurves(next.states, next.family, summary, curveCache, controller.signal);
       if (controller.signal.aborted) return;
+      const versionLagNote = summary.model?.version && summary.model.version !== LIVE_MODEL_VERSION
+        ? bmT("places.versionLagNote", { snapshot: summary.model.version, live: LIVE_MODEL_VERSION }) : undefined;
       let title: string;
       if (next.view === "profile") {
         const profile = profileFor(curves[0], next.family, summary);
-        main.innerHTML = renderProfileMain(profile, { tryItHref, seeAllHref: hrefForStates([]) });
+        story = publicStory(buildStoryViewModel({
+          curves, selectedCodes: next.states, familyId: next.family, raise: next.raise, view: "profile", t: bmT,
+          summaryMeta: { ...summary, generated: isoLocalDay(summary.generated) }, canonicalHref: location.origin + href,
+        }), bmT, profile.lead.title);
+        main.innerHTML = renderProfileMain(profile, { tryItHref, seeAllHref: hrefForStates([]), versionLagNote });
         title = renderMessage(profile.lead.title, bmT);
       } else {
         const vm = publicStory(buildStoryViewModel({
@@ -203,7 +213,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
           controls(next, tryItHref);
         }
         story = vm;
-        main.innerHTML = renderStoryMain(vm, { hrefForStates, tryItHref, activeTileCode });
+        main.innerHTML = renderStoryMain(vm, { hrefForStates, tryItHref, activeTileCode, versionLagNote });
         title = renderMessage(vm.finding.title, bmT);
       }
       for (const id of open) main.querySelector("details#" + id)?.setAttribute("open", "");
@@ -300,6 +310,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
       if (view !== current.view) void draw({ ...current, view }, "push");
     } else if (el.closest("#map, #raise-bars")) strip.querySelector("select")?.focus();
     else if (el.closest("#retry")) location.reload();
+    else if (button?.id === "print-profile") window.print();
     else if (story && button) void save(button.id, story).catch(error => {
       if (error?.name !== "AbortError") notify(bmT("places.saveError"));
     });

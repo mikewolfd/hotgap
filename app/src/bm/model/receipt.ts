@@ -61,6 +61,8 @@ export interface ReceiptModel {
   keptMonthly: number;
   keptEachMonthAnnual: number;
   keptEachMonthMonthly: number;
+  foodAidMonthly: number;
+  spendableCashMonthly: number;
   atTaxTimeAnnual: number;
   creditsBreakdown: {
     federal: number;
@@ -122,13 +124,20 @@ function total(lines: readonly ReceiptLine[], creditsBreakdown: ReceiptModel["cr
     ? netIncomeAnnual : sum;
   const credits = totalCredits(creditsBreakdown);
   const keptEachMonthAnnual = netIncomeAnnual - credits;
+  const foodAidAnnual = lines.reduce((n, row) =>
+    row.id === "snap" || row.id === "schoolmeals" || row.id === "wic" ? n + row.annual : n, 0);
+  const keptEachMonthMonthly = perMonth(keptEachMonthAnnual);
+  const foodAidMonthly = perMonth(foodAidAnnual);
   return {
     mode, lines, netIncomeAnnual, reconciledSumAnnual, creditsBreakdown,
     baselineBadge: mode === "legacy_residual_2_145"
       ? { key: "receipt.legacyBaselineBadge", fallback: "new-applicant 2026 baseline" } : null,
     reconciliationErrorAnnual: Math.abs(reconciledSumAnnual - netIncomeAnnual),
     keptMonthly: perMonth(netIncomeAnnual), keptEachMonthAnnual,
-    keptEachMonthMonthly: perMonth(keptEachMonthAnnual), atTaxTimeAnnual: Math.round(credits),
+    keptEachMonthMonthly,
+    foodAidMonthly,
+    spendableCashMonthly: keptEachMonthMonthly - foodAidMonthly,
+    atTaxTimeAnnual: Math.round(credits),
   };
 }
 

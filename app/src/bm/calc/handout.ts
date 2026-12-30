@@ -79,7 +79,7 @@ export function renderHandout(facts: VerdictFacts, setup: SetupState, t = bmT): 
   return `<header class="calc-handout__header">
     <p class="bm-wordmark"><span>${esc(t("brand.name"))}${anonymous ? "" : ` <span class="bm-wordmark__tagline">${esc(t("brand.tagline"))}</span>`}</span></p>
     ${anonymous ? "" : `<p>${renderHouseholdSummary(setup, t)}</p>`}</header>
-    ${renderNotCountedBanner(viewFacts, t)}${headline}
+    ${renderNotCountedBanner(viewFacts, t, true)}${headline}
     ${renderMoneyCurve(viewFacts, { showPins: !anonymous, t })}
     ${anonymous ? "" : `<section>${renderMoneyTable(viewFacts, t, true)}</section>`}
     ${drops ? `<section><h2 class="bm-card__title">${esc(t(anonymous ? "drops.title" : "drops.titleAhead"))}</h2>${drops}</section>` : ""}

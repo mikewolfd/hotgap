@@ -49,9 +49,9 @@ it("reports known IRS and USDA figures, isolates Colorado's child care observati
       expect(participation.rows[2].badgeText).toBe("Not yet");
     }
     expect(vm.reach).toEqual(data.reach.cells["single-2"]);
+    expect(reach.notes[0].key).toBe("profile.recordsNote");
     if (vm.reach!.medianBounds90) {
-      expect(reach.notes[0].key).toBe("profile.moeBand");
-      for (const bound of vm.reach!.medianBounds90) expect(reach.rows[2].sublabel).toContain(bound.toLocaleString("en-US"));
+      for (const bound of vm.reach!.medianBounds90) expect(reach.rows[1].sublabel).toContain(bound.toLocaleString("en-US"));
     }
     expect(JSON.stringify(vm)).not.toContain(String.fromCharCode(8212));
   }

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { loadSummary, STATE_CODES } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
-import { money } from "../../lib/format.js";
+import { dayWords, money } from "../../lib/format.js";
 import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar } from "../model/index.js";
 import { esc } from "../shared/html.js";
 import { buildShareSvg } from "./shareImage.js";
@@ -29,7 +29,7 @@ it("stamps the finding, public family, caveats, rules, version and clean URL on 
       expect(svg).toContain(care ? bmT("method.assumes") : "No child care help");
       if (care) expect(svg).toContain(bmT("method.careLimit"));
       expect(svg).toContain("An estimate.");
-      expect(svg).toContain(vm.provenance.rulesDate);
+      expect(svg).toContain(dayWords(vm.provenance.rulesDate));
       expect(svg).toContain(`PolicyEngine US ${summaryMeta.model?.version}`);
       expect(svg).toContain(esc(vm.provenance.canonicalHref));
       expect(svg).not.toMatch(/kids=|wage=|rent=|pay=|hours=|no-snap|pin=|wic=|compare=|secret|\u2014|hotgap|#[\da-f]{3,8}\b|\brgba?\(|\bNaN\b|undefined/i);

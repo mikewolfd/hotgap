@@ -50,6 +50,7 @@ it("chooses four distinct examples by shape, independently of input order and st
   const vm = buildStoryViewModel(input);
   expect(vm.mode).toBe("country");
   expect(vm.nationalCounts.totalJurisdictions).toBe(51);
+  expect(vm.nationalCounts.endedByComparePay + vm.nationalCounts.partlyCoveredAtComparePay + vm.nationalCounts.mostlyCoveredAtComparePay).toBe(51);
   expect(new Set(vm.anchors.map(a => a.state.code)).size).toBe(4);
   expect(vm.anchors.map(a => a.role)).toEqual(["most_lasts", "most_stops", "soonest_stops", "fades"]);
   const [lasting, stops, early, gradual] = vm.anchors.map(a => a.state.help);

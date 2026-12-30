@@ -29,8 +29,8 @@ export function renderCompareStrip(facts: VerdictFacts, opts: { typedValue?: str
       placeholder="${esc(t("compare.otherPlaceholder"))}" value="${esc(typedValue)}" aria-describedby="other-pay-error"${when(typedError, ' aria-invalid="true"')}>
     <span class="bm-pill-input__unit">${esc(suffix)}</span></label>` : "";
   return `<section class="calc-strip calc-compare" id="compare" aria-label="${esc(t("compare.label"))}">
-    <div class="bm-pill-row" id="pay-row"><span class="bm-label" aria-hidden="true">${esc(t("compare.label"))}</span>
-      <div class="bm-row" id="pay-options" role="group" aria-label="${esc(t("compare.groupLabel"))}">${renderPayPills(facts, t)}${custom}</div>
+    <div class="calc-compare__bar"><span class="bm-label" aria-hidden="true">${esc(t("compare.label"))}</span>
+      <div class="bm-pill-row" id="pay-row"><div class="bm-row" id="pay-options" role="group" aria-label="${esc(t("compare.groupLabel"))}">${renderPayPills(facts, t)}${custom}</div></div>
     </div><p class="bm-error" id="other-pay-error" role="alert">${esc(typedError)}</p></section>`;
 }
 
@@ -41,8 +41,12 @@ export function renderVerdictBand({ headline }: VerdictFacts, t = bmT): string {
     <h1 class="bm-band__title">${esc(renderMessage(headline.title, t))}</h1><p>${esc(detail)}</p></div></div>`;
 }
 
-export function renderNotCountedBanner(facts: VerdictFacts, t = bmT): string {
-  return when(facts.notCountedBanner, `<p class="calc-not-counted" role="note">${esc(t("verdict.notCounted"))}</p>`);
+export function renderNotCountedBanner(facts: VerdictFacts, t = bmT, print = false, compact = false): string {
+  if (!facts.notCountedBanner) return "";
+  const help = print || compact ? "" : `<span class="calc-not-counted__help">${esc(t("verdict.notCountedHelp"))}
+    <a href="tel:18669687842">${esc(t("stop.wipaShort"))}</a>,
+    <a href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a></span>`;
+  return `<div class="calc-not-counted" role="note"><p>${esc(t("verdict.notCounted"))}</p>${help}</div>`;
 }
 
 function officeLinks(office: LocalOfficeResult | null, t: BmTranslator, print = false): string {
@@ -66,26 +70,35 @@ export function renderStopCard(facts: Pick<VerdictFacts, "stopScreen"> | { offic
   const phone = screen?.eldercarePhone ?? "1-800-677-1116";
   return `<section class="bm-card bm-card--stop"><div class="bm-card__body">
     <h1 class="bm-card__headline">${say("headline")}</h1><p>${say("body")}</p>${when(hasChildren, `<p>${say("kidsNote")}</p>`)}
-    <div class="bm-row">${officeLinks(office, t)}</div><p>${esc(t("stop.freeHelp"))}</p>
-    <div class="bm-row">
-      <a class="bm-button" href="tel:${wipaPhone.replace(/\D/g, "")}">${esc(t("stop.wipa"))}</a>
-      <a class="bm-button" href="${esc(wipaUrl)}" rel="noopener noreferrer">${esc(t("stop.wipaWeb"))}</a>
-      <a class="bm-button" href="tel:${phone.replace(/\D/g, "")}">${esc(t("stop.eldercare"))}</a>
-      <a class="bm-button" href="${esc(screen?.shipUrl ?? "https://www.shiphelp.org")}" rel="noopener noreferrer">${esc(t("stop.ship"))}</a></div>
-    <div class="bm-row">${button("change-medicare", t("stop.changeAnswer"), true)}${button("continue-anyway", t("stop.continueAnyway"))}</div>
-    <p class="bm-caption">${esc(t("stop.continueNote"))}</p>
+    <div class="bm-row">${officeLinks(office, t)}</div>
+    <div class="calc-stop-resources">
+      <p class="bm-caption">${esc(t("stop.freeHelp"))}</p>
+      <ul class="calc-stop-resources__list" role="list">
+        <li><a class="bm-button bm-button--text" href="tel:${wipaPhone.replace(/\D/g, "")}">${esc(t("stop.wipa"))}</a></li>
+        <li><a class="bm-button bm-button--text" href="${esc(wipaUrl)}" rel="noopener noreferrer">${esc(t("stop.wipaWeb"))}</a></li>
+        <li><a class="bm-button bm-button--text" href="tel:${phone.replace(/\D/g, "")}">${esc(t("stop.eldercare"))}</a></li>
+        <li><a class="bm-button bm-button--text" href="${esc(screen?.shipUrl ?? "https://www.shiphelp.org")}" rel="noopener noreferrer">${esc(t("stop.ship"))}</a></li>
+      </ul>
+    </div>
+    <div class="calc-stop-actions">
+      ${button("change-medicare", t("stop.changeAnswer"))}
+      <div class="calc-stop-actions__bypass">${button("continue-anyway", t("stop.continueAnyway"), true)}
+        <p class="bm-caption">${esc(t("stop.continueNote"))}</p></div>
+    </div>
   </div></section>`;
 }
 
 // The directory's English rules include technical language. Preserve all
 // thresholds, trigger conditions and dates when presenting those sentences.
 export function plainRule(text: string): string {
-  return text.replace(/Child care eligibility/g, "Child care help")
+  return text.replace(/\u2019/g, "'")
+    .replace(/Child care eligibility/g, "Child care help")
     .replace(/CCCAP eligibility period/g, "CCCAP period")
     .replace(/report and verify/g, "report and document")
     .replace(/may establish income eligibility/g, "may show that income is within the limit")
     .replace(/show income eligibility/g, "show that income is within the limit")
-    .replace(/check our eligibility/g, "check whether we qualify");
+    .replace(/check our eligibility/g, "check whether we qualify")
+    .replace(/my new job/g, "this pay change");
 }
 
 function neutralizeAnon(text: string): string {
@@ -94,10 +107,15 @@ function neutralizeAnon(text: string): string {
     .replace(/\byour own\b/gi, "the local")
     .replace(/\byour county\b/gi, "the county")
     .replace(/\byour next\b/gi, "the next")
-    .replace(/\byour\b/gi, "the")
+    .replace(/\bYour\b/g, "The")
+    .replace(/\byour\b/g, "the")
     .replace(/you need help/g, "the family needs help")
-    .replace(/if you stop/gi, "if work stops or")
-    .replace(/\byou\b/gi, "workers");
+    .replace(/if you stop working or attending training/g, "if work or training stops")
+    .replace(/if you stop working/g, "if work stops")
+    .replace(/if you stop/gi, "if participation stops")
+    .replace(/unless you already have one/g, "unless the household already has one")
+    .replace(/unless you already get it/g, "unless the household already gets it")
+    .replace(/\byou\b/gi, "the household");
 }
 
 function trigger(rule: ReportingRuleItem, anonymous: boolean): string {
@@ -121,16 +139,31 @@ function question(rule: ReportingRuleItem | undefined, anonymous: boolean, t: Bm
 export function renderReports(facts: VerdictFacts, t: BmTranslator, print = false): string {
   const { reportingRules: rules, office } = facts;
   const anon = print && facts.handout.anonymous;
-  const title = t(!print && facts.surface === "citizen" ? "reports.titleRaise" : "reports.title");
-  const list = each(rules, (rule, i) => {
+  const helperTone = !print && facts.surface === "helper";
+  const neutralize = anon || helperTone;
+  const heavy = !!facts.compared?.isHeavy;
+  const titleKey = heavy
+    ? (!print && facts.surface === "citizen" ? "reports.titleHeavy" : "reports.titleHeavyHelper")
+    : (!print && facts.surface === "citizen" ? "reports.titleRaise" : "reports.title");
+  const title = t(titleKey);
+  const askKey = helperTone ? "reports.askEachHelper" : "reports.askEach";
+  const list = each(rules, rule => {
     const name = `<strong>${esc(rule.displayName)}</strong>`;
-    const text = esc(trigger(rule, anon));
-    const extraAsk = !print && i > 0 ? `<span class="bm-table__note">${esc(t("reports.askEach", { question: question(rule, anon, t) }))}</span>` : "";
-    return `<li class="bm-reports__item">${name}<span>${text}${extraAsk}</span></li>`;
+    const baseText = trigger(rule, neutralize);
+    const snapExtra = rule.program === "snap" && !anon && facts.meta.snap130Monthly > 0
+      ? " " + t("reports.snap130Monthly", { amount: money(facts.meta.snap130Monthly) }) : "";
+    const extraAsk = !print ? `<span class="bm-table__note">${esc(t(askKey, { question: question(rule, anon, t) }))}</span>` : "";
+    return `<li class="bm-reports__item">${name}<span>${esc(baseText + snapExtra)}${extraAsk}</span></li>`;
   });
   const floorNote = t("reports.federalFloorNote");
-  const floor = rules.some(r => r.scope === "federal_floor") ? esc(anon ? neutralizeAnon(floorNote) : floorNote) : "";
-  const marketplace = rules.some(r => r.program === "aca") ? esc(anon ? neutralizeAnon(t("reports.marketplaceNote")) : t("reports.marketplaceNote")) : "";
+  const floor = rules.some(r => r.scope === "federal_floor") ? esc(neutralize ? neutralizeAnon(floorNote) : floorNote) : "";
+  const acaRule = rules.find(r => r.program === "aca");
+  const marketplaceRaw = acaRule
+    ? (acaRule.displayName && !/marketplace|premium/i.test(acaRule.displayName)
+      ? t("reports.marketplaceStateNote", { name: acaRule.displayName })
+      : t("reports.marketplaceNote"))
+    : "";
+  const marketplace = marketplaceRaw ? esc(neutralize ? neutralizeAnon(marketplaceRaw) : marketplaceRaw) : "";
   const ask = esc(t("reports.askPrompt", { question: question(rules[0], anon, t) }));
   if (print) return `<section><h2 class="bm-card__title">${esc(title)}</h2>
     ${when(list, `<ul class="bm-reports" role="list">${list}</ul>`)}
@@ -138,7 +171,7 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
   return card(title, `<div class="bm-card__body">
     ${when(list, `<ul class="bm-reports" role="list">${list}</ul>`)}${when(floor, `<p class="bm-caption">${floor}</p>`)}
     ${when(marketplace, `<p class="bm-caption">${marketplace}</p>`)}
-    <p>${ask}</p><div class="bm-row">${officeLinks(office, t)}</div></div>`);
+    <div class="bm-row">${officeLinks(office, t)}</div></div>`);
 }
 
 export function renderReportingCard(facts: VerdictFacts, t = bmT): string {
@@ -165,24 +198,49 @@ function change(delta: number, t: BmTranslator): string {
 
 export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): string {
   const { now, compared, pinned } = facts;
-  const columns = [{ label: t("compare.now"), detail: facts.compareOptions[0].detail, snapshot: now },
-    ...compared ? [compared] : [], ...pinned];
+  const extraCols = [
+    ...compared ? [{ col: compared, unpin: compared.isPinned ? "active" : "" }] : [],
+    ...pinned.map((col, pinIndex) => ({ col, unpin: String(pinIndex) })),
+  ].sort((a, b) => a.col.snapshot.annualPay - b.col.snapshot.annualPay);
+  const columns = [
+    { label: t("compare.now"), detail: facts.compareOptions[0].detail, snapshot: now, unpin: "" },
+    ...extraCols.map(({ col, unpin }) => ({ label: col.label, detail: col.detail, snapshot: col.snapshot, unpin })),
+  ];
   const receipts = columns.map(c => c.snapshot.receipt);
-  const headers = each(columns, ({ label, detail, snapshot }) =>
-    `<th scope="col">${esc(label)}<span class="bm-table__rate">${esc(detail)}${when(snapshot.besideDrop, " " + esc(t("receipt.afterTheDrop")))}</span></th>`);
-  const table = (title: string, rows: string) => `<div class="bm-table-scroll"${scrollRegion(title)}><table class="bm-table">
-    <caption class="bm-sr-only">${esc(title)}</caption><thead><tr><th scope="col">${esc(t("receipt.eachMonthCol"))}</th>${headers}</tr></thead>
+  const headers = (withUnpin: boolean) => each(columns, ({ label, detail, snapshot, unpin }) => {
+    const chip = !print && withUnpin && unpin
+      ? `<button type="button" class="bm-chip calc-unpin" id="unpin-${esc(unpin)}" data-unpin="${esc(unpin)}" aria-label="${esc(t("helper.unpinColumn", { label }))}">${esc(t("helper.pinnedTag"))} ×</button>` : "";
+    return `<th scope="col">${esc(label)}<span class="bm-table__rate">${esc(detail)}${when(snapshot.besideDrop, " " + esc(t("receipt.afterTheDrop")))}</span>${chip}</th>`;
+  });
+  const table = (title: string, rows: string, withUnpin = true) => `<div class="bm-table-scroll"${scrollRegion(title)}><table class="bm-table">
+    <caption class="bm-sr-only">${esc(title)}</caption><thead><tr><th scope="col">${esc(t("receipt.eachMonthCol"))}</th>${headers(withUnpin)}</tr></thead>
     <tbody>${rows}</tbody></table></div>`;
-  const row = (label: string, amounts: number[], note = "", total = false) =>
-    `<tr${when(total, ' class="bm-table__total"')}><th scope="row">${esc(label)}${when(note, `<span class="bm-table__note">${esc(note)}</span>`)}</th>
-      ${each(amounts, (amount, i) => `<td>${esc(money(amount))}${i ? change(amount - amounts[0], t) : ""}</td>`)}</tr>`;
+  const row = (label: string, amounts: number[], note = "", rowClass = "", suffix = "") =>
+    `<tr${when(rowClass, ` class="${rowClass}"`)}><th scope="row">${esc(label)}${when(note, `<span class="bm-table__note">${esc(note)}</span>`)}</th>
+      ${each(amounts, (amount, i) => `<td>${esc(money(amount) + suffix)}${i ? change(amount - amounts[0], t) : ""}</td>`)}</tr>`;
+  const snapIdx = now.receipt.lines.findIndex(l => l.id === "snap");
+  const careIdx = now.receipt.lines.findIndex(l => l.id === "childcare");
+  const snapJumpedOnCareDrop = !print && receipts.slice(1).some(r =>
+    snapIdx >= 0 && careIdx >= 0 &&
+    r.lines[snapIdx].monthly > now.receipt.lines[snapIdx].monthly &&
+    r.lines[careIdx].monthly < now.receipt.lines[careIdx].monthly);
+  const splitCashFood = !print && receipts.slice(1).some(r => {
+    const cashD = r.spendableCashMonthly - now.receipt.spendableCashMonthly;
+    const foodD = r.foodAidMonthly - now.receipt.foodAidMonthly;
+    return Math.abs(cashD) >= 100 && Math.abs(foodD) >= 100 && Math.sign(cashD) !== Math.sign(foodD);
+  });
   const rows = each(now.receipt.lines, (line, i) => {
     const amounts = receipts.map(r => r.lines[i].monthly);
     if (line.onlyWhenPresent && !amounts.some(Boolean)) return "";
-    return row(receiptLabel(line, facts, t), amounts, line.noteKey ? t(line.noteKey) : "");
-  }) + row(t("receipt.totalKept", { who: who(facts) }), receipts.map(r => r.keptMonthly), "", true)
-    + row(t("receipt.ofThatEachMonth"), receipts.map(r => r.keptEachMonthMonthly))
-    + row(t("receipt.onceAtTaxTime"), receipts.map(r => r.atTaxTimeAnnual));
+    const note = line.id === "snap" && snapJumpedOnCareDrop ? t("receipt.snapJumpNote") : (line.noteKey ? t(line.noteKey) : "");
+    return row(receiptLabel(line, facts, t), amounts, note);
+  })
+    + when(splitCashFood,
+      row(t("receipt.monthlyCashRow"), receipts.map(r => r.spendableCashMonthly), t("receipt.monthlyCashNote"), "calc-table__sub")
+      + row(t("receipt.monthlyFoodRow"), receipts.map(r => r.foodAidMonthly), "", "calc-table__sub"))
+    + row(t("receipt.ofThatEachMonth"), receipts.map(r => r.keptEachMonthMonthly), "", "calc-table__sub")
+    + row(t("receipt.onceAtTaxTime"), receipts.map(r => r.atTaxTimeAnnual), t("receipt.onceAtTaxTimeNote"), "calc-table__annual", "/" + t("setup.units.year"))
+    + row(t("receipt.totalKept", { who: who(facts) }), receipts.map(r => r.keptMonthly), t("receipt.totalKeptNote"), "bm-table__total");
   const footnote = (content: string) => `<p class="bm-card__footnote bm-caption">${content}</p>`;
   let detail = "";
   if (now.receipt.mode === "legacy_residual_2_145" && now.receipt.baselineBadge) {
@@ -194,15 +252,17 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
       const subRows = each(taxComponents, id => row(t("receipt.taxSubLines." + id),
         tax.map(lines => lines?.find(l => l.id === id)?.monthly ?? 0)));
       const title = t("receipt.rows.taxes");
-      detail = disclosure(print ? "handout-tax-breakdown" : "tax-breakdown", title, table(title, subRows));
+      detail = disclosure(print ? "handout-tax-breakdown" : "tax-breakdown", title, table(title, subRows, false));
     }
   }
+  const ccdfRuleNote = !print && facts.meta.ccdfMode !== "off" && !facts.ccdfModelGap
+    ? footnote(esc(t(facts.meta.ccdfMode === "continuing" ? "receipt.ccdfContinuingNote" : "receipt.ccdfNewNote"))) : "";
   const beside = columns.filter(c => c.snapshot.besideDrop);
   const caveat = each(beside, c => {
     const bracket = c.snapshot.besideDrop!;
     return footnote(esc(`${c.label} (${money(bracket.stepFromAnnual)} – ${money(bracket.stepToAnnual)}): ${t("receipt.afterTheDrop")}.`));
   });
-  return table(t("receipt.caption"), rows) + detail + caveat;
+  return table(t("receipt.caption"), rows) + detail + ccdfRuleNote + caveat;
 }
 
 export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
@@ -210,10 +270,12 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
   const now = onScale(facts.now.annualPay, facts.axisTop);
   const rows = each(facts.programs, p => {
     const to = onScale(p.untilAnnual, facts.axisTop);
-    const after = to < now && now - to <= 35 ? now : 0;
+    const from = Math.min(to, onScale(p.fromAnnual, facts.axisTop));
+    const after = to < now && now - to <= 12 ? now : 0;
     const note = renderMessage(p.note, t);
     const off = p.status === "off", could = p.status === "could";
     const value = off ? "–" : p.isCoverage || p.monthlyNow === null ? could ? "?" : t("programs.covered")
+      : p.isPremiumCredit ? t("programs.creditAmount", { amount: money(p.monthlyNow) })
       : could ? signedMoney(p.monthlyNow) : money(p.monthlyNow);
     const spoken = off ? t(p.isCoverage ? "programs.notCovered" : "programs.nothingNow")
       : could && p.isCoverage ? t("programs.couldNote") : value;
@@ -223,7 +285,7 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
     return `<li class="bm-programs__item">
       <span class="bm-programs__name">${esc(p.displayName)}<span class="bm-programs__note">${esc(note)}</span></span>
       <span class="bm-programs__track" aria-hidden="true">
-        <span class="bm-programs__bar${variant}" style="--to:${to}"></span>
+        <span class="bm-programs__bar${variant}" style="--to:${to};left:${from}%;width:${+(to - from).toFixed(2)}%"></span>
         <span class="bm-programs__end${when(p.endsInDrop, " bm-programs__end--drop")}" style="--to:${to};--after:${after}">${esc(end)}</span>
         <span class="bm-programs__now" style="--x:${now}"></span></span>
       <span class="bm-programs__value${when(off, " bm-programs__value--none")}">${twice(value, spoken)}</span></li>`;
@@ -236,15 +298,12 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
     { note: t("programs.scaleNote", { axisTop: tickMoney(facts.axisTop, "year") }) });
 }
 
-export function renderDropList(facts: VerdictFacts, opts: { aheadOnly?: boolean; anonymous?: boolean; t?: BmTranslator } = {}): string {
-  const { aheadOnly, anonymous, t = bmT } = opts;
-  const drops = aheadOnly ? facts.handout.dropsAhead : facts.drops;
-  if (!drops.length) return "";
+function renderDropItems(drops: readonly VerdictFacts["drops"][number][], facts: VerdictFacts, anonymous: boolean, t: BmTranslator): string {
   return `<ul class="bm-drops" role="list">${each(drops, d => {
     const cause = capitalize(renderMessage(d.causeText, t));
-    const yearly = `${tickMoney(d.toAnnual, "year")}/${t("setup.units.year")}`;
-    const pay = anonymous || d.toHourly === null ? esc(yearly)
-      : `${esc(unitFigure(d.toHourly, "hour") + t("compare.perHourShort"))}<span class="bm-drops__yearly">${esc(yearly)}</span>`;
+    const yearly = `${tickMoney(d.fromAnnual, "year")}–${tickMoney(d.toAnnual, "year")}/${t("setup.units.year")}`;
+    const pay = anonymous || d.toHourly === null || d.fromHourly === null ? esc(yearly)
+      : `${esc(unitFigure(d.fromHourly, "hour") + "–" + unitFigure(d.toHourly, "hour") + t("compare.perHourShort"))}<span class="bm-drops__yearly">${esc(yearly)}</span>`;
     const text = anonymous ? `${cause}. ${money(d.fromAnnual)} – ${money(d.toAnnual)}: ${signedMoney(-d.lossPerMonth)}/${t("setup.units.month")}`
       : t("drops.itemBody", { cause, who: who(facts), loss: money(d.lossPerMonth), to: money(d.toAnnual), from: money(d.fromAnnual) });
     const newFamily = d.isChildcare && d.newFamilyLimitAnnual !== null ? t("drops.newFamilyNote", { limit: money(d.newFamilyLimitAnnual) }) : "";
@@ -254,16 +313,36 @@ export function renderDropList(facts: VerdictFacts, opts: { aheadOnly?: boolean;
   })}</ul>`;
 }
 
+export function renderDropList(facts: VerdictFacts, opts: { aheadOnly?: boolean; anonymous?: boolean; t?: BmTranslator } = {}): string {
+  const { aheadOnly, anonymous = false, t = bmT } = opts;
+  if (aheadOnly) {
+    return facts.handout.dropsAhead.length ? renderDropItems(facts.handout.dropsAhead, facts, anonymous, t) : "";
+  }
+  if (!facts.drops.length) return "";
+  const ahead = facts.drops.filter(d => d.isAhead);
+  const earlier = facts.drops.filter(d => !d.isAhead);
+  if (anonymous || !earlier.length) return renderDropItems(facts.drops, facts, anonymous, t);
+  const mainList = ahead.length
+    ? renderDropItems(ahead, facts, false, t)
+    : `<p class="bm-caption">${esc(t("verdict.noDropsAhead", { axisTop: money(facts.axisTop) }))}</p>`;
+  const earlierDrawer = `<details class="bm-disclosure calc-earlier-drops" id="earlier-drops"><summary class="bm-disclosure__summary"><span class="bm-caption">${esc(t("drops.earlierTitle", { count: earlier.length }))}</span></summary><div class="bm-disclosure__body">${renderDropItems(earlier, facts, false, t)}</div></details>`;
+  return mainList + earlierDrawer;
+}
+
 export function renderUnclaimedBands(facts: VerdictFacts, opts: { anonymous?: boolean; print?: boolean; t?: BmTranslator } = {}): string {
   const { anonymous, print = !!anonymous, t = bmT } = opts;
   return each(print ? facts.handout.unclaimedIncluded : facts.unclaimed, offer => {
     const title = anonymous ? t("unclaimed.titleAnon", { program: offer.displayName }) : renderMessage(offer.title, t);
-    const detail = anonymous ? offer.untilKnown ? t("unclaimed.detailAnon", { until: money(offer.untilAnnual) }) : ""
+    const detailText = anonymous ? offer.untilKnown ? t("unclaimed.detailAnon", { until: money(offer.untilAnnual) }) : ""
       : renderMessage(offer.detail, t);
+    const detail = !anonymous && facts.compared?.isHeavy && offer.detail.key === "unclaimed.detailNow"
+      ? t("unclaimed.detailNowHeavy") : detailText;
     const toggle = !print && facts.surface === "helper" ? `<button class="bm-button" id="toggle-${esc(offer.program)}"
       type="button" data-toggle-unclaimed="${esc(offer.program)}" aria-pressed="${offer.onHandout}">${esc(t(offer.onHandout ? "unclaimed.onHandout" : "unclaimed.addToHandout"))}</button>` : "";
+    const callHelp = !print && facts.surface === "citizen"
+      ? `<a class="bm-button bm-button--text" href="tel:211">${esc(t("unclaimed.check211"))}</a>` : "";
     return `<section class="bm-band bm-band--good bm-band--offer"><div class="bm-band__body">
-      <h2 class="bm-band__title">${esc(title)}</h2>${when(detail, `<p>${esc(detail)}</p>`)}</div>${toggle}</section>`;
+      <h2 class="bm-band__title">${esc(title)}</h2>${when(detail, `<p>${esc(detail)}</p>`)}</div>${toggle}${callHelp}</section>`;
   });
 }
 
@@ -276,7 +355,11 @@ export function renderWaitlistNotices(facts: VerdictFacts, t = bmT, print = fals
   if (print && facts.handout.anonymous && facts.waitlistedNotices.length) {
     return notice(t("unclaimed.waitlistTitle"), listOf(facts.waitlistedNotices.map(n => n.displayName)), t, true);
   }
-  return each(facts.waitlistedNotices, n => notice(n.displayName, renderMessage(n.reason, t), t, print));
+  const helperTone = !print && facts.surface === "helper";
+  return each(facts.waitlistedNotices, n => {
+    const body = renderMessage(n.reason, t);
+    return notice(n.displayName, helperTone ? neutralizeAnon(body) : body, t, print);
+  });
 }
 
 export function renderCcdfGapNotice(facts: VerdictFacts, t = bmT, print = false): string {
@@ -322,43 +405,52 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
   const table = renderMoneyTable(facts, t), drops = renderDropList(facts, { t });
   const panels = [
     ...(facts.weeks ? [["hours", t("hours.title"), renderHoursCurve(facts, t)]] : []),
-    ["made", t("method.title"), renderHowItsMade(facts, t)],
+    ["made", t("method.title"), renderHowItsMade(facts, t) + (helper ? "" : waitlists)],
     ["share", t("share.title"), renderShareButtons(t)],
   ];
   const extras = each(panels, ([id, title, body]) => disclosure(id, title, body));
+  const bestUnder40 = facts.weeks?.bestUnder40;
+  const escapeStrip = facts.compared && !facts.compared.isHeavy && facts.headline.tone === "bad" && bestUnder40 &&
+    (bestUnder40.keepsMonthly >= facts.now.receipt.keptMonthly ||
+      bestUnder40.keepsMonthly - facts.compared.snapshot.receipt.keptMonthly >= 150)
+    ? `<p class="calc-escape-strip" role="note">${esc(t("verdict.hoursEscape", {
+        who: who(facts), hours: bestUnder40.hours, pay: facts.compared.label, kept: money(bestUnder40.keepsMonthly),
+      }))}</p>` : "";
   if (!helper) {
     const moneyTitle = t("receipt.titleSelf"), dropsTitle = t("drops.title");
     // Long local names and two-answer headlines vary by household. Keep the
     // warning above the disclosures. The site footer repeats privacy and scope.
     const labels = [moneyTitle, dropsTitle, ...panels.map(p => p[1])].join(" ");
     const words = (html: string) => html.replace(/<[^>]*>/g, " ").match(/\S+/g)?.length ?? 0;
+    let verdictBlock = verdict;
     let warning = gap;
-    let used = words(verdict + chart + warning + " " + labels);
+    let used = words(verdictBlock + chart + warning + " " + labels);
     if (!facts.compared && facts.ccdfModelGap && used > 120) {
       // Even at a two-answer step, show the whole warning. Put its local
       // program heading and phone link with the other money notices.
+      verdictBlock = renderNotCountedBanner(facts, t, false, true) + renderVerdictBand(facts, t);
       warning = `<div class="bm-notice" role="note"><p>${esc(renderMessage(facts.ccdfModelGap.message, t))}</p></div>`;
       chart = renderMoneyCurve(facts, { t, compact: true });
-      used = words(verdict + chart + warning + " " + labels);
+      used = words(verdictBlock + chart + warning + " " + labels);
     }
     const foldOffers = !facts.compared && used + words(offers) > 120;
-    const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap ? gap : "") + waitlists;
+    const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap ? gap : "");
     const dropsBody = drops || `<p>${esc(t("verdict.noDropsAhead", { axisTop: money(facts.axisTop) }))}</p>`;
-    return `<div class="bm-page__main calc-narrow">${verdict}${chart}${foldOffers ? "" : offers}${warning}
-      <div>${disclosure("money", moneyTitle, moneyBody)}${reporting ? `</div>${reporting}<div>` : ""}${disclosure("drops", dropsTitle, dropsBody)}
+    return `<div class="bm-page__main calc-narrow">${verdictBlock}${escapeStrip}${chart}${foldOffers ? "" : offers}${warning}
+      <div>${disclosure("money", moneyTitle, moneyBody, { open: !!facts.compared })}${reporting ? `</div>${reporting}<div>` : ""}${disclosure("drops", dropsTitle, dropsBody)}
         ${extras}</div></div>`;
   }
   const canPin = facts.compared && !facts.compared.isPinned && facts.pinned.length < 2;
   const actionsHtml = (canPin ? button("pin", t("helper.pinButton", { label: facts.compared!.label })) : "")
     + (facts.pinned.length || facts.compared?.isPinned ? button("clear-pins", t("helper.clearPins")) : "");
-  return `<div class="bm-page__main">${verdict}
-    <div class="calc-columns">
-      <div class="bm-stack">${chart}${card(t("receipt.titleHelper"), table, { actionsHtml })}${reporting}</div>
-      <div class="bm-stack">${offers}${waitlists}${gap}${renderProgramBars(facts, t)}
-        ${drops ? card(t("drops.title"), `<div class="bm-card__body">${drops}</div>`) : ""}</div>
-    </div><div>${extras}</div>
-    <section class="bm-row calc-no-print"><h2 class="bm-sr-only">${esc(t("helper.printHandout"))}</h2>
+  const printBar = `<section class="bm-row calc-print-bar calc-no-print"><h2 class="bm-sr-only">${esc(t("helper.printHandout"))}</h2>
       ${button("print", t("helper.printHandout"), true)}
       <label class="bm-choice"><input class="bm-choice__input" type="checkbox" id="anonymous"${when(facts.handout.anonymous, " checked")}>${esc(t("helper.anonymousToggle"))}</label>
-    </section></div>`;
+    </section>`;
+  return `<div class="bm-page__main">${verdict}${escapeStrip}${printBar}
+    <div class="calc-columns">
+      <div class="bm-stack">${chart}${card(t("receipt.titleHelper"), table, { actionsHtml })}${reporting}</div>
+      <div class="bm-stack">${renderProgramBars(facts, t)}${offers}${gap}
+        ${drops ? card(t("drops.title"), `<div class="bm-card__body">${drops}</div>`) : ""}${waitlists}</div>
+    </div><div>${extras}</div></div>`;
 }

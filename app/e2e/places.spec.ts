@@ -87,9 +87,12 @@ test("seven sourced questions print with the profile and distinguish uncollected
   await visit(page, profile);
   const cards = page.locator(".bm-profile-grid .bm-profile-card");
   await expect(cards).toHaveCount(7);
-  for (const card of await cards.all()) {
-    await expect(card.locator("header .bm-chip:is(.bm-chip--known, .bm-chip--partial, .bm-chip--unknown)")).toBeVisible();
-    await expect(card.locator("footer.bm-card__footnote")).toContainText("PolicyEngine");
+  await expect(page.locator(".bm-profile-grid .bm-chip:is(.bm-chip--known, .bm-chip--partial)")).toHaveCount(0);
+  for (const [i, card] of (await cards.all()).entries()) {
+    const footer = card.locator("footer.bm-card__footnote");
+    await expect(footer).toBeVisible();
+    if (i === 4 || i === 5) await expect(footer).not.toContainText("PolicyEngine");
+    else await expect(footer).toContainText("PolicyEngine");
   }
   await expect(cards.nth(4)).toContainText("20,099");
   await expect(cards.nth(6)).toContainText("$117,000,000");
@@ -106,7 +109,7 @@ test("seven sourced questions print with the profile and distinguish uncollected
   for (const [state, amount] of [["AK", "$41,250"], ["HI", "$37,950"]]) {
     await visit(page, `/places?state=${state}&family=single-3&view=profile`);
     await expect(page.locator(".places-summary")).toContainText(amount);
-    await expect(page.locator(".bm-chart__key")).toContainText("2026 federal poverty line is " + amount);
+    await expect(page.locator(".bm-chart__key")).toContainText(`2026 poverty line (${amount})`);
   }
 });
 

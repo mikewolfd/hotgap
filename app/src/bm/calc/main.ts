@@ -63,9 +63,17 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     case "childDisabled": s.childDisabled[index] = checked; break;
     case "medicare-stop": return { ...s, medicareStop: value === "yes", continueAnyway: false };
     case "payAmount": s.payAmount = value; break;
-    case "payUnit": return { ...s, payUnit: value as PayUnit, heavyHours: value === "hour" ? s.heavyHours : null };
-    case "hoursPerWeek": return { ...s, hoursPerWeek: n, userEnteredHours: n !== null };
-    case "heavyHours": s.heavyHours = n; break;
+    case "payUnit": return { ...s, payUnit: value as PayUnit, heavyHours: value === "hour" ? s.heavyHours : null, overtime: value === "hour" ? s.overtime : false };
+    case "hoursPerWeek": {
+      const next = { ...s, hoursPerWeek: n, userEnteredHours: n !== null };
+      if ((next.hoursPerWeek ?? DEFAULT_HOURS) <= 40 && !(next.heavyHours !== null && next.heavyHours > 40)) next.overtime = false;
+      return next;
+    }
+    case "heavyHours": {
+      const next = { ...s, heavyHours: n };
+      if ((next.hoursPerWeek ?? DEFAULT_HOURS) <= 40 && !(next.heavyHours !== null && next.heavyHours > 40)) next.overtime = false;
+      return next;
+    }
     case "monthlyRent": return { ...s, monthlyRent: n, userEnteredRent: n !== null };
     case "monthlyChildcare": return { ...s, monthlyChildcare: n, userEnteredChildcare: n !== null };
     case "getsChildcareSubsidy": return withChildcareSubsidy(s, checked);
@@ -111,7 +119,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   root.replaceChildren(h("a", { class: "bm-skip-link", href: "#main" }, t("brand.skipToAnswer")), page, toast, announcer, handout);
   const byId = (id: string) => root.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   const summaryP = loadSummary();
-  const footer = mountBmFooter(null, page);
+  const footer = mountBmFooter(null, page, helper ? "caseworker" : "citizen");
   let setup = emptySetup(), editing = false, ready = false, evaluated = false;
   let summary: SummaryJson | null = null;
   let evaluation: HouseholdEvaluation | null = null, heavyEvaluation: HouseholdEvaluation | null = null;
@@ -150,7 +158,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const drawerOpen = root.querySelector<HTMLDetailsElement>("#setup-more")?.open;
     const defaults = defaultsFor(setup.state);
     const raw = editing && !formHost.hidden ? formHost.querySelectorAll<HTMLInputElement>("input[data-typed]") : [];
-    formHost.innerHTML = renderSetupSection({ setup, defaults, errors, stateOptions, drawerOpen,
+    formHost.innerHTML = renderSetupSection({ setup, defaults, errors, stateOptions, surface, drawerOpen,
       provenance: setupProvenance(setup, defaults), isFirstVisit: !evaluated, hasPrefilled: Object.keys(url.flags).length > 0,
       headingLevel: editing && !content.innerHTML ? 1 : 2 });
     formHost.hidden = !editing;
@@ -197,13 +205,13 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const id = focus instanceof HTMLElement && root.contains(focus) ? focus.id : "";
     const caret = focus instanceof HTMLInputElement && focus.id === "other-pay" ? focus.selectionStart : null;
     const scroll = byId("pay-row")?.scrollLeft ?? 0;
-    const open = [...content.querySelectorAll<HTMLDetailsElement>("details[open]")].map(d => d.id);
+    const open = [...content.querySelectorAll<HTMLDetailsElement>("details[open]")].map(d => d.id).filter(Boolean);
     // The sweep's version only identifies its stored curves. The live API
     // returns a rules year but no engine version.
     const sweep = evaluation.source === "archetype" ? summary : null;
     facts = buildVerdictFacts({
       evaluation, heavyEvaluation, setup, surface, locale: locale() === "es-US" ? "es-US" : "en", t,
-      pick: url.compare, pins: url.pins, anonymousHandout: helper && url.anonymousHandout,
+      pick: url.compare, pins: url.pins, overtime: url.overtime, anonymousHandout: helper && url.anonymousHandout,
       excludedHandoutUnclaimed: helper ? url.excludedHandoutUnclaimed : [],
       rulesMeta: sweep ? { date: sweep.generated, version: sweep.model?.version ?? null } : undefined,
     });
@@ -231,21 +239,27 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       if (d instanceof HTMLDetailsElement) d.open = true;
     }
     watchScrollEdges();
+    const scrollPayItemIntoView = (row: HTMLElement, active: HTMLElement) => {
+      const pad = 32;
+      const rowRect = row.getBoundingClientRect();
+      const actRect = active.getBoundingClientRect();
+      const left = actRect.left - rowRect.left + row.scrollLeft;
+      const right = left + actRect.width;
+      if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
+      else if (left < row.scrollLeft + 4) row.scrollLeft = Math.max(0, left - 4);
+    };
     const row = byId("pay-row");
     if (row) {
       row.scrollLeft = scroll;
-      const active = row.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (active) {
-        const pad = 32;
-        const left = active.offsetLeft - row.offsetLeft;
-        const right = left + active.offsetWidth;
-        if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
-        else if (left < row.scrollLeft + 4) row.scrollLeft = Math.max(0, left - 4);
-      }
+      const active = (id === "other-pay" ? row.querySelector<HTMLElement>(".bm-pill-input") : null)
+        ?? row.querySelector<HTMLElement>('[aria-pressed="true"]')
+        ?? (typedValue ? row.querySelector<HTMLElement>(".bm-pill-input") : null);
+      if (active) scrollPayItemIntoView(row, active);
     }
     let target = id ? byId(id) : null;
     if (!target && id === "pin") target = byId("clear-pins") ?? main;
     if (!target && id === "clear-pins") target = byId("pin") ?? main;
+    if (!target && id.startsWith("unpin-")) target = byId("pin") ?? byId("clear-pins") ?? main;
     if (target) {
       target.focus({ preventScroll: true });
       if (caret !== null && target instanceof HTMLInputElement) target.setSelectionRange(caret, caret);
@@ -274,6 +288,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       url.pins = [];
     }
     url.flags = validated.flags;
+    url.overtime = setup.overtime;
     syncAddress();
     drawSetup();
     drawHeader();
@@ -326,7 +341,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       const max = setup.payUnit === "hour" ? facts.highestValidHourlyWage : Math.floor(fromAnnual(facts.axisTop, setup.payUnit));
       const valid = /^\d+(?:\.\d*)?$/.test(value) && Number(value) >= 1 && Number(value) <= max;
       typedError = typedValue.trim() && !valid ? t("setup.errors.payRange", {
-        min: money(1), max: money(max), axisTop: money(facts.axisTop),
+        min: money(1), max: money(max), unit: setup.payUnit, axisTop: money(facts.axisTop),
       }) : "";
       url.compare = valid ? { kind: "pay", amount: Number(value) } : null;
       draw(!typedError);
@@ -358,6 +373,11 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       draw(false);
       return;
     }
+    if (el.id === "hours-overtime" && el instanceof HTMLInputElement) {
+      url.overtime = setup.overtime = el.checked;
+      draw(false);
+      return;
+    }
     if (!editing || !formHost.contains(el)) return;
     const previous = setup;
     setup = changeAnswer(setup, el);
@@ -382,7 +402,10 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       : previous.userEnteredRent !== setup.userEnteredRent ? "rent"
       : previous.userEnteredChildcare !== setup.userEnteredChildcare ? "childcare" : null;
     if (basis) updateBasis(basis);
+    const hadOvertime = (previous.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (previous.heavyHours !== null && previous.heavyHours > 40);
+    const hasOvertime = (setup.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (setup.heavyHours !== null && setup.heavyHours > 40);
     const redraw = el instanceof HTMLSelectElement || el.name === "getsChildcareSubsidy" ||
+      el.name === "medicare-stop" || hadOvertime !== hasOvertime ||
       el.name === "zip" && (setup.state !== previous.state || el.value.length === 5);
     if (redraw) {
       const pos = typing ? el.selectionStart : null;
@@ -391,6 +414,23 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       const field = byId(id);
       field?.focus({ preventScroll: true });
       if (pos !== null && field instanceof HTMLInputElement) field.setSelectionRange(pos, pos);
+    }
+  }, { signal });
+
+  root.addEventListener("focusin", event => {
+    const field = event.target;
+    if (field instanceof HTMLInputElement && field.id === "other-pay") {
+      const row = byId("pay-row");
+      const wrap = field.closest<HTMLElement>(".bm-pill-input");
+      if (row && wrap) {
+        const pad = 32;
+        const rowRect = row.getBoundingClientRect();
+        const actRect = wrap.getBoundingClientRect();
+        const left = actRect.left - rowRect.left + row.scrollLeft;
+        const right = left + actRect.width;
+        if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
+        else if (left < row.scrollLeft + 4) row.scrollLeft = Math.max(0, left - 4);
+      }
     }
   }, { signal });
 
@@ -433,6 +473,13 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     } else if (helper && el.id === "clear-pins") {
       url.pins = [];
       draw(false);
+    } else if (helper && el.dataset.unpin !== undefined) {
+      const key = el.dataset.unpin;
+      const targetPick = key === "active" ? facts.compared?.pick : facts.pinned[Number(key)]?.pick;
+      if (targetPick) {
+        url.pins = url.pins.filter(p => !samePick(p, targetPick));
+        draw(false);
+      }
     } else if (helper && el.dataset.toggleUnclaimed) {
       const offer = facts.unclaimed.find(item => item.program === el.dataset.toggleUnclaimed);
       if (!offer) return;
@@ -467,7 +514,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       return;
     }
     summary = meta;
-    setup = setupFromFlags(url.flags, defaultsFor);
+    setup = { ...setupFromFlags(url.flags, defaultsFor), overtime: url.overtime };
     ready = true;
     if (isCompleteUrlFlags(url.flags)) await runEvaluate(true);
     else openSetup("");

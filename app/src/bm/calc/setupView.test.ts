@@ -13,24 +13,35 @@ function render(setup: SetupState, opts: Partial<RenderSetupOptions> = {}) {
   return renderSetupSection({ setup, defaults, stateOptions, provenance: setupProvenance(setup, defaults), ...opts });
 }
 
-it("asks all six questions before submission without filling ages or assuming a Medicare answer", () => {
+it("asks all five numbered cards before submission without filling ages or assuming a Medicare answer, and shows inline counseling when Yes is picked", () => {
   const s = withChildCount(emptySetup(), 2);
   const html = render(s, { isFirstVisit: true });
   expect(html).toContain('<h1 class="bm-page-title" id="setup-title"');
   expect(html).toContain("What a raise or extra hours will really leave you with");
-  expect(html.match(/<h2 class="bm-card__title">[1-6]\./g)).toHaveLength(6);
+  expect(html).toContain('id="try-sample"');
+  expect(html.match(/<h2 class="bm-card__title">[1-5]\./g)).toHaveLength(5);
   expect(html).toContain("unmarried partner");
   expect(html).toContain("benefits household");
   expect(html).toContain("WIC (food help for pregnancy and children under 5)");
-  expect(render(s, { isFirstVisit: false })).toContain("Check 6 things. Fix anything wrong.");
-  expect(render(s, { isFirstVisit: true, hasPrefilled: true })).toContain("Check 6 things. Fix anything wrong.");
+  expect(render(s, { isFirstVisit: false })).toContain("Check 5 things. Fix anything wrong.");
+  expect(render(s, { isFirstVisit: true, hasPrefilled: true })).toContain("Check 5 things. Fix anything wrong.");
+  const helperBlank = render(emptySetup(), { isFirstVisit: true, surface: "helper" });
+  expect(helperBlank).toContain("Compare a household's raise or extra hours side by side");
+  expect(helperBlank).toContain("1. Where they live");
+  expect(helperBlank).toContain("4. Help they get now");
+  expect(helperBlank).not.toContain('id="try-sample"');
   expect(html.match(/id="setup-kid-age-\d"[^>]+value=""/g)).toHaveLength(2);
   expect(html.match(/type="radio"/g)).toHaveLength(2);
   expect(html).not.toMatch(/type="radio"[^>]+checked/);
+  expect(html).not.toContain('id="medicare-inline-help"');
   expect(html.indexOf("setup-gets-snap")).toBeLessThan(html.indexOf("setup-submit"));
   expect(html).toContain('autocomplete="postal-code" maxlength="5"');
   expect(render({ ...s, medicareStop: false })).toMatch(/value="no" checked/);
-  expect(render({ ...s, medicareStop: true })).toMatch(/value="yes" checked/);
+  const yesHtml = render({ ...s, medicareStop: true });
+  expect(yesHtml).toMatch(/value="yes" checked/);
+  expect(yesHtml).toContain('id="medicare-inline-help"');
+  expect(yesHtml).toContain("1-866-968-7842");
+  expect(yesHtml).toContain("https://www.shiphelp.org");
 });
 
 it("names current help in all 51 jurisdictions, including draft Spanish, and falls back to federal names", async () => {
@@ -93,7 +104,9 @@ it("exposes every conditional field, including continuing rules, status years an
   ].sort());
   // One extra count selector. Legacy earnings uses pay + year, and continue-anyway lives on the stop card.
   expect(fields.size + 1).toBe(Object.keys(HOUSEHOLD_FLAGS).length);
-  expect(render(emptySetup())).not.toMatch(/setup-(spouse-age|ccdf-enrolled|years-in-us|childcare)"/);
+  expect(html).toContain("Full provider price before assistance");
+  expect(render({ ...s, heavyHours: 50 })).toContain('id="setup-overtime"');
+  expect(render(emptySetup())).not.toMatch(/setup-(spouse-age|ccdf-enrolled|years-in-us|childcare|overtime)"/);
 });
 
 it("associates submitted errors with invalid controls and escapes raw answers and messages", () => {

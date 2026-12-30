@@ -18,11 +18,16 @@ test("helper layout, two pins, monthly totals, taxes and reporting contacts", as
   await expect(page.locator("#pin")).toHaveCount(0);
   expect(new URL(page.url()).searchParams.getAll("pin")).toEqual(["19.27", "20.27"]);
   const table = page.locator("main .bm-table").first();
-  await expect(table.locator("thead th")).toContainText(["Each month", "Now", "$23.27", "$19.27", "$20.27"]);
-  const totals = table.locator("tr.bm-table__total, tr.bm-table__total ~ tr");
-  await expect(totals.locator("th")).toHaveText(["They keep", "Of that, each month", "And once, at tax time"]);
-  const [average, paycheck, refund] = await totals.evaluateAll(rows => rows.map(row =>
-    [...row.querySelectorAll("td")].map(td => Number(td.firstChild!.textContent!.replace(/[$,]/g, "")))));
+  await expect(table.locator("thead th")).toContainText(["Each month", "Now", "$19.27", "$20.27", "$23.27"]);
+  const eachMonthRow = table.locator("tr.calc-table__sub").last();
+  const annualRow = table.locator("tr.calc-table__annual");
+  const totalRow = table.locator("tr.bm-table__total");
+  await expect(eachMonthRow.locator("th")).toContainText("Each month total");
+  await expect(annualRow.locator("th")).toContainText("Once a year, at tax time");
+  await expect(totalRow.locator("th")).toContainText("They keep");
+  const readAmounts = (row: ReturnType<typeof table.locator>) =>
+    row.locator("td").evaluateAll(cells => cells.map(td => Number(td.firstChild!.textContent!.replace(/[$,/a-z]/gi, "").replace(/−/g, "-"))));
+  const [average, paycheck, refund] = await Promise.all([readAmounts(totalRow), readAmounts(eachMonthRow), readAmounts(annualRow)]);
   expect(average).toHaveLength(4);
   for (const [i, amount] of average.entries()) expect(Math.abs(amount - paycheck[i] - refund[i] / 12)).toBeLessThanOrEqual(1);
   if (await page.locator("#tax-breakdown").count()) {

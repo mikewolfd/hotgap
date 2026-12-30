@@ -38,7 +38,9 @@ it("places the tag on the comparison, narrates both figures, and hides overlappi
 });
 
 it("shows both sides inside a $1,000 step, with no personal information in the anonymous chart", () => {
-  const f = example("CO", "single-2", 54500);
+  const probe = example("CO", "single-2", 38000);
+  const drop = probe.drops.find(d => d.toAnnual > 20000) ?? probe.drops[0];
+  const f = example("CO", "single-2", Math.round((drop.fromAnnual + drop.toAnnual) / 2));
   const bracket = f.headline.numbers.bracket!;
   expect(bracket.stepToAnnual - bracket.stepFromAnnual).toBe(1000);
   expect(renderMoneyCurve(f)).toContain(`${money(bracket.nearMonthly)} or ${money(bracket.farMonthly)}`);
@@ -47,4 +49,14 @@ it("shows both sides inside a $1,000 step, with no personal information in the a
   expect(anon).not.toContain(money(f.now.annualPay));
   expect(anon).not.toContain(money(f.now.receipt.keptMonthly));
   expect(anon).toBe(renderMoneyCurve(example("CO", "single-2", 12000, 34000), { showPins: false }));
+});
+
+it("extends the y-axis cleanly below $0 when monthly net drops negative", () => {
+  const a = { ...answersFor("CO", archetypeById("single-2")), annualEarnings: 38000 };
+  const evaluation = evaluateOffline(a)!;
+  evaluation.curve.points = evaluation.curve.points.map((p, i) => i === 0 ? { ...p, netIncome: -6000 } : p);
+  const facts = buildVerdictFacts({ evaluation, surface: "citizen", setup: setupFromFlags({ state: "CO", earnings: "38000" }) });
+  const html = renderMoneyCurve(facts);
+  expect(html).toContain("−$2,500");
+  expect(html).toContain("$0");
 });

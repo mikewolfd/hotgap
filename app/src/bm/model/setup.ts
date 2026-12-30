@@ -40,6 +40,7 @@ export interface SetupState {
   payUnit: PayUnit;
   hoursPerWeek: number | null;
   heavyHours: number | null;
+  overtime: boolean;
 
   getsSnap: boolean;
   getsChildcareSubsidy: boolean;
@@ -98,7 +99,7 @@ export function emptySetup(): SetupState {
     zip: "", state: "", countyFips: null, countyName: null,
     married: false, childCount: 0, childAges: [], childDisabled: [],
     medicareStop: null, continueAnyway: false,
-    payAmount: "", payUnit: "hour", hoursPerWeek: null, heavyHours: null,
+    payAmount: "", payUnit: "hour", hoursPerWeek: null, heavyHours: null, overtime: false,
     getsSnap: false, getsChildcareSubsidy: false, ccdfEnrolled: false, getsMedicaid: false,
     getsWic: false, getsHousing: false, getsTanf: false, confirmedCurrentHelp: false,
     monthlyRent: null, monthlyChildcare: null, age: 30, spouseAge: null,
@@ -238,7 +239,9 @@ export function setupProvenance(s: SetupState, supplied?: StateDefaults | null):
     entered ? { tag: "entered", basis: null } : { tag: "estimate", basis };
   const county = setupCounty(s, state) ?? defaults?.countyFips;
   const place = s.countyName || (county && countyName(county)) || state;
-  const vintage = defaults && defaultsFor(state) ? stateDefaultsProvenance(state).rent.vintage : "FY2026";
+  const rawVintage = defaults && defaultsFor(state) ? stateDefaultsProvenance(state).rent.vintage : "FY2026";
+  const vintageMatch = rawVintage.match(/\b(FY\d{4}|\d{4})\b/i);
+  const vintage = vintageMatch ? vintageMatch[1].toUpperCase() : "FY2026";
   return {
     place: entry(!!(s.state || s.zip)), household: entry(s.childAges.every(age => age !== null)),
     medicareStop: entry(s.medicareStop !== null), pay: entry(!!s.payAmount), currentHelp: entry(s.confirmedCurrentHelp),
@@ -247,11 +250,13 @@ export function setupProvenance(s: SetupState, supplied?: StateDefaults | null):
     }),
     rent: entry(s.userEnteredRent && s.monthlyRent !== null, defaults && {
       key: "provenance.rentBasis", params: { place, vintage },
-      fallback: `Typical two-bedroom rent for ${place} (${vintage}). Use your real rent if you know it.`,
+      fallback: `Typical two-bedroom rent for ${place} (HUD ${vintage}). Use your real rent if you know it.`,
     }),
     childcare: entry(s.userEnteredChildcare && s.monthlyChildcare !== null, defaults && {
-      key: "provenance.childcareBasis", params: { place },
-      fallback: `Typical child care cost for ${place}. Use your real bill if you know it.`,
+      key: s.getsChildcareSubsidy ? "provenance.childcareBasisSubsidized" : "provenance.childcareBasis", params: { place },
+      fallback: s.getsChildcareSubsidy
+        ? `Full provider price before assistance for ${place} (not your copay). Use your provider's full rate if you know it.`
+        : `Typical child care cost for ${place}. Use your real bill if you know it.`,
     }),
   };
 }
@@ -322,11 +327,17 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
         message: { key: "setup.errors.nonNegative", fallback: "Enter 0 or more." } });
     }
   }
-  const annual = Number(raw.annualEarnings);
-  if (!Number.isFinite(annual) || annual < 0 || annual > Math.min(top, 500_000)) {
-    const max = "$" + Math.floor(fromAnnual(Math.min(top, 500_000), s.payUnit, validHours(hours) ? hours : DEFAULT_HOURS)).toLocaleString("en-US");
-    errors.push({ field: "payAmount", message: { key: "setup.errors.payRange", params: { min: "$0", max, axisTop },
-      fallback: `Enter pay between $0 and ${max}. This page covers yearly pay up to ${axisTop}.` } });
+  const effHours = s.payUnit === "hour" && s.overtime && validHours(hours) && hours > 40 ? 40 + (hours - 40) * 1.5 : hours;
+  const annual = s.payUnit === "hour" && s.overtime && validHours(hours) && hours > 40
+    ? Number(s.payAmount) * effHours * 52 : Number(raw.annualEarnings);
+  if (!s.payAmount.trim()) {
+    errors.push({ field: "payAmount", message: { key: "setup.errors.payRequired",
+      fallback: "Enter pay before taxes." } });
+  } else if (!Number.isFinite(annual) || annual < 0 || annual > Math.min(top, 500_000)) {
+    const max = "$" + Math.floor(fromAnnual(Math.min(top, 500_000), s.payUnit, validHours(hours) ? effHours : DEFAULT_HOURS)).toLocaleString("en-US");
+    const unitSuffix = s.payUnit === "hour" ? "/hr" : `/${s.payUnit}`;
+    errors.push({ field: "payAmount", message: { key: "setup.errors.payRange", params: { min: "$0", max, unit: s.payUnit, axisTop },
+      fallback: `Enter pay between $0 and ${max}${unitSuffix}. This page covers yearly pay up to ${axisTop}.` } });
   }
   return validated.ok && errors.length === 0
     ? { ok: true, flags, answers: validated.value, provenance }

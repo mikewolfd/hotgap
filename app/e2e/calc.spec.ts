@@ -17,11 +17,11 @@ function expectedHeadline({ source, answers, curve }: HouseholdEvaluation) {
     (Math.round(refund) ? `, plus ${usd(refund)} at tax time` : "");
 }
 
-test("six blank questions, validation focus, local names and a phone-sized first answer", async ({ page }) => {
+test("five blank question cards, validation focus, local names and a phone-sized first answer", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await visit(page, "/");
   await expect(page.locator("#compare")).toBeHidden();
-  await expect(page.locator(".calc-setup__cards .bm-card")).toHaveCount(6);
+  await expect(page.locator(".calc-setup__cards .bm-card")).toHaveCount(5);
   await expect(page.locator("#setup-pay")).toHaveValue("");
   await page.locator("#setup-kids-count").selectOption("2");
   for (const i of [0, 1]) await expect(page.locator("#setup-kid-age-" + i)).toHaveValue("");

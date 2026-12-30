@@ -94,6 +94,10 @@ it("pairs monthly dollars with each extra dollar in descending order of actual m
 it("uses the selected pay range, one second line, permanent endpoints, and distinct comparison strokes", () => {
   const comparison = story(["CO", "TX"]);
   expect(renderStateChart(comparison)).toContain(`>${money(comparison.finding.leadMonthly)} more</span>`);
+  const coNm = renderStateChart(story(["CO", "NM"]));
+  expect(coNm).toContain(">Colorado</span>");
+  expect(coNm).toContain(">New Mexico</span>");
+  guard(coNm, false);
   for (const [codes, id, top] of [[["AK"], "single-2", 175], [["HI"], "single-2", 165], [["AK"], "married-3", 230],
     [["AK", "HI"], "single-2", 165]] as const) {
     const chart = renderStateChart(story([...codes], id));

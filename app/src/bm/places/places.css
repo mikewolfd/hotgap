@@ -34,6 +34,40 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
+.places-views .bm-pill {
+  white-space: normal;
+  text-align: center;
+  text-decoration: none;
+}
+
+.places-views [aria-current="page"] {
+  border-color: var(--bm-accent);
+  background: var(--bm-accent);
+  color: var(--bm-on-accent);
+}
+
+@media (forced-colors: active) {
+  .places-views [aria-current="page"] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+.places-map-key {
+  margin: 0;
+  color: var(--bm-text-soft);
+  font-size: var(--bm-size-figure);
+}
+
+.places-lag-note {
+  padding: var(--bm-space-1) var(--bm-space-2);
+  border-inline-start: var(--bm-border-strong) solid var(--bm-warn);
+  background: var(--bm-warn-fill);
+  color: var(--bm-warn);
+}
+
 .places-loading,
 .places-strip {
   padding: var(--bm-space-2) var(--bm-gutter);
@@ -130,9 +164,17 @@
 
 /* These labels end at the mark. Let them use the space to its left,
    even when larger text leaves only a few characters to its right. */
-.places-root .bm-chart__name:not(.bm-chart__name--under) {
+.places-root .bm-chart__name:not(.bm-chart__name--under):not(.places-chart__name--above-right) {
   width: max-content;
   max-width: calc(var(--x) * 1%);
+}
+
+.places-root .places-chart__name--under-left {
+  translate: -100% 0;
+}
+
+.places-root .places-chart__name--above-right {
+  translate: 0 -100%;
 }
 
 .places-profile {
@@ -206,7 +248,7 @@
 
 .places-bar-row {
   display: grid;
-  grid-template-columns: minmax(7em, 12em) minmax(0, 1fr) minmax(4.4em, max-content);
+  grid-template-columns: minmax(8em, 15em) minmax(0, 1fr) minmax(4.4em, max-content);
   align-items: center;
   gap: var(--bm-space-2);
   font-size: var(--bm-size-figure);
@@ -293,6 +335,10 @@
   top: var(--bm-space-6);
 }
 
+.places-profile .bm-chart__plot .places-mark--lowest {
+  top: calc(var(--bm-space-6) * 2);
+}
+
 .places-who-table td,
 .places-who-table th {
   text-align: left;
@@ -350,7 +396,20 @@
 
 @media (max-width: 700px) {
   .places-header {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .places-views {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-bottom: var(--bm-space-1);
+  }
+
+  .places-views .bm-pill {
+    flex: 1 1 5.5em;
+    padding-inline: var(--bm-space-2);
+    font-size: var(--bm-size-figure);
   }
 
   .places-root .bm-gains__row {

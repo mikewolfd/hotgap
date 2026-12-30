@@ -95,6 +95,7 @@ export interface StoryViewModel {
   nationalCounts: {
     totalJurisdictions: number;
     mostlyCoveredAtComparePay: number;
+    partlyCoveredAtComparePay: number;
     endedByComparePay: number;
     stopsAllAtOnce: number;
     biggestDropFromCare: number;
@@ -275,7 +276,7 @@ function endingWords(s: StoryStateRecord): BmMessage {
   if (ending === "lasts") return { key: "places.endingWords.lasts", params: { axisTop: money(s.axisTop) },
     fallback: `lasts past ${money(s.axisTop)} a year` };
   const ends = money(endsAnnual ?? 0);
-  return ending === "stops" ? { key: "places.endingWords.stops", params: { ends }, fallback: `lasts to ${ends} a year, then stops all at once` }
+  return ending === "stops" ? { key: "places.endingWords.stops", params: { ends }, fallback: `stops at ${ends} a year, all at once` }
     : { key: "places.endingWords.fades", params: { ends }, fallback: `fades out by ${ends} a year` };
 }
 
@@ -315,6 +316,7 @@ function pairFacts(shown: StoryStateRecord[], chartAxisTop: number, t?: BmTransl
 
 export function buildStoryViewModel(input: {
   curves: readonly EvaluatedStateCurve[]; selectedCodes: readonly string[]; familyId: string; raise?: PlacesRaiseRange;
+  view?: "overview" | "profile";
   summaryMeta: Pick<SummaryJson, "generated" | "year" | "model">; canonicalHref: string; t?: BmTranslator;
 }): StoryViewModel {
   const { curves, selectedCodes, familyId, summaryMeta, t } = input;
@@ -328,6 +330,7 @@ export function buildStoryViewModel(input: {
   const nationalCounts = {
     totalJurisdictions: allStates.length,
     mostlyCoveredAtComparePay: count(s => s.help.coveredAtComparePay > 0.5),
+    partlyCoveredAtComparePay: count(s => s.help.coveredAtComparePay > 0 && s.help.coveredAtComparePay <= 0.5),
     endedByComparePay: count(s => s.help.endsAnnual !== null && s.help.endsAnnual > 0 && s.help.endsAnnual <= STORY_COMPARE_PAY),
     stopsAllAtOnce: count(s => s.help.ending === "stops"),
     biggestDropFromCare: count(s => s.biggestDrop.isChildcare), cutOffSoonerCount: count(s => s.help.cutOffSoonerAnnual !== null),
@@ -347,8 +350,8 @@ export function buildStoryViewModel(input: {
     leadMonthly: 0, aheadCode: null, behindCode: null,
     title: noCare ? raise.title : s ? { key: "places.singleTitle", params: { state: s.name, ending: renderMessage(endingWords(s), t) },
       fallback: `In ${s.name}, child care help ${endingWords(s).fallback}.` }
-      : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, total: allStates.length, pay, ended: nationalCounts.endedByComparePay },
-      fallback: `At ${pay} a year, child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} of ${allStates.length} places and has ended in ${nationalCounts.endedByComparePay}.` },
+      : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, partly: nationalCounts.partlyCoveredAtComparePay, total: allStates.length, pay, ended: nationalCounts.endedByComparePay },
+      fallback: `At ${pay} a year, child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} of ${allStates.length} places${nationalCounts.partlyCoveredAtComparePay ? `, part of it in ${nationalCounts.partlyCoveredAtComparePay}` : ""}, and has ended in ${nationalCounts.endedByComparePay}.` },
     detail: s ? { key: "places.singleDetail", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where },
       fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.` }
       : noCare ? raise.detail : { key: "places.countryDetail", params: { count: nationalCounts.stopsAllAtOnce, total: allStates.length },
@@ -356,7 +359,7 @@ export function buildStoryViewModel(input: {
   };
   const rulesDate = summaryMeta.generated.slice(0, 10), modelVersion = summaryMeta.model?.version ?? null;
   const supplied = new URL(input.canonicalHref, "https://example.invalid");
-  const path = buildPlacesHref({ states: shown.map(s => s.code), family: familyId, raise: raise.range, view: "overview" }, supplied.searchParams);
+  const path = buildPlacesHref({ states: shown.map(s => s.code), family: familyId, raise: raise.range, view: input.view ?? "overview" }, supplied.searchParams);
   const canonicalHref = /^https?:\/\//.test(input.canonicalHref) ? supplied.origin + path : path;
   const shape = archetypeById(familyId);
   const household = `${shape.married ? "Two adults" : "One adult"}${shape.childAges.length ? ` with children aged ${shape.childAges.join(", ")}` : " without children"}`;

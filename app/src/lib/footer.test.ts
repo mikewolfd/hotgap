@@ -20,11 +20,15 @@ describe("The Benefits Meter footer", () => {
     const c = bmFooterContent(null);
     expect(c.label).toBe("About The Benefits Meter");
     expect(c.scope).toContain("Not yet for Medicare, SSI or aging services.");
-    expect(c.privacy).toBe("We don't save what you type. No sign up, no tracking.");
+    expect(c.privacy).toBe("We don't save what you type. No account, no tracking.");
     expect(c.estimate).toBe("These are estimates from public rules, not a decision from any agency.");
     expect(c.openSource).toContain("AGPL-3.0");
     expect(c.links).toEqual([
-      { text: "Compare states", href: "/places" },
+      { text: "By state", href: "/places" },
+      { text: "See the code", href: pkg.repository.url, external: true },
+      { text: "Report a problem or ask a question", href: pkg.bugs.url, external: true },
+    ]);
+    expect(bmFooterContent(null, "places").links).toEqual([
       { text: "See the code", href: pkg.repository.url, external: true },
       { text: "Report a problem or ask a question", href: pkg.bugs.url, external: true },
     ]);

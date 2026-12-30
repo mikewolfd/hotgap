@@ -20,8 +20,11 @@ const usdCents = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "U
 
 const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 
-/** Whole dollars, "$1,234". */
-export const money = (n: number): string => usd.format(Math.round(n));
+/** Whole dollars, "$1,234" or "−$1,234" (true minus sign). */
+export const money = (n: number): string => {
+  const rounded = Math.round(n);
+  return rounded < 0 ? `−${usd.format(Math.abs(rounded))}` : usd.format(rounded || 0);
+};
 /** A count of things, grouped the locale's way: "2,887". */
 export const count = (n: number): string => whole.format(n);
 

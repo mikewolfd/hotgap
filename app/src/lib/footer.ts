@@ -2,7 +2,7 @@ import type { SummaryJson } from "@hotgap/core";
 import { catalog, fill } from "./copy.js";
 import { h } from "./dom.js";
 import { dateWords, dayWords } from "./format.js";
-import { pageHref } from "./nav.js";
+import { pageHref, type Page } from "./nav.js";
 
 /** The repository and its issue tracker (package.json `repository.url` and `bugs.url`). */
 export const REPOSITORY_URL = "https://github.com/mikewolfd/hotgap";
@@ -44,7 +44,7 @@ function bmRulesLine(summary: SummaryJson | null): string | null {
   return summary ? bmRulesLineFromMeta({ date: summary.generated, version: summary.model?.version ?? null }) : null;
 }
 
-export function bmFooterContent(summary: SummaryJson | null): BmFooterContent {
+export function bmFooterContent(summary: SummaryJson | null, page?: Page): BmFooterContent {
   const F = catalog.bm.footer;
   return {
     label: F.label,
@@ -54,7 +54,7 @@ export function bmFooterContent(summary: SummaryJson | null): BmFooterContent {
     rules: bmRulesLine(summary),
     openSource: F.openSource,
     links: [
-      { text: catalog.bm.nav.compareStates, href: pageHref("places") },
+      ...(page === "places" ? [] : [{ text: catalog.bm.nav.byState, href: pageHref("places") }]),
       { text: F.code, href: REPOSITORY_URL, external: true },
       { text: F.issues, href: ISSUES_URL, external: true },
     ],
@@ -62,8 +62,8 @@ export function bmFooterContent(summary: SummaryJson | null): BmFooterContent {
 }
 
 /** Keep the disclosures visible even if the sweep summary never arrives. */
-export function mountBmFooter(summary: SummaryJson | Promise<SummaryJson | null> | null = null, parent: HTMLElement = document.body): Footer {
-  const c = bmFooterContent(null);
+export function mountBmFooter(summary: SummaryJson | Promise<SummaryJson | null> | null = null, parent: HTMLElement = document.body, page?: Page): Footer {
+  const c = bmFooterContent(null, page);
   const rules = h("p", { hidden: true });
   const setRules = (meta: FooterRulesMeta | null): void => {
     const line = bmRulesLineFromMeta(meta);

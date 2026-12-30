@@ -11,6 +11,7 @@ export interface CalcUrlState {
   pins: readonly ComparePick[];
   whatIfs: readonly Record<string, string | boolean | null>[];
   anonymousHandout: boolean;
+  overtime: boolean;
   excludedHandoutUnclaimed: readonly ("snap" | "tanf" | "medicaid" | "wic")[];
 }
 
@@ -59,7 +60,8 @@ export function parseCalcUrl(search: string): CalcUrlState {
     flags, compare: parsePick(q.get("compare")),
     pins: q.getAll("pin").map(parsePick).filter((p): p is ComparePick => p !== null).slice(0, 2),
     whatIfs: q.getAll("whatif").map(legacyDiff).filter(diff => Object.keys(diff).length > 0),
-    anonymousHandout: q.get("anon") === "1", excludedHandoutUnclaimed: offers.filter(id => hidden.has(id)),
+    anonymousHandout: q.get("anon") === "1", overtime: q.get("overtime") === "1",
+    excludedHandoutUnclaimed: offers.filter(id => hidden.has(id)),
   };
 }
 
@@ -77,6 +79,7 @@ export function buildCalcHref(surface: Surface, state: CalcUrlState, langParams?
   const q = searchParamsFromFlags(state.flags);
   if (!state.flags["medicare-stop"]) q.delete("continue-anyway");
   if (state.compare) q.set("compare", encodePick(state.compare));
+  if (state.overtime) q.set("overtime", "1");
   if (surface === "helper") {
     for (const pin of state.pins.slice(0, 2)) q.append("pin", encodePick(pin));
     if (state.anonymousHandout) q.set("anon", "1");

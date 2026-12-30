@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { loadSummary, stateDefaults, stateEmpiricalFor } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
-import { money } from "../../lib/format.js";
+import { dayWords, money } from "../../lib/format.js";
 import { buildStateProfileViewModel, evaluatedStateCurve } from "../model/index.js";
 import { renderProfileCard, renderProfileMain } from "./profileViews.js";
 
@@ -16,7 +16,7 @@ const dirty = "?state=AK&hours=10&kids=3&rent=999&pin=heavy&wage=12#secret";
 const opts = { tryItHref: "/" + dirty, seeAllHref: "/places" + dirty, t: bmT };
 const css = readFileSync(new URL("../../../../design/system/benefits-meter.css", import.meta.url), "utf8");
 
-it("renders all seven questions in order, each with evidence, sources and a printable model stamp", () => {
+it("renders all seven questions in order, with exception badges only, modeled stamps only on modeled cards, and story exports", () => {
   const vm = profile("CO");
   const html = renderProfileMain(vm, opts);
   const cards = [...html.matchAll(/<section class="bm-card bm-profile-card[^"]*" data-question="([^"]+)">([\s\S]*?)<\/section>/g)];
@@ -25,15 +25,22 @@ it("renders all seven questions in order, each with evidence, sources and a prin
   for (const [i, [section, , body]] of cards.entries()) {
     const q = vm.questions[i];
     expect(body).toContain(`<h2 class="bm-card__title">${bmT(q.question.key)}</h2>`);
-    expect(body).toContain(`class="bm-chip bm-chip--${q.status}">${q.badgeText}</span>`);
+    expect(body).not.toMatch(/bm-chip--(?:known|partial)/);
     expect(section.includes("places-profile-card--wide")).toBe(i >= 4);
     const footer = body.split('<footer class="bm-card__footnote bm-caption">')[1];
-    expect(footer).toContain(rulesMeta.date);
-    expect(footer).toContain(rulesMeta.version);
-    expect(footer).toContain("Colorado");
+    if (i === 4 || i === 5) {
+      expect(footer).not.toContain("PolicyEngine US");
+    } else {
+      expect(footer).toContain(dayWords(rulesMeta.date));
+      expect(footer).toContain(rulesMeta.version);
+      expect(footer).toContain("Colorado");
+    }
     for (const source of q.citations) expect(footer).toContain(source.label);
   }
   expect(html).toContain('data-places-view="profile" aria-pressed="true"');
+  expect(html).toContain('id="print-profile"');
+  expect(html).toContain('id="cite"');
+  expect(html).toContain('id="download"');
   expect(html).toContain("20,099");
   expect(html).toContain('class="places-callout"');
   expect(html).toContain("$117,000,000");
@@ -42,7 +49,7 @@ it("renders all seven questions in order, each with evidence, sources and a prin
   expect(html).not.toContain("places-missing");
   const reach = cards[5][2];
   expect(reach).toContain(vm.reach!.households!.toLocaleString("en-US"));
-  expect(reach).toContain(bmT("profile.moeBand", { moe: money(vm.reach!.medianMoe90!) }));
+  expect(reach).toContain(bmT("profile.recordsNote", { count: vm.reach!.n!.toLocaleString("en-US") }));
   for (const n of vm.reach!.medianBounds90!) expect(reach).toContain(money(n));
 });
 
@@ -98,10 +105,10 @@ it("uses the translated question to label the policy table region", () => {
   expect(html).toContain(`role="region" aria-label="${question}"`);
 });
 
-it("keeps known participation, unknown child care and missing waitlist costs distinct outside Colorado", () => {
+it("keeps known participation without filler badges, unknown child care with Not yet, and missing waitlist costs distinct outside Colorado", () => {
   const vm = profile("TX");
   const participation = renderProfileCard(vm.questions[4]);
-  expect(participation).toContain('class="bm-chip bm-chip--known">We know');
+  expect(participation).not.toContain("bm-chip--known");
   expect(participation).toContain("irs.gov");
   expect(participation).toContain("Child care assistance <span class=\"bm-chip bm-chip--unknown\">Not yet");
   const cost = renderProfileCard(vm.questions[6]);

@@ -23,15 +23,14 @@ export function siteNav(current: Page, opts: { householdParams?: URLSearchParams
   const N = catalog.bm.nav;
   const link = (page: Page, text: string, params?: URLSearchParams) =>
     h("a", {
-      class: "bm-button bm-button--text",
+      class: "bm-pill bm-pill--view",
       href: pageHref(page, new URLSearchParams(params)),
       "aria-current": page === current ? "page" : undefined,
     }, text);
   const attrs = { class: "bm-row", "data-bm-nav": "", "data-bm-no-print": "", "aria-label": N.label };
-  if (current === "places") {
-    return h("nav", attrs, link("places", N.byState), link("citizen", N.tryWithYourPay));
-  }
+  const household = current === "places" ? undefined : opts.householdParams;
   return h("nav", attrs,
-    link("citizen", N.forMe, opts.householdParams),
-    link("caseworker", N.helpingSomeone, opts.householdParams));
+    link("citizen", N.forMe, household),
+    link("caseworker", N.helpingSomeone, household),
+    link("places", N.byState));
 }

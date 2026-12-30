@@ -15,8 +15,8 @@ export const monthlyFigures = (near: number | null, far: number) =>
   near === null ? money(far) : alternatives.format([money(near), money(far)]);
 
 export const chartPosition = (x: number, y: number) => `--x:${x};--y:${y}`;
-export function chartTag(x: number, y: number, text: string, two: boolean): string {
-  const below = y < (two ? 55 : 24);
+export function chartTag(x: number, y: number, text: string, two: boolean, forceBelow = false): string {
+  const below = forceBelow || y < (two ? 55 : 24);
   return `<span class="bm-chart__tag${when(below, " bm-chart__tag--below")}" style="${chartPosition(x, y)}">${esc(text)}</span>`;
 }
 
@@ -48,7 +48,7 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
     const line1 = cause ? `${atPay}: ${cause}` : atPay;
     label = `<div class="bm-chart__drop-labels" aria-hidden="true">
       <p class="bm-chart__drop-label${when(at > 58, " bm-chart__drop-label--before")}" style="--x:${at}">
-        ${esc(line1)}${when(loss, "<br>")}${when(loss, `${esc(signedMoney(-next.lossPerMonth))}/${esc(t("setup.units.month"))}`)}
+        ${esc(line1)}${when(loss, "<br> ")}${when(loss, esc(t("drops.netMonthly", { amount: signedMoney(-next.lossPerMonth) })))}
       </p></div>`;
   }
 

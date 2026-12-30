@@ -1,6 +1,6 @@
 import { archetypeById, archetypeSpousePay, CASH_PROGRAMS } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
-import { listOf, money, signedMoney, tickMoney } from "../../lib/format.js";
+import { dateWords, dayWords, listOf, money, signedMoney, tickMoney } from "../../lib/format.js";
 import {
   buildPlacesHref, buildTryItHref, creditsOf, english, formatOfADollar, lastIndexMatching, perMonth,
   renderMessage, STORY_COMPARE_PAY, totalCredits, type BmTranslator, type StoryStateRecord, type StoryViewModel,
@@ -16,6 +16,7 @@ export interface StoryRenderOptions {
   tryItHref: string;
   activeView?: "overview" | "profile";
   activeTileCode?: string;
+  versionLagNote?: string;
   t?: BmTranslator;
 }
 
@@ -42,12 +43,14 @@ export function assumptions(familyId: string, status?: StoryStateRecord["ccdfMod
 }
 
 export function rulesLine(meta: { rulesDate: string; modelVersion: string | null }, t: BmTranslator = bmT) {
-  const { rulesDate: date, modelVersion: version } = meta;
+  const { rulesDate: raw, modelVersion: version } = meta;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? dayWords(raw)
+    : raw.includes("T") ? dateWords(raw) : raw;
   return version ? t("footer.rules", { date, version }) : t("footer.rulesUnversioned", { date });
 }
 
 /** A direct state link only loads that state's data. Its raise cannot describe a national median. */
-export function publicStory(vm: StoryViewModel, t: BmTranslator = bmT): StoryViewModel {
+export function publicStory(vm: StoryViewModel, t: BmTranslator = bmT, titleOverride?: StoryViewModel["finding"]["title"]): StoryViewModel {
   const { shown, familyId, provenance, raise } = vm;
   const finding = { ...vm.finding };
   if (vm.mode === "single" && !hasCare(familyId)) {
@@ -57,7 +60,7 @@ export function publicStory(vm: StoryViewModel, t: BmTranslator = bmT): StoryVie
     const amount = change ? t(change < 0 ? "places.less" : "places.more", { amount: money(Math.abs(change)) }) : t("places.noChange");
     finding.detail = english(t("places.change", { from: money(raise.range.from), to: money(raise.range.to), amount }));
   }
-  const title = renderMessage(finding.title, t);
+  const title = renderMessage(titleOverride ?? finding.title, t);
   const where = shown.length ? listOf(shown.map(s => s.where)) : t("places.counties");
   const citationText = [t("brand.name") + ".", title, ...(title.includes(where) ? [] : [where + "."]), familyLabel(familyId, t) + ".",
     assumptions(familyId, shown.length === 1 ? shown[0].ccdfModelStatus : undefined, t), rulesLine(provenance, t), provenance.canonicalHref].join(" ");
@@ -89,14 +92,15 @@ export function renderPlacesStrip(opts: {
   families: readonly { id: string; label: string }[];
   selectedCodes: readonly string[];
   selectedFamily: string;
+  activeView?: "overview" | "profile";
   tryItHref: string;
   t?: BmTranslator;
 }): string {
-  const { states, families, selectedCodes: [first, second], selectedFamily, t = bmT } = opts;
+  const { states, families, selectedCodes: [first, second], selectedFamily, activeView = "overview", t = bmT } = opts;
   const compare = t("places.secondStateNone");
   return `<div class="bm-row">
     <label class="bm-field">${forScreenReaders(t("places.findStateTitle"))}<select class="bm-field__input" id="first-state">${renderStateOptions(states, t("places.firstStateNone"), first)}</select></label>
-    <label class="bm-field" id="beside"${when(!first, " hidden")}>${forScreenReaders(compare)}<select class="bm-field__input" id="second-state">${renderStateOptions(states.filter(s => s.code !== first), compare, second)}</select></label>
+    <label class="bm-field" id="beside"${when(!first || activeView === "profile", " hidden")}>${forScreenReaders(compare)}<select class="bm-field__input" id="second-state">${renderStateOptions(states.filter(s => s.code !== first), compare, second)}</select></label>
     <label class="bm-field places-family">${forScreenReaders(t("places.family"))}<select class="bm-field__input" id="family-select">${renderFamilyOptions(families, selectedFamily)}</select></label>
   </div>`;
 }
@@ -184,8 +188,8 @@ export function renderStateMap(vm: StoryViewModel, opts: { activeTileCode?: stri
   });
   return `<figure class="bm-card"><figcaption class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>
     <p class="bm-card__note">${esc(mapNote(vm, t))}</p></figcaption>
-    <div class="bm-card__body"><div class="bm-frame"><div class="bm-map" id="map" role="group" aria-label="${esc(title)}">${tiles}</div></div>
-    ${when(care, `<p>${esc(t("places.howToRead"))}</p>`)}
+    <div class="bm-card__body">${when(care, `<p class="places-map-key">${esc(t("places.howToRead"))}</p>`)}
+    <div class="bm-frame"><div class="bm-map" id="map" role="group" aria-label="${esc(title)}">${tiles}</div></div>
     <p class="bm-caption">${esc(t("places.mapCaption"))} ${esc(rulesLine(vm.provenance, t))}</p></div></figure>`;
 }
 
@@ -342,18 +346,23 @@ export function layOut(vm: StoryViewModel, t = bmT) {
     obstacles.push(box);
     lead = { x, y, position, said, below: box.below, at: box.at };
   }
-  for (const x of drops) if (x !== null) obstacles.push({ left: x - 1, right: x + 1, top: 0, bottom: 100 });
+  const dropObstacles: Box[] = drops.flatMap(x => x === null ? [] : [{ left: x - 1, right: x + 1, top: 0, bottom: 100 }]);
+  const clearAll = (b: Box) => clear(b) && !dropObstacles.some(o => meets(o, b));
   const names = shown.length === 1 ? [] : shown.flatMap(({ name }, i) => {
     const line = lines[i], width = name.length * 3.6 + 5;
-    for (let k = line.length - 2; k >= 1; k--) {
-      const [x, y] = line[k];
-      const box = [
-        { under: false, left: x - width, right: x, top: y - 14, bottom: y - 1 },
-        { under: true, left: x, right: x + width, top: y + 1, bottom: y + 14 },
-      ].find(clear);
-      if (box) {
-        obstacles.push(box);
-        return [{ x, y, name, position: i, under: box.under }];
+    for (const check of [clearAll, clear]) {
+      for (let k = line.length - 2; k >= 1; k--) {
+        const [x, y] = line[k];
+        const box = [
+          { pos: "above-left" as const, left: x - width, right: x, top: y - 14, bottom: y - 1 },
+          { pos: "under-right" as const, left: x, right: x + width, top: y + 1, bottom: y + 14 },
+          { pos: "under-left" as const, left: x - width, right: x, top: y + 2, bottom: y + 15 },
+          { pos: "above-right" as const, left: x, right: x + width, top: y - 14, bottom: y - 1 },
+        ].find(check);
+        if (box) {
+          obstacles.push(box);
+          return [{ x, y, name, position: i, under: box.pos === "under-right", pos: box.pos }];
+        }
       }
     }
     return [];
@@ -392,7 +401,12 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
     <p class="bm-chart__key">${esc(t("method.kept"))} ${pair ? esc(t("places.lines", { first: shown[0].name, second: shown[1].name })) : ""}</p></figcaption>
     <div class="bm-chart__drop-labels${when(stacked, " bm-chart__drop-labels--stacked")}" aria-hidden="true">${labels}</div>
     <div class="bm-chart__plot">${gridlines(scale, money)}${plotSvg(label, shapes)}
-      <div aria-hidden="true">${each(names, n => `<span class="bm-chart__name${when(n.under, " bm-chart__name--under")} ${lineColor(n.position)}" style="--x:${n.x};--y:${n.y}">${esc(n.name)}</span>`)}${pin}</div>
+      <div aria-hidden="true">${each(names, n => {
+        const cls = n.pos === "under-right" ? " bm-chart__name--under"
+          : n.pos === "under-left" ? " places-chart__name--under-left"
+          : n.pos === "above-right" ? " places-chart__name--above-right" : "";
+        return `<span class="bm-chart__name${cls} ${lineColor(n.position)}" style="--x:${n.x};--y:${n.y}">${esc(n.name)}</span>`;
+      })}${pin}</div>
     </div>${payAxis(top, t)}
     <p class="bm-caption">${esc(listOf(shown.map(s => s.where)))}. ${esc(assumptions(vm.familyId, pair ? undefined : shown[0].ccdfModelStatus, t))} ${esc(rulesLine(vm.provenance, t))}</p>
     ${when(hasCare(vm.familyId), modelGap(shown, t))}</figure>`;
@@ -410,7 +424,14 @@ export function renderStateDrops(vm: StoryViewModel, t: BmTranslator = bmT): str
 }
 
 function stateDetails(vm: StoryViewModel, href: string, t: BmTranslator) {
-  const notes = [vm.pairNotes?.whyAheadCare, vm.pairNotes?.changesOverAt?.message].map(m => m ? `<p>${esc(renderMessage(m, t))}</p>` : "").join("");
+  const singleCareNote = vm.mode === "single" && hasCare(vm.familyId) && vm.shown[0] ? (() => {
+    const s = vm.shown[0];
+    const p = s.points.find(pt => pt.earnings === STORY_COMPARE_PAY);
+    if (!p?.childcareBill) return "";
+    const oop = perMonth((p.childcareBill ?? 0) - (p.programs.childcare ?? 0));
+    return `<p>${esc(t("places.singleCareAtPay", { pay: money(STORY_COMPARE_PAY), amount: money(oop), state: s.name }))}</p>`;
+  })() : "";
+  const notes = singleCareNote + [vm.pairNotes?.whyAheadCare, vm.pairNotes?.changesOverAt?.message].map(m => m ? `<p>${esc(renderMessage(m, t))}</p>` : "").join("");
   const shapes = hasCare(vm.familyId) ? `<ul class="bm-help-shapes" role="list">${each(vm.shown, s => {
     const cutoff = s.help.cutOffSoonerAnnual;
     return `<li class="bm-help-shapes__item">${helpShape(s, s.help.covered)}<p><strong>${esc(s.name)}</strong> · ${esc(t("places.careEnds", { ending: ending(s, t) }))}
@@ -419,36 +440,45 @@ function stateDetails(vm: StoryViewModel, href: string, t: BmTranslator) {
   const help = shapes || notes ? card(shapes ? t("places.careTitle") : t("places.whatToKnowTitle"),
     `<div class="bm-card__body">${shapes}${notes}</div>`) : "";
   return `<div class="bm-grid">${help}${card(vm.mode === "pair" ? t("places.eachDrop") : t("drops.title"),
-    `<div class="bm-card__body">${renderStateDrops(vm, t)}<p><a class="bm-button" id="see-all" href="${esc(href)}">${esc(t("places.seeEveryState"))}</a></p></div>`)}</div>`;
+    `<div class="bm-card__body">${renderStateDrops(vm, t)}</div>`)}</div>
+    <p class="places-no-print"><a class="bm-button" id="see-all" href="${esc(href)}">${esc(t("places.seeEveryState"))}</a></p>`;
 }
 
 export function tryItBand(href: string, t: BmTranslator) {
   return `<section class="bm-band bm-band--good bm-band--offer places-no-print"><div class="bm-band__body">
-    <h2 class="bm-band__title">${esc(t("places.tryTitle"))}</h2><p>${esc(t("footer.privacy"))}</p></div>
+    <h2 class="bm-band__title">${esc(t("places.tryTitle"))}</h2><p>${esc(t("places.trySubline"))}</p></div>
     <a class="bm-button" id="to-calculator" href="${esc(cleanTryIt(href))}">${esc(t("nav.tryWithYourPay"))}</a></section>`;
 }
 
+export function renderTakeAway(country: boolean, t: BmTranslator, includePrint = false): string {
+  const first = includePrint
+    ? explainedButton("print-profile", t("places.printProfile"), t("places.printProfileNote"), "bm-button--primary")
+    : explainedButton("save-image", t(country ? "places.saveMap" : "places.saveChart"), t("places.imageNote"), "bm-button--primary");
+  return card(t("places.takeAwayTitle"), `<div class="bm-card__body"><div class="bm-grid">
+    ${first}
+    ${explainedButton("cite", t("places.copyCitation"), t("places.citationNote"))}
+    ${explainedButton("download", t("places.downloadData"), country ? t("places.countryCsv") : t("places.stateCsv"))}
+    </div></div>`, { className: "places-no-print" });
+}
+
 export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): string {
-  const { t = bmT, activeTileCode, hrefForStates } = opts;
+  const { t = bmT, activeTileCode, hrefForStates, versionLagNote } = opts;
   const country = vm.mode === "country";
   const pages = country ? `<div class="places-columns places-columns--map">${renderStateMap(vm, { activeTileCode, t })}
     <div class="bm-stack">${renderAnchorWays(vm, t)}${renderWhatToKnow(vm, t)}</div></div>${renderRaiseDotPlot(vm, t)}` :
     renderStateChart(vm, t) + stateDetails(vm, cleanPlaces(hrefForStates([]), [], vm.familyId, vm.raise.range), t);
-  const take = card(t("places.takeAwayTitle"), `<div class="bm-card__body"><div class="bm-grid">
-    ${explainedButton("save-image", t(country ? "places.saveMap" : "places.saveChart"), t("places.imageNote"), "bm-button--primary")}
-    ${explainedButton("cite", t("places.copyCitation"), t("places.citationNote"))}
-    ${explainedButton("download", t("places.downloadData"), country ? t("places.countryCsv") : t("places.stateCsv"))}
-    </div></div>`, { className: "places-no-print" });
+  const take = renderTakeAway(country, t);
   const tables = country ? disclosure("every-state", t("places.everyStateTableTitle"), renderEveryStateTable(vm, t)) +
     disclosure("every-curve", t("places.everyCurveTitle"), renderSmallCurves(vm, hrefForStates, t)) :
     disclosure("by-pay", t("places.byPay"), `<div class="places-figures">${renderPayTable(vm, t)}</div>`);
   const method = disclosure("story-method", t("method.title"), `<p>${esc(rulesLine(vm.provenance, t))} ${esc(t("method.gridStep"))}</p>
     <p>${esc(t("method.kept"))} ${esc(t("method.taxCredits"))}</p>${when(hasCare(vm.familyId), `<p>${esc(t("method.careLimit"))}</p>`)}
     ${when(country, `<button class="bm-button" type="button" id="download-sweep">${esc(t("places.sweep"))}</button>`)}`);
+  const lag = versionLagNote ? `<p class="bm-caption places-lag-note" role="note">${esc(versionLagNote)}</p>` : "";
   return `<div class="bm-page__main">
     ${vm.mode === "single" ? renderViewTabs(opts.activeView ?? "overview", t) : ""}
     <div class="places-finding"><h1 class="bm-page-title">${esc(renderMessage(vm.finding.title, t))}</h1>
       <p class="places-summary">${esc(renderMessage(vm.finding.detail, t))}</p>
-      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(vm.mode === "single", ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p></div>
+      <p class="bm-caption">${esc(familyLabel(vm.familyId, t))}${when(vm.mode === "single", ` · ${esc(t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }))}`)}</p>${lag}</div>
     ${pages}${take}<div>${tables}${method}</div>${tryItBand(opts.tryItHref, t)}</div>`;
 }

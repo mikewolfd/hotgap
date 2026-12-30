@@ -116,7 +116,9 @@ it("preserves every headline sentence, receipt total, loss and reporting deadlin
       expect(html).toContain("10th of the following month");
       expect(html).toContain("within 10 calendar days");
       expect(html).toContain("El Paso County Department");
-      expect(html).toContain(bmT("reports.federalFloorNote"));
+      expect(html).toContain("Where state deadlines are not listed, federal baseline rules are shown;");
+      if (html === screen && f.surface === "helper") expect(html).toContain("ask the local office to confirm.");
+      else expect(html).toContain(bmT("reports.federalFloorNote"));
     }
     expect(screen).toContain('href="tel:7196360000"');
     expect(screen.includes('id="print"')).toBe(f.surface === "helper");
@@ -152,7 +154,7 @@ it("gives the helper up to two pinned columns, names heavy weeks and marks a bra
   expect(html).toContain("Heavy weeks");
   expect(html).toContain('id="clear-pins"');
   expect(html).not.toContain('id="pin"');
-  expect(renderMoneyTable(facts).match(/<th scope="col">/g)).toHaveLength(5);
+  expect(renderMoneyTable(facts).split("</table>")[0].match(/<th scope="col">/g)).toHaveLength(5);
   expect(renderCalculatorMain({ ...facts, pinned: [] })).toContain('id="pin"');
   const strip = renderCompareStrip(facts, { typedValue: '"><bad>', typedError: "Too <high>" });
   expect(strip).toContain('aria-invalid="true"');

@@ -89,7 +89,7 @@ test("forced colors keep the active household view and selected pay visibly dist
   for (const path of [citizen, helper, "/places?state=CO"]) {
     await visit(page, path);
     const active = page.locator('.bm-pill:is([aria-current="page"], [aria-pressed="true"])');
-    await expect(active).toHaveCount(path.startsWith("/places") ? 1 : 2);
+    await expect(active).toHaveCount(2);
     for (const pill of await active.all()) {
       await expect(pill).toHaveCSS("forced-color-adjust", "none");
       const colors = await pill.evaluate(el => {

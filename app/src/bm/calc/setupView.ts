@@ -1,10 +1,10 @@
 import {
   childcareMonthlyFor, DEFAULT_HOURS, FIPS_TO_USPS, IMMIGRATION_STATUSES, isLegacyCtCounty, PAY_UNITS, readData, type StateDefaults,
 } from "@hotgap/core";
-import { bmT, locale } from "../../lib/copy.js";
+import { bmT, locale, withLang } from "../../lib/copy.js";
 import { payInUnit, shortList } from "../../lib/format.js";
 import { countyWords, localProgramName, stateName } from "../../lib/names.js";
-import { renderMessage, type BmTranslator, type ProvenanceEntry, type SetupProvenance,
+import { renderMessage, type BmTranslator, type CalcSurface, type ProvenanceEntry, type SetupProvenance,
   type SetupState, type SetupValidationError } from "../model/index.js";
 import { each, esc, when } from "../shared/html.js";
 import { statusLabel } from "./scenarios.js";
@@ -16,6 +16,7 @@ export interface RenderSetupOptions {
   errors?: readonly SetupValidationError[];
   defaults?: StateDefaults | null;
   stateOptions: readonly Option[];
+  surface?: CalcSurface;
   locale?: "en" | "es-US";
   drawerOpen?: boolean;
   isFirstVisit?: boolean;
@@ -66,7 +67,8 @@ export function renderBasis({ tag, basis }: ProvenanceEntry, t = bmT, text = "")
 }
 
 export function renderSetupSection(opts: RenderSetupOptions): string {
-  const { setup: s, provenance, errors = [], defaults, stateOptions, t = bmT } = opts;
+  const { setup: s, provenance, errors = [], defaults, stateOptions, surface = "citizen", t = bmT } = opts;
+  const helper = surface === "helper";
   const lang = opts.locale ?? (locale() === "es-US" ? "es-US" : "en");
   const copy = (key: string) => t("setup." + key);
   const caption = (text: string) => `<p class="bm-caption">${esc(text)}</p>`;
@@ -103,58 +105,78 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const blankLanding = !!opts.isFirstVisit && !opts.hasPrefilled;
   const headingLevel = opts.headingLevel ?? 1;
   const cardHeading = headingLevel === 1 ? "h2" : "h3";
-  const question = (n: number, body: string) => {
-    const title = `<${cardHeading} class="bm-card__title">${esc(copy(`q${n}Title`))}</${cardHeading}>`;
-    return n === 3 || n === 5
+  const question = (titleKey: string, body: string, asFieldset = false) => {
+    const title = `<${cardHeading} class="bm-card__title">${esc(copy(titleKey))}</${cardHeading}>`;
+    return asFieldset
       ? `<fieldset class="bm-card"><legend class="bm-card__legend">${title}</legend><div class="bm-card__body">${body}</div></fieldset>`
       : `<section class="bm-card"><div class="bm-card__body">${title}${body}</div></section>`;
   };
   const row = (...items: string[]) => `<div class="bm-row">${items.join("")}</div>`;
   const decimal = 'inputmode="decimal"';
-  const place = question(1, row(
+  const place = question(helper ? "q1TitleHelper" : "q1Title", row(
     input("zip", "zip", copy("zipLabel"), s.zip, 'inputmode="numeric" autocomplete="postal-code" maxlength="5"'),
     select("state", "state", copy("stateLabel"), [{ code: "", name: copy("statePlaceholder") }, ...stateOptions]),
   ) + placeError.html + when(s.state, basis("place", placeName(s))));
-  const family = question(2, row(
+  const medicareError = fieldError("medicareStop", "medicare");
+  const medicareInline = when(s.medicareStop === true, `<div class="bm-notice calc-medicare-inline" id="medicare-inline-help" role="note">
+    <p>${esc(copy("medicareInlineNote"))}</p>
+    <p class="bm-caption">${esc(t("stop.freeHelp"))}</p>
+    <div class="bm-row">
+      <a class="bm-button bm-button--text" href="tel:18669687842">${esc(t("stop.wipa"))}</a>
+      <a class="bm-button bm-button--text" href="https://choosework.ssa.gov" rel="noopener noreferrer">${esc(t("stop.wipaWeb"))}</a>
+      <a class="bm-button bm-button--text" href="tel:18006771116">${esc(t("stop.eldercare"))}</a>
+      <a class="bm-button bm-button--text" href="https://www.shiphelp.org" rel="noopener noreferrer">${esc(t("stop.ship"))}</a>
+    </div></div>`);
+  const medicareGate = `<fieldset class="calc-medicare-gate">
+    <legend class="bm-choice-group__legend">${esc(copy("q3Title"))}</legend>
+    ${caption(copy(helper ? "q3HintHelper" : "q3Hint"))}
+    ${row(...["no", "yes"].map(value =>
+      `<label class="bm-choice"><input class="bm-choice__input" id="setup-medicare-${value}" type="radio" name="medicare-stop" value="${value}"${when(s.medicareStop === (value === "yes"), " checked")}${medicareError.attrs}>${esc(copy(value))}</label>`))}
+    ${medicareError.html}${medicareInline}</fieldset>`;
+  const family = question("q2Title", row(
     select("married", "married", copy("adultsLabel"), [
       { code: "false", name: copy("oneAdult") }, { code: "true", name: copy("twoAdults") },
     ]),
     select("kids-count", "childCount", copy("kidsCountLabel"), Array.from({ length: 7 }, (_, i) => ({ code: String(i), name: String(i) }))),
-  ) + caption(copy("coParentHint")) + (s.childCount ? row(...s.childAges.map((age, i) =>
+  ) + caption(copy(helper ? "coParentHintHelper" : "coParentHint")) + (s.childCount ? row(...s.childAges.map((age, i) =>
     input(`kid-age-${i}`, "childAges", t("setup.kidAgeLabel", { num: i + 1 }), age,
-      `inputmode="numeric" placeholder="${esc(copy("kidAgePlaceholder"))}"`, i))) + caption(copy("kidsHint")) : ""));
-  const medicareError = fieldError("medicareStop", "medicare");
-  const medicare = question(3, caption(copy("q3Hint")) + row(...["no", "yes"].map(value =>
-    `<label class="bm-choice"><input class="bm-choice__input" id="setup-medicare-${value}" type="radio" name="medicare-stop" value="${value}"${when(s.medicareStop === (value === "yes"), " checked")}${medicareError.attrs}>${esc(copy(value))}</label>`))
-    + medicareError.html);
+      `inputmode="numeric" placeholder="${esc(copy("kidAgePlaceholder"))}"`, i))) + caption(copy("kidsHint")) : "") + medicareGate);
   const hourly = s.payUnit === "hour";
-  const pay = question(4, row(
+  const showsOvertime = hourly && ((s.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (s.heavyHours !== null && s.heavyHours > 40));
+  const pay = question("q4Title", row(
     input("pay", "payAmount", copy("payAmountLabel"), s.payAmount, decimal),
     select("unit", "payUnit", copy("payUnitLabel"), PAY_UNITS.map(code => ({ code, name: copy("units." + code) }))),
-  ) + (hourly || s.hoursPerWeek !== null ? row(
+  ) + when(blankLanding, caption(copy("payRaiseHint"))) + (hourly || s.hoursPerWeek !== null ? row(
     input("hours", "hoursPerWeek", copy("hoursLabel"), s.hoursPerWeek ?? DEFAULT_HOURS, decimal),
     when(hourly, input("heavy-hours", "heavyHours", copy("heavyHoursLabel"), s.heavyHours)),
-  ) + basis("hours") + when(hourly, caption(copy("heavyHoursHint"))) : ""));
-  const local = (key: string, program: string) => t("setup." + key, { name: localProgramName(s.state || "US", program, lang) });
+  ) + when(showsOvertime, check("overtime", "overtime", copy("overtimeLabel")))
+    + basis("hours") + when(hourly, caption(copy(helper ? "heavyHoursHintHelper" : "heavyHoursHint"))) : ""));
+  const local = (key: string, program: string) => s.state
+    ? t("setup." + key, { name: localProgramName(s.state, program, lang) })
+    : copy(key + "Generic");
   const helpError = fieldError("confirmedCurrentHelp", "help");
-  const help = question(5, caption(copy("q5Hint")) + `<div class="bm-row calc-setup__checks" role="group" aria-label="${esc(copy("q5Title"))}"${helpError.attrs}>` +
+  const helpTitleKey = helper ? "q5TitleHelper" : "q5Title";
+  const help = question(helpTitleKey, caption(copy(helper ? "q5HintHelper" : "q5Hint"))
+    + `<div class="bm-row calc-setup__checks" role="group" aria-label="${esc(copy(helpTitleKey))}"${helpError.attrs}>` +
     check("gets-snap", "getsSnap", local("helpSnap", "snap")) +
     check("gets-childcare", "getsChildcareSubsidy", local("helpChildcare", "childcare")) +
     check("gets-medicaid", "getsMedicaid", local("helpMedicaid", "medicaid")) +
     check("gets-wic", "getsWic", copy("helpWic")) + check("gets-housing", "getsHousing", copy("helpHousing")) +
-    check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + helpError.html);
-  const bills = question(6, (s.childCount ? input("childcare", "monthlyChildcare", copy("childcareBillLabel"),
+    check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + helpError.html, true);
+  const bills = question("q6Title", (s.childCount ? input("childcare", "monthlyChildcare",
+    copy(s.getsChildcareSubsidy ? "childcareBillSubsidizedLabel" : "childcareBillLabel"),
     s.monthlyChildcare ?? estimatedCare(s, defaults), decimal) + basis("childcare") : "")
     + input("rent", "monthlyRent", copy("rentBillLabel"), s.monthlyRent ?? defaults?.monthlyRent ?? null, decimal)
-    + basis("rent") + caption(copy("rentNotSubtracted")));
+    + basis("rent") + caption(copy(helper ? "rentNotSubtractedHelper" : "rentNotSubtracted")));
 
   const more = (key: string) => copy("more." + key);
   const statuses = IMMIGRATION_STATUSES.map(code => ({ code, name: statusLabel(code, t) }));
   const status = (spouse: boolean) => {
     const key = spouse ? "spouseStatus" : "youStatus";
+    const labelKey = spouse ? "spouseStatus" : (helper ? "youStatusHelper" : "youStatus");
     const years = spouse ? "spouseYearsInUs" : "youYearsInUs";
     const prefix = spouse ? "spouse-" : "";
-    return select(prefix + "status", key, more(key), statuses) +
+    return select(prefix + "status", key, more(labelKey), statuses) +
       when(s[key] !== "citizen", input(prefix + "years-in-us", years, more("yearsInUs"), s[years]));
   };
   const counties = s.state ? countyOptions(s.state, s.countyFips) : [];
@@ -162,7 +184,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     <summary class="bm-drawer__summary">${esc(copy("moreDetailsSummary"))}</summary>
     <div class="bm-drawer__body"><div class="bm-grid">
       ${counties.length ? select("county", "countyFips", t("setup.county"), counties) : ""}
-      ${input("age", "age", more("age"), s.age)}
+      ${input("age", "age", more(helper ? "ageHelper" : "age"), s.age)}
       ${s.married ? input("spouse-age", "spouseAge", more("spouseAge"), s.spouseAge ?? 30)
         + input("spouse-earnings", "spouseAnnualEarnings", more("spousePay"), s.spouseAnnualEarnings, decimal) : ""}
       ${input("ssdi", "ssdiMonthly", more("ssdi"), s.ssdiMonthly, decimal)}
@@ -170,24 +192,26 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
       ${input("unemployment", "unemploymentMonthly", more("unemployment"), s.unemploymentMonthly, decimal)}
       ${input("savings", "savings", more("savings"), s.savings, decimal)}
       ${status(false)}${s.married ? status(true) : ""}
-    </div>${row(
+    </div>${caption(more("ssdiHint"))}${row(
       check("self-employed", "selfEmployed", more("selfEmployed")),
       check("employer-coverage", "hasEmployerCoverage", more("employerCoverage")),
       check("head-start", "getsHeadStart", more("headStart")),
       check("energy-assistance", "getsEnergyAssistance", more("energyAssistance")),
       check("heat-in-rent", "heatInRent", more("heatInRent")),
       when(s.getsChildcareSubsidy, check("ccdf-enrolled", "ccdfEnrolled", more("ccdfEnrolled"))),
-      check("disabled", "youDisabled", more("youDisabled")),
+      check("disabled", "youDisabled", more(helper ? "youDisabledHelper" : "youDisabled")),
       when(s.married, check("spouse-disabled", "spouseDisabled", more("spouseDisabled"))),
       each(s.childAges, (_, i) => check(`kid-disabled-${i}`, "childDisabled", t("setup.more.childDisabled", { num: i + 1 }), i)),
     )}</div></details>`;
   const titleTag = headingLevel === 1 ? "h1" : "h2";
-  const headingText = copy(blankLanding ? "welcomeTitle" : "title");
-  const introText = copy(blankLanding ? "welcomeIntro" : "intro");
+  const headingText = copy(blankLanding ? (helper ? "helperWelcomeTitle" : "welcomeTitle") : "title");
+  const introText = copy(blankLanding ? (helper ? "helperWelcomeIntro" : "welcomeIntro") : "intro");
+  const sampleQuery = withLang(new URLSearchParams("state=CO&zip=80903&county=08041&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-tanf=1&no-wic=1&compare=25"));
+  const sampleLink = when(blankLanding && !helper, `<a class="bm-button bm-button--text" id="try-sample" href="/?${esc(sampleQuery.toString())}">${esc(copy("trySample"))}</a>`);
   return `<section class="calc-setup" id="setup" aria-labelledby="setup-title">
     <${titleTag} class="bm-page-title" id="setup-title" tabindex="-1">${esc(headingText)}</${titleTag}>
     <p class="calc-setup__intro">${esc(introText)}</p>
-    <form novalidate id="setup-form"><div class="bm-grid calc-setup__cards">${place}${family}${medicare}${pay}${help}${bills}</div>
-      ${drawer}<button class="bm-button bm-button--primary" id="setup-submit" type="submit">${esc(copy("submit"))}</button>
+    <form novalidate id="setup-form"><div class="bm-grid calc-setup__cards">${place}${family}${pay}${help}${bills}</div>
+      ${drawer}<div class="bm-row calc-setup__actions"><button class="bm-button bm-button--primary" id="setup-submit" type="submit">${esc(copy("submit"))}</button>${sampleLink}</div>
     </form></section>`;
 }

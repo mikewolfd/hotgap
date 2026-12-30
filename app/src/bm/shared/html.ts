@@ -38,6 +38,7 @@ export function onScale(yearly: number, axisTop: number): number {
 
 export interface MoneyScale {
   highest: number;
+  lowest: number;
   step: number;
   yOf: (amount: number) => number;
   marks: number[];
@@ -46,9 +47,14 @@ export interface MoneyScale {
 export function moneyScale(amounts: readonly number[], atLeast = 0): MoneyScale {
   const step = 2500;
   const highest = Math.ceil(Math.max(step, atLeast, ...amounts) / step) * step;
+  const minVal = Math.min(0, ...amounts);
+  const lowest = minVal < 0 ? Math.floor(minVal / step) * step : 0;
+  const span = highest - lowest;
+  const count = Math.round(span / step) + 1;
   return {
-    highest, step, yOf: amount => +(100 - 100 * amount / highest).toFixed(2),
-    marks: Array.from({ length: highest / step + 1 }, (_, i) => highest - i * step),
+    highest, lowest, step,
+    yOf: amount => +(100 * (highest - amount) / span).toFixed(2),
+    marks: Array.from({ length: count }, (_, i) => highest - i * step),
   };
 }
 
