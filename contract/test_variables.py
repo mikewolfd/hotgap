@@ -12,7 +12,17 @@ from engine.calculate import BASELINE_SYSTEM as system, MODEL_VERSION, CORE_VERS
 
 class VariableTest(unittest.TestCase):
     def test_translated_state_programs(self):
-        self.assertEqual((MODEL_VERSION, CORE_VERSION), ("2.294.0", "3.54.0"))
+        pinned = dict(
+            line.strip().split("==", 1)
+            for line in (Path(__file__).resolve().parents[1] / "engine" / "requirements.txt")
+            .read_text()
+            .splitlines()
+            if "==" in line and not line.lstrip().startswith("#")
+        )
+        self.assertEqual(
+            (MODEL_VERSION, CORE_VERSION),
+            (pinned["policyengine-us"], pinned["policyengine-core"]),
+        )
         script = """
           import { STATE_CODES, answersFor, archetypeById, ccdfContinuingSupport,
             buildPEPayload, statePremiumAssistanceFor } from './core/src/index.ts';
