@@ -53,7 +53,10 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
       ? `${thousands(next.fromAnnual)}–${thousands(next.toAnnual)}/${t("setup.units.year")}`
       : `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
     const fullCause = secondary ? `${cause} + ${secondary}` : cause;
-    const line1 = fullCause ? `${atPay} ${t("drops.cutoffWord")}: ${fullCause}` : atPay;
+    const isEntryGap = !!facts.ccdfModelGap && next.isChildcare;
+    const line1 = fullCause
+      ? `${atPay} ${t(isEntryGap ? "drops.entryLimitCutoff" : "drops.cutoffWord")}: ${fullCause}`
+      : isEntryGap ? `${atPay} ${t("drops.entryLimitTag")}` : atPay;
     const followCandidates = !compact
       ? drops.filter(d => d.fromAnnual >= next.toAnnual && d.toAnnual > next.toAnnual && d.toAnnual <= next.toAnnual + 5000 && d.lossPerMonth >= 200)
       : [];

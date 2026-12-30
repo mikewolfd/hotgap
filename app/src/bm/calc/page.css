@@ -223,7 +223,7 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
   gap: var(--bm-space-2);
   padding: var(--bm-space-2) var(--bm-space-3);
 }
-.calc-care-switch > p { flex: 1 1 18em; }
+.calc-care-switch > p { flex: 1 1 12em; }
 .calc-care-switch > button { flex-shrink: 0; }
 .calc-handout-toggle[aria-pressed="true"] {
   border-color: var(--bm-good);
@@ -271,7 +271,7 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
   color: var(--bm-accent);
   font-weight: var(--bm-weight-semibold);
 }
-.calc-page .bm-footer { gap: var(--bm-space-1) var(--bm-space-4); }
+.calc-page .bm-footer { gap: var(--bm-space-1) var(--bm-space-3); }
 .calc-result .bm-table thead th { vertical-align: top; }
 @media (min-height: 500px) {
   .calc-result #money,

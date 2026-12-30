@@ -108,7 +108,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     ${when(vm.abawdNote, `<p class="bm-caption">${esc(vm.abawdNote ? renderMessage(vm.abawdNote, t) : "")}</p>`)}
     <h3 class="bm-card__title">${esc(t("profile.health"))}</h3>
     ${coverage.length ? coverageBars(coverage) : `<p>${esc(t("programs.notCovered"))}</p>`}
-    <p class="bm-caption">${esc(t(vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids"))} ${esc(heroAssumptions)} ${esc(rulesLine(vm.provenance, t))}</p>
+    <p class="bm-caption">${esc(t(vm.hasBhp ? (vm.hasKids ? "profile.coverageNoteBhp" : "profile.coverageNoteBhpNoKids") : (vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids")))} ${esc(heroAssumptions)} ${esc(rulesLine(vm.provenance, t))}</p>
   </figure>`;
 }
 
@@ -193,6 +193,8 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   const title = renderMessage(card.question, t);
   const amountHeading = card.id === "enough_to_live_on" && vm
     ? t(vm.hasKids ? "profile.rentColHeader" : "profile.allInColHeader")
+    : card.id === "how_help_ends" && rows.length > 0
+    ? t("profile.netDropColHeader")
     : "";
   const body = isDecisions && !unknown ? decisions(card, title, t) : bars(isReach ? rows.slice(1) : rows, t, isDc, amountHeading);
   const footContent = `${citations}${stamp ? `<p>${esc(stamp)}</p>` : citations || empiricalOnly ? "" : "PolicyEngine US"}`;

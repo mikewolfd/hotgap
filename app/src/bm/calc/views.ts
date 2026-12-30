@@ -152,7 +152,7 @@ function question(rule: ReportingRuleItem | undefined, anonymous: boolean, t: Bm
   return plainRule(rule.questionWithoutPay)
     .replace(/\b([Dd])o (I|we)\b/g, "$1oes the family")
     .replace(/\b(I|we)\b/g, "the family").replace(/\b(my|our)\b/g, "the")
-    .replace(/\b[Dd]o you /g, "Does the office ").replace(/you received/g, "the office received")
+    .replace(/\b([Dd])o you /g, "$1oes the office ").replace(/you received/g, "the office received")
     .replace(/\byou\b/g, "the office");
 }
 
@@ -178,7 +178,7 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
       : rule.program === "childcare" && rule.windowDays === 10 ? "reports.deadlines.care10"
       : rule.windowDays === 10 ? "reports.deadlines.days10"
       : rule.windowDays === 30 ? "reports.deadlines.days30"
-      : rule.program === "schoolmeals" ? "reports.deadlines.schoolYear"
+      : rule.program === "schoolmeals" ? (rule.schoolmealsUniversal ? "reports.deadlines.schoolYearUniversal" : "reports.deadlines.schoolYear")
       : rule.program === "childcare" ? "reports.deadlines.care12mo"
       : rule.program === "wic" ? "reports.deadlines.wic"
       : rule.program === "tanf" ? "reports.deadlines.tanf"
@@ -546,7 +546,7 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     ? dropsInRecovery.length > 1
       ? t("verdict.pastDropActionMulti", {
         hours: facts.now.hoursPerWeek, pay: recoverOpt.detail, count: dropsInRecovery.length,
-        from: tickMoney(dropsInRecovery[0].toAnnual, "year"),
+        from: tickMoney(dropsInRecovery[0].fromAnnual, "year"),
         to: tickMoney(dropsInRecovery[dropsInRecovery.length - 1].toAnnual, "year"),
       })
       : t("verdict.pastDropAction", { hours: facts.now.hoursPerWeek, pay: recoverOpt.detail })
@@ -582,13 +582,16 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     const labels = [moneyTitle, dropsTitle, ...panels.map(p => p[1])].join(" ");
     const words = (html: string) => html.replace(/<[^>]*>/g, " ").match(/\S+/g)?.length ?? 0;
     let verdictBlock = verdict;
-    let warning = gapHitsChildcare ? "" : gap;
+    const compactGap = facts.ccdfModelGap
+      ? `<div class="bm-notice" role="note"><p>${esc(renderMessage(facts.ccdfModelGap.message, t))}</p></div>`
+      : "";
+    let warning = gapHitsChildcare ? "" : !facts.compared && facts.ccdfModelGap?.enrolled ? compactGap : gap;
     let offerHtml = offers;
     let used = words(verdictBlock + chart + warning + " " + labels);
     if (!facts.compared && facts.ccdfModelGap && used + words(offerHtml) > 120) {
       // Keep the warning, chart caption, and unclaimed offer visible within the 120-word budget on entry-only states.
       verdictBlock = renderNotCountedBanner(facts, t, false, true) + renderVerdictBand(facts, t);
-      warning = `<div class="bm-notice" role="note"><p>${esc(renderMessage(facts.ccdfModelGap.message, t))}</p></div>`;
+      warning = compactGap;
       used = words(verdictBlock + chart + warning + " " + labels);
       if (used + words(offerHtml) > 120) {
         chart = renderMoneyCurve(facts, { t, compact: true });
@@ -606,7 +609,7 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT): string {
     const foldOffers = !facts.compared && used + words(offerHtml) > 120;
     const moneyBody = (foldOffers ? offers : "") + table + (warning !== gap && !gapHitsChildcare ? gap : "");
     const dropsBody = drops || `<p>${esc(t("verdict.noDropsAhead", { axisTop: money(facts.axisTop) }))}</p>`;
-    const gapAboveChart = !!facts.compared && !!warning && !!facts.ccdfModelGap?.enrolled;
+    const gapAboveChart = !!warning && !!facts.ccdfModelGap?.enrolled;
     return `<div class="bm-page__main calc-narrow">${verdictBlock}${gapAboveChart ? warning : ""}${heavyOvertimeBar}${newApplicantCliffNote}${escapeStrip}${chart}${foldOffers ? "" : offerHtml}${gapAboveChart ? "" : warning}
       <div>${disclosure("money", moneyTitle, moneyBody, { open: !!facts.compared })}${reporting ? `</div>${reporting}<div>` : ""}${disclosure("drops", dropsTitle, dropsBody)}
         ${extras}</div></div>`;

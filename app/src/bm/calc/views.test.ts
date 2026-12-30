@@ -84,19 +84,36 @@ it("keeps the default citizen answer including summary labels and one offer unde
     expect(html.match(/<h1 /g)).toHaveLength(1);
     check(html);
   }
-  // NC Now keeps WIC offer and chart caption visible within the 120-word budget.
+  // NC Now keeps entry-limit notice above chart, chart (entry limit) tag, WIC offer, and word joiner on minus sign within 120 words.
   const ncNow = example({ state: "NC", zip: "27601", "ccdf-enrolled": true, "no-wic": true, "no-tanf": true }).facts;
   const ncHtml = renderCalculatorMain(ncNow);
   const ncVisible = fold(ncHtml);
   expect(ncVisible.split(/\s+/).length, ncVisible).toBeLessThanOrEqual(120);
   expect(ncVisible).toContain("Help you may not be getting");
   expect(ncVisible).toContain("Includes 1/12 of yearly tax credits");
-  expect(renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": true }, { pick: { kind: "pay", amount: 27 } }).facts)).toContain("cutoff:");
-  // Real cliffs surface Past the drop inside the action strip; enrolled NC gap omits it.
+  expect(ncHtml).toContain("−\u2060$");
+  expect(ncHtml).toContain("(entry limit)");
+  expect(ncHtml.indexOf('class="bm-notice"')).toBeLessThan(ncHtml.indexOf('<figure class="bm-card bm-chart'));
+  expect(renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": true }, { pick: { kind: "pay", amount: 27 } }).facts)).toContain("cutoff (entry limit):");
+  // Real cliffs surface Past the drop inside the action strip with aligned lower bound; enrolled NC gap omits it.
   const ncNewCliff = renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": false, "no-wic": true, "no-tanf": true }, { pick: { kind: "pay", amount: 27 } }).facts);
   expect(ncNewCliff).toContain('id="jump-recover"');
+  expect(ncNewCliff).toContain("($53k–$55k)");
   const ncEnrolledCliff = renderCalculatorMain(example({ state: "NC", zip: "27601", "ccdf-enrolled": true, "no-wic": true, "no-tanf": true }, { pick: { kind: "pay", amount: 27 } }).facts);
   expect(ncEnrolledCliff).not.toContain('id="jump-recover"');
+  // Universal school meals states (e.g. CO) show universal reporting copy instead of "when do we apply again?", including on anonymous handouts.
+  const coRaise = renderCalculatorMain(example({ state: "CO" }, { pick: { kind: "pay", amount: 20.27 } }).facts);
+  expect(coRaise).toContain("Free in public schools (no income report)");
+  expect(coRaise).toContain("Public-school meals stay free here regardless of income.");
+  expect(coRaise).not.toContain("Will our meal benefits last through this school year");
+  const coHigh = example({ state: "CO", pay: "55", "childcare-subsidy": false, "no-snap": true, "no-medicaid": true, "no-tanf": true }, { surface: "helper", pick: { kind: "pay", amount: 60 }, anonymousHandout: true });
+  const coAnonHandout = renderHandout(coHigh.facts, coHigh.setup);
+  expect(coAnonHandout).toContain("Are school meals free for all students at the school, and is a household income form still needed for fee waivers?");
+  expect(coAnonHandout).not.toContain("and Does the office");
+  // Non-universal state (e.g. TX) keeps standard school-meals reporting prompt.
+  const txRaise = renderCalculatorMain(example({ state: "TX" }, { pick: { kind: "pay", amount: 20.27 } }).facts);
+  expect(txRaise).toContain("Usually no mid-year report");
+  expect(txRaise).toContain("Will our meal benefits last through this school year");
 });
 
 it("preserves every headline sentence, receipt total, loss and reporting deadline for the same raise", () => {

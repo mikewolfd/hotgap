@@ -213,4 +213,23 @@ test("mobile receipt headers stay sticky below compare, custom pay shows left sc
     return tops.size;
   });
   expect(rows).toBe(1);
+
+  // Desktop 1280px calculator footer stays on <= 2 rows with no lone orphan link.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await visit(page, citizen + "&ccdf-enrolled=1&no-wic=1&no-tanf=1&compare=20.27");
+  const desktopFooter = await page.evaluate(() => {
+    const footerItems = [...document.querySelectorAll<HTMLElement>(".bm-footer > :not([hidden])")];
+    const footerCenters = footerItems.map(el => {
+      const r = el.getBoundingClientRect();
+      return Math.round((r.top + r.bottom) / 2 / 20);
+    });
+    return {
+      uniqueFooterRows: new Set(footerCenters).size,
+      footerItems: footerItems.map(el => {
+        const r = el.getBoundingClientRect();
+        return { text: el.textContent?.slice(0, 30), midY: Math.round((r.top + r.bottom) / 2), width: Math.round(r.width) };
+      }),
+    };
+  });
+  expect(desktopFooter.uniqueFooterRows, JSON.stringify(desktopFooter.footerItems)).toBeLessThanOrEqual(2);
 });

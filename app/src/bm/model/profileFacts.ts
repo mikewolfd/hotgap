@@ -80,6 +80,7 @@ export interface StateProfileViewModel {
   axisTop: number;
   monthlyRent: number;
   hasCareCapGap: boolean;
+  hasBhp: boolean;
   abawdNote: BmMessage | null;
   ccdfModelStatus: EvaluatedStateCurve["ccdfModelStatus"];
 
@@ -202,8 +203,14 @@ function participation(code: string, empirical: StateEmpiricalRecord | null, t?:
       countVintage: co.ccdfWaitlist.vintage ?? undefined,
     } : {}),
   } : null;
+  const isDc = code === "DC";
   const notes: BmMessage[] = [
-    { key: "profile.participationScope", fallback: "Statewide participation across all qualifying households (not specific to this family shape)." },
+    {
+      key: isDc ? "profile.participationScopeDc" : "profile.participationScope",
+      fallback: isDc
+        ? "District-wide participation across all qualifying households (not specific to this family shape)."
+        : "Statewide participation across all qualifying households (not specific to this family shape).",
+    },
   ];
   if (snap?.value === 100) notes.push({ key: "profile.snapCapNote",
     fallback: "USDA caps SNAP participation estimates at 100%, so 100% does not mean every qualifying person is enrolled." });
@@ -216,17 +223,27 @@ function participation(code: string, empirical: StateEmpiricalRecord | null, t?:
 
 function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSummaryCell | null,
   empirical: StateEmpiricalRecord | null, t?: BmTranslator): ProfileQuestionCard {
+  const family = archetypeById(familyId);
+  const married = family.married ? "yes" : "no";
+  const kids = family.childAges.length;
+  const shapeEn = `${family.married ? "Working-age married-couple households" : "Working-age single-adult households"}${
+    kids === 0 ? " (no children under 18)" : kids === 1 ? " with 1 child under 18 (any age)" : ` with ${kids} children under 18 (any ages)`
+  }`;
+  const shapeEnLower = shapeEn.replace(/^Working-age/, "working-age");
+  const shapeLabel = t?.("profile.householdsShape", { married, kids }) ?? shapeEn;
+  const shapeLabelLower = t?.("profile.householdsShapeLower", { married, kids }) ?? shapeEnLower;
+  const isDc = curve.code === "DC";
   if (!cell || cell.status === "suppressed" || cell.households === null) {
     const suppressed = cell?.status === "suppressed" || empirical?.reach.suppressedCells.includes(familyId);
     return card(5, "not_yet", [], {
       ...(suppressed ? { badgeKey: "sampleTooSmall", badgeText: "Sample too small" } : {}),
       citations: sources(cell),
-      missingNotes: [suppressed ? { key: "profile.suppressedCell", params: { state: curve.name },
-        fallback: `The Census sample for this family shape in ${curve.name} is too small to publish a count.` }
+      missingNotes: [suppressed ? { key: "profile.suppressedCell", params: { shape: shapeLabelLower, state: curve.name },
+        fallback: `Small sample in Census records for ${shapeEnLower} in ${curve.name} (2024 ACS); kept blank rather than printing zero.` }
         : missing("census", "A Census count for this family shape.")],
     });
   }
-  const rows = [textRow(t?.("profile.households") ?? "Households of this shape", count(cell.households), cell.vintage ?? undefined)];
+  const rows = [textRow(shapeLabel, count(cell.households), cell.vintage ?? undefined)];
   const notes: BmMessage[] = [];
   if (cell.n !== null) {
     notes.push({ key: "profile.recordsNote", params: { count: count(cell.n) },
@@ -250,7 +267,7 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
     rows.push(textRow(t?.("profile.shareBelow", { amount: money(below.threshold.value) }) ?? `Share earning below ${money(below.threshold.value)} (2× poverty line)`, percent(below.value),
       span ? t?.("profile.sensitivity", { low: percent(span[0]), high: percent(span[1]) }) ?? `Conservative range from 5-percentile earnings brackets: ${percent(span[0])} to ${percent(span[1])}` : undefined));
   }
-  const hasKids = archetypeById(familyId).childAges.length > 0;
+  const hasKids = kids > 0;
   notes.push({
     key: hasKids ? "profile.reachScopeKids" : "profile.reachScopeNoKids",
     fallback: hasKids
@@ -258,17 +275,37 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
       : "Counts working-age households (18–64) matching adult count; 2024 ACS earnings adjusted to 2026 dollars.",
   });
   return card(5, cell.status, rows, { notes, citations: sources(cell, below?.threshold),
-    missingNotes: [missing("affectedGap", "Census counts show households of this shape in the state, not how many currently receive benefits or hit a drop.")] });
+    missingNotes: [missing(isDc ? "affectedGapDc" : "affectedGap", isDc
+      ? "Census counts show households of this shape in the District, not how many currently receive benefits or hit a drop."
+      : "Census counts show households of this shape in the state, not how many currently receive benefits or hit a drop.")] });
 }
 
-const coverage = (t?: BmTranslator) => [
+const BHP_FALLBACK: Record<string, string> = {
+  DC: "Healthy DC Plan (Basic Health Program)",
+  MN: "MinnesotaCare (Basic Health Program)",
+  NY: "Essential Plan (Basic Health Program)",
+  OR: "OHP Bridge (Basic Health Program)",
+};
+
+const isBhpPoint = (p: CurvePoint) =>
+  heldByAdults(p, "medicaid") <= PROGRAM_END_MIN &&
+  (p.programs.aca ?? 0) <= PROGRAM_END_MIN &&
+  (p.medicalOOP ?? 0) <= PROGRAM_END_MIN &&
+  !p.coverageGap;
+
+const coverage = (code: string, t?: BmTranslator) => [
   { id: "adults" as const, label: t?.("profile.adults") ?? "Adults' Medicaid", has: (p: CurvePoint) => heldByAdults(p, "medicaid") > PROGRAM_END_MIN },
+  ...(code in BHP_FALLBACK ? [{
+    id: "bhp" as const,
+    label: t?.("profile.bhp." + code) ?? BHP_FALLBACK[code],
+    has: isBhpPoint,
+  }] : []),
   { id: "kids" as const, label: t?.("profile.kids") ?? "Children's coverage", has: (p: CurvePoint) => childCoverageAt(p) > PROGRAM_END_MIN },
   { id: "premiums" as const, label: t?.("profile.premiums") ?? "Help with premiums", has: (p: CurvePoint) => (p.programs.aca ?? 0) > PROGRAM_END_MIN },
 ];
 
 function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: BmTranslator): StateProfileViewModel["figure"] {
-  const { points, axisTop } = curve;
+  const { points, axisTop, code } = curve;
   const floor = points.map(() => 0);
   const stackedHelp = kinds.map(kind => ({
     kind, series: points.map((p, i) => {
@@ -278,7 +315,7 @@ function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: B
     }),
   }));
   const coverageRanges: StateProfileViewModel["figure"]["coverageRanges"][number][] = [];
-  for (const { id, label, has } of coverage(t)) {
+  for (const { id, label, has } of coverage(code, t)) {
     const spans: { fromAnnual: number; toAnnual: number; lastsPastAxis: boolean }[] = [];
     let start: number | null = null;
     points.forEach((p, i) => {
@@ -307,12 +344,12 @@ function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord 
   const { points, code } = curve;
   const rows: ProfileBarRow[] = [];
   const compactK = (n: number) => `$${Math.round(n / 1000)}k`;
-  function add(label: string, who: string, has: (p: CurvePoint) => boolean, checkPreCoverageGap = false) {
+  function add(label: string, who: string, has: (p: CurvePoint) => boolean, gapMode: "none" | "pre" | "post" = "none") {
     const first = points.findIndex(has);
     const last = lastIndexMatching(points, has);
     if (last < 0) return;
-    const preGaps: { from: number; to: number }[] = [];
-    if (checkPreCoverageGap && first > 0) {
+    const covGaps: { from: number; to: number }[] = [];
+    if (gapMode === "pre" && first > 0) {
       let gapStart: number | null = null;
       let gapEnd: number | null = null;
       for (let i = 0; i < first; i++) {
@@ -320,11 +357,24 @@ function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord 
           if (gapStart === null) gapStart = points[i].earnings;
           gapEnd = points[i].earnings;
         } else if (gapStart !== null && gapEnd !== null) {
-          preGaps.push({ from: gapStart, to: gapEnd });
+          covGaps.push({ from: gapStart, to: gapEnd });
           gapStart = gapEnd = null;
         }
       }
-      if (gapStart !== null && gapEnd !== null) preGaps.push({ from: gapStart, to: gapEnd });
+      if (gapStart !== null && gapEnd !== null) covGaps.push({ from: gapStart, to: gapEnd });
+    } else if (gapMode === "post" && last + 1 < points.length) {
+      let gapStart: number | null = null;
+      let gapEnd: number | null = null;
+      for (let i = last + 1; i < points.length; i++) {
+        if (points[i].coverageGap) {
+          if (gapStart === null) gapStart = points[i].earnings;
+          gapEnd = points[i].earnings;
+        } else if (gapStart !== null && gapEnd !== null) {
+          covGaps.push({ from: gapStart, to: gapEnd });
+          gapStart = gapEnd = null;
+        }
+      }
+      if (gapStart !== null && gapEnd !== null) covGaps.push({ from: gapStart, to: gapEnd });
     }
     const gaps: { from: number; to: number }[] = [];
     if (first >= 0 && last > first) {
@@ -342,7 +392,7 @@ function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord 
       if (gapStart !== null && gapEnd !== null) gaps.push({ from: gapStart, to: gapEnd });
     }
     const fmtSpan = (g: { from: number; to: number }) => g.from === g.to ? compactK(g.from) : `${compactK(g.from)}–${compactK(g.to)}`;
-    const preGapText = preGaps.map(fmtSpan).join(", ");
+    const preGapText = covGaps.map(fmtSpan).join(", ");
     const gapsText = gaps.map(fmtSpan).join(", ");
     const nextPoint = points[last + 1];
     let value: string;
@@ -368,16 +418,24 @@ function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord 
     rows.push(textRow(label, value, who));
   }
   const isDc = code === "DC";
+  const universalMeals = lastIndexMatching(points, p => p.programs.schoolmeals > 0) === points.length - 1;
   add(helpLabel("care", t), t?.(isDc ? "profile.dcLimits" : "profile.stateLimits") ?? (isDc ? "District rules within federal limits" : "State rules within federal limits"), p => (p.programs.childcare ?? 0) > 0);
   add(t?.("profile.foodMoney") ?? "Food money (SNAP)", t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies"), p => p.programs.snap > 0);
-  add(t?.("receipt.rows.schoolmeals") ?? "School meals", t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies"), p => p.programs.schoolmeals > 0);
+  add(
+    t?.("receipt.rows.schoolmeals") ?? "School meals",
+    universalMeals
+      ? (t?.(isDc ? "profile.dcLegislatures" : "profile.stateLaw") ?? (isDc ? "Congress and DC Council" : "Congress and state law"))
+      : (t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies")),
+    p => p.programs.schoolmeals > 0,
+  );
+  add(t?.("receipt.rows.wic") ?? "WIC", t?.(isDc ? "profile.dcAgencies" : "profile.agencies") ?? (isDc ? "Congress and District agencies" : "Congress and state agencies"), p => (p.programs.wic ?? 0) > 0);
   add(helpLabel("credits", t), t?.(isDc ? "profile.dcLegislatures" : "profile.legislatures") ?? (isDc ? "Congress and DC Council" : "Congress and state legislatures"), p => help(p, "credits") > 0);
   add(t?.("profile.assistance") ?? "Cash assistance", t?.(isDc ? "profile.dcFunding" : "profile.funding") ?? (isDc ? "District rules with federal funding" : "State rules with federal funding"), p => p.programs.tanf > 0);
-  for (const { id, label, has } of coverage(t)) {
+  for (const { id, label, has } of coverage(code, t)) {
     const who = id === "premiums"
       ? (t?.("profile.federalLaw") ?? "Federal law (Congress)")
       : (t?.(isDc ? "profile.dcFederal" : "profile.federal") ?? (isDc ? "District and federal rules" : "State and federal rules"));
-    add(label, who, has, id === "premiums");
+    add(label, who, has, id === "premiums" ? "pre" : id === "adults" ? "post" : "none");
   }
   return card(6, "partial", rows, {
     missingNotes: [missing(isDc ? "dcCostGap" : "costGap", isDc
@@ -635,7 +693,7 @@ export function buildStateProfileViewModel(input: {
           hasNet: careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? "yes" : "no",
           net: money(netCareIncrease),
         },
-        fallback: `Modeled work hours rise from about ${rampFromHours} to 40 hours/week here, adding ${money(careBillIncrease)}/mo in prorated child care costs${careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? ` (${money(netCareIncrease)}/mo net after prorated child care help)` : ""}.`,
+        fallback: `Modeled work hours rise from about ${rampFromHours} to 40 hours/week here, adding ${money(careBillIncrease)}/mo in prorated child care costs${careHelpDelta > 0 && netCareIncrease > 0 && netCareIncrease !== careBillIncrease ? ` (${money(netCareIncrease)}/mo net of the child care help change)` : ""}.`,
       }
       : { key: "profile.partTimeCareNote", fallback: "Child care cost rises as modeled work hours increase toward 40 hours/week." })
     : null;
@@ -647,25 +705,35 @@ export function buildStateProfileViewModel(input: {
   });
   const peak = largest(drops)?.lossMonthly ?? 1;
   const phaseItems: BmMessage[] = !drops.length ? (() => {
-    const items: BmMessage[] = [];
-    const addPhase = (label: string, enLabel: string, plural: "yes" | "no", has: (p: CurvePoint) => boolean) => {
+    const raw: { cutoff: number; order: number; plural: "yes" | "no"; lowLabel: string; lowEn: string }[] = [];
+    const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+    const addPhase = (lowLabel: string, lowEn: string, plural: "yes" | "no", has: (p: CurvePoint) => boolean) => {
       const lastIdx = lastIndexMatching(points, has);
       if (lastIdx >= 0 && points[lastIdx + 1]) {
-        const pay = money(points[lastIdx + 1].earnings);
-        items.push({
-          key: "profile.phaseItem",
-          params: { program: label, plural, pay },
-          fallback: `${enLabel} ${plural === "yes" ? "end" : "ends"} by ${pay}`,
-        });
+        raw.push({ cutoff: points[lastIdx + 1].earnings, order: raw.length, plural, lowLabel, lowEn });
       }
     };
-    addPhase(t?.("profile.adults") ?? "Adults' Medicaid", "Adults' Medicaid", "no", p => heldByAdults(p, "medicaid") > PROGRAM_END_MIN);
-    if (hasKids) addPhase(t?.("profile.kids") ?? "Children's coverage", "Children's coverage", "no", p => childCoverageAt(p) > PROGRAM_END_MIN);
     addPhase(t?.("profile.snapShort") ?? "SNAP", "SNAP", "no", p => p.programs.snap > 0);
-    if (hasKids) addPhase(helpLabel("care", t), "Child care help", "no", p => (p.programs.childcare ?? 0) > 0);
-    addPhase(t?.("profile.credits") ?? "Refundable tax credits", "Refundable tax credits", "yes", p => help(p, "credits") > 0);
-    addPhase(t?.("profile.premiumsShort") ?? "Marketplace credits", "Marketplace credits", "yes", p => (p.programs.aca ?? 0) > PROGRAM_END_MIN);
-    return items;
+    if (hasKids) addPhase(t?.("profile.phaseLabels.care") ?? "child care help", "child care help", "no", p => (p.programs.childcare ?? 0) > 0);
+    addPhase(t?.("profile.phaseLabels.credits") ?? "refundable tax credits", "refundable tax credits", "yes", p => help(p, "credits") > 0);
+    addPhase(t?.("profile.phaseLabels.adults") ?? "adults' Medicaid", "adults' Medicaid", "no", p => heldByAdults(p, "medicaid") > PROGRAM_END_MIN);
+    if (code in BHP_FALLBACK) {
+      const bhpLabel = t?.("profile.bhp." + code) ?? BHP_FALLBACK[code];
+      addPhase(bhpLabel, BHP_FALLBACK[code], "no", isBhpPoint);
+    }
+    if (hasKids) addPhase(t?.("profile.phaseLabels.kids") ?? "children's coverage", "children's coverage", "no", p => childCoverageAt(p) > PROGRAM_END_MIN);
+    addPhase(t?.("profile.phaseLabels.premiums") ?? "Marketplace credits", "Marketplace credits", "yes", p => (p.programs.aca ?? 0) > PROGRAM_END_MIN);
+    raw.sort((a, b) => a.cutoff - b.cutoff || a.order - b.order);
+    return raw.map((item, idx) => {
+      const pay = money(item.cutoff);
+      const program = idx === 0 ? cap(item.lowLabel) : item.lowLabel;
+      const enProgram = idx === 0 ? cap(item.lowEn) : item.lowEn;
+      return {
+        key: "profile.phaseItem",
+        params: { program, plural: item.plural, pay },
+        fallback: `${enProgram} ${item.plural === "yes" ? "end" : "ends"} by ${pay}`,
+      };
+    });
   })() : [];
   const ends = card(3, "known", drops.map(d => ({
     label: money(d.toAnnual), sublabel: d.causeLabel, amountText: money(-d.lossMonthly), segments: bar(d.lossMonthly, peak, "drop"),
@@ -674,9 +742,11 @@ export function buildStateProfileViewModel(input: {
     ? { key: "profile.drops", params: { n: drops.length, who }, fallback: `${hasKids ? "The family" : "This household"} loses at least $100 a month at ${drops.length} ${drops.length === 1 ? "point" : "points"} as pay rises.` }
     : { key: "profile.noDrops", params: { who }, fallback: `${hasKids ? "The family" : "This household"} never loses $100 or more a month in a single pay increase shown here.` },
   ...(phaseItems.length ? { phaseItems } : {}) });
+  const figure = figureFor(curve, marked, t);
+  const hasBhp = code in BHP_FALLBACK && points.some(isBhpPoint);
   return {
-    code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, hasCareCapGap, abawdNote, ccdfModelStatus,
-    reach, lead, figure: figureFor(curve, marked, t),
+    code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, hasCareCapGap, hasBhp, abawdNote, ccdfModelStatus,
+    reach, lead, figure,
     questions: [enough, adds, climb, ends, participation(code, empirical, t), reachCard(curve, familyId, reach, empirical, t), decisions(curve, empirical, t)],
     provenance: { rulesDate: rulesMeta.date, modelVersion: rulesMeta.version, reachVintage: reach?.vintage ?? null },
   };

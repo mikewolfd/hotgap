@@ -116,6 +116,7 @@ export interface ReportingRuleItem {
   verbatimQuestion: string;
   checkedZero?: boolean;
   acaAssumedOverMedicaid?: boolean;
+  schoolmealsUniversal?: boolean;
 }
 
 export interface CompareOption {
@@ -851,19 +852,26 @@ function reports(programs: ProgramLadderItem[], answers: HouseholdAnswers, compa
   }
   return [...byId.entries()].map(([programId, displayName]) => {
     const rule = reportingRuleFor(state, programId);
+    const universalMeals = programId === "schoolmeals" &&
+      !!programs.find(p => p.programId === "schoolmeals")?.lastsPastAxis;
     const scope = rule.scope === "state_verified" ? state.toLowerCase() + "." : "";
-    const key = "reports.rules." + scope + programId.toLowerCase();
-    const questionWithoutPay = t?.(key + ".question") ?? rule.verbatimQuestion;
-    const localizedNote = rule.scope === "state_verified" ? (t?.(key + ".note") ?? rule.stateNote) : undefined;
-    const localizedTimingNote = rule.timingNote ? (t?.(key + ".timingNote") ?? rule.timingNote) : undefined;
+    const key = universalMeals ? "reports.rules.schoolmealsUniversal" : "reports.rules." + scope + programId.toLowerCase();
+    const questionWithoutPay = t?.(key + ".question") ?? (universalMeals
+      ? "Are school meals free for all students at our school, and is a household income form still needed for fee waivers?"
+      : rule.verbatimQuestion);
+    const localizedNote = !universalMeals && rule.scope === "state_verified" ? (t?.(key + ".note") ?? rule.stateNote) : undefined;
+    const localizedTimingNote = !universalMeals && rule.timingNote ? (t?.(key + ".timingNote") ?? rule.timingNote) : undefined;
     return { program: programId, displayName, scope: rule.scope, windowDays: rule.windowDays,
       windowStarts: rule.windowStarts, stateNote: rule.stateNote, timingNote: rule.timingNote,
       localizedNote, localizedTimingNote,
-      triggerSummary: t?.(key + ".summary") ?? rule.triggerSummary,
+      triggerSummary: t?.(key + ".summary") ?? (universalMeals
+        ? "Public-school meals stay free here regardless of income. Schools may still ask for a household income form for fee waivers or school funding."
+        : rule.triggerSummary),
       citation: rule.citation, sourceUrl: rule.sourceUrl, verifiedOn: rule.verifiedOn,
       questionWithoutPay, verbatimQuestion: prefix + questionWithoutPay,
       checkedZero: checkedZeroIds.has(programId),
-      acaAssumedOverMedicaid: programId === "aca" && answers.getsMedicaid === true && !now.adultCovered };
+      acaAssumedOverMedicaid: programId === "aca" && answers.getsMedicaid === true && !now.adultCovered,
+      schoolmealsUniversal: universalMeals };
   });
 }
 
@@ -1027,10 +1035,10 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       const fromLocRaw = asPay(next.fromAnnual, t), toLoc = asPay(next.toAnnual, t);
       const fromLoc = unit === "hour" ? stripUnit(fromLocRaw, hrSuffix) : fromLocRaw;
       const compactCause = (text: string) => text
-        .replace(/ ends, down /gi, " −")
-        .replace(/ end, down /gi, " −")
-        .replace(/ se acaba, baja /gi, " −")
-        .replace(/ se acaban, bajan /gi, " −")
+        .replace(/ ends, down /gi, " −\u2060")
+        .replace(/ end, down /gi, " −\u2060")
+        .replace(/ se acaba, baja /gi, " −\u2060")
+        .replace(/ se acaban, bajan /gi, " −\u2060")
         .replace(/ a month\b/gi, "/mo")
         .replace(/ al mes\b/gi, "/mes");
       const primary = compactCause(say(next.causeText));
@@ -1186,7 +1194,7 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
     state, status: "entry_only_model_gap", enrolled: setup.ccdfEnrolled,
     programName: programDisplayName(state, "childcare", locale),
     message: { key: "programs.ccdfModelGap", params: { state: localizedState },
-      fallback: `Shown at ${STATE_NAMES[state]}'s entry limit; enrolled families can earn more (not modeled yet).` },
+      fallback: `Shown at ${STATE_NAMES[state]}'s entry limit; enrolled families can earn more.` },
   } : null;
   const enrolledGap = !!ccdfModelGap && setup.ccdfEnrolled;
   const recoveryPayAnnual = enrolledGap && nextDrop?.isChildcare ? null : recovery(points, nextDrop);

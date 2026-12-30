@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { loadSummary, stateDefaults, stateEmpiricalFor } from "@hotgap/core";
-import { bmT } from "../../lib/copy.js";
+import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { dayWords, money } from "../../lib/format.js";
 import { buildStateProfileViewModel, evaluatedStateCurve } from "../model/index.js";
 import { renderProfileCard, renderProfileMain } from "./profileViews.js";
@@ -117,13 +117,24 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(participation + cost).not.toMatch(/20,099|14,517|117,000,000|117 million|colorado\.gov/i);
   expect(renderProfileMain(profile("AK", "married-3"), opts)).toContain("$230k");
   expect(renderProfileMain(profile("WV"), opts)).toContain("entry limit");
-  // DC uses District/DC Council wording rather than state agencies/legislatures, and ISO dates format cleanly.
+  // DC uses District/DC Council wording rather than state agencies/legislatures, surfaces Healthy DC Plan (BHP) & WIC, and ISO dates format cleanly.
   const dcWho = renderProfileCard(profile("DC").questions[6]);
   expect(dcWho).toContain("Congress and DC Council");
   expect(dcWho).toContain("Federal law (Congress)");
   expect(dcWho).toContain("across the District");
+  expect(dcWho).toContain("Healthy DC Plan (Basic Health Program)");
+  expect(dcWho).toContain("WIC");
   expect(dcWho).not.toContain("state legislatures");
   expect(dcWho).not.toContain("statewide");
+  const dcReach = renderProfileCard(profile("DC").questions[4]);
+  expect(dcReach).toContain("District-wide participation across all qualifying households");
+  expect(dcReach).not.toContain("Statewide participation");
+  const dcSingle3 = renderProfileMain(profile("DC", "single-3"), opts);
+  expect(dcSingle3).toContain("Healthy DC Plan (Basic Health Program)");
+  expect(dcSingle3).toContain("$46k–$66k");
+  expect(dcSingle3).toContain("<th>WIC</th>".replace("<th>", '<th scope="row">'));
+  expect(dcSingle3).toContain("net of the child care help change");
+  expect(dcSingle3).toContain("working-age single-adult households with 3 children under 18 (any ages) in Washington, DC (2024 ACS)");
   const single0 = renderProfileMain(profile("CO", "single-0"), opts);
   expect(single0).toContain("typical 2-bedroom rent");
   expect(single0).toContain("ABAWD");
@@ -137,6 +148,7 @@ it("keeps known participation without filler badges, unknown child care with No 
   const coProfile = renderProfileMain(coVm, opts);
   expect(coProfile).not.toMatch(/2026-\d{2}-\d{2}/);
   expect(coProfile).toContain("Net:");
+  expect(coProfile).toContain("Net drop/mo");
   expect(coProfile).toContain("places-profile-answer-detail");
   expect(coProfile).toContain("/mo averaged from yearly tax credits");
   expect(coProfile).toContain("places-bar-mark");
@@ -146,26 +158,42 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(coProfile).toContain("(also $67k–$72k)");
   expect(coProfile).toContain("Print state brief");
   expect(coProfile).toContain("Left after rent");
+  expect(coProfile).toContain("Working-age single-adult households with 2 children under 18 (any ages)");
+  expect(coProfile).toContain("Congress and state law");
   expect(coProfile).toContain("(2× poverty line)");
   expect(coProfile).toContain("5-percentile earnings brackets");
   expect(coProfile).toContain("Statewide participation across all qualifying households");
   expect(coProfile).toContain("34 to 40 hours/week");
   expect(coProfile).not.toContain("from part-time to full-time");
   expect(coProfile).not.toContain("adds one $1,000 step");
-  // TX Card 7 surfaces the non-expansion pre-APTC coverage gap ($5k–$26k).
+  // TX Card 7 surfaces the non-expansion coverage gap ($5k–$26k) on BOTH Adults' Medicaid and APTC.
   const txWho = renderProfileCard(vm.questions[6], bmT, vm);
-  expect(txWho).toContain("(coverage gap $5k–$26k)");
+  expect(txWho.match(/\(coverage gap \$5k–\$26k\)/g)).toHaveLength(2);
   // DC single-3 Card 4 surfaces co-occurring SNAP ($67k) and WIC ($107k) drops.
   const dc3Ends = renderProfileCard(profile("DC", "single-3").questions[3]);
   expect(dc3Ends).toContain("+ SNAP ends");
   expect(dc3Ends).toContain("+ WIC ends");
-  // Childless Card 4 answers how help tapers off gradually with proper plural agreement.
-  expect(single0).toContain("Help tapers off gradually instead of dropping all at once:");
-  expect(single0).toContain("Refundable tax credits end by");
-  expect(single0).toContain("Marketplace credits end by");
+  // Childless Card 4 sorts ascending by cutoff with lowercase mid-sentence credits and accurate Medicaid wording.
+  expect(single0).toContain("Instead of a sudden net drop, help phases out or shifts as pay rises");
+  expect(single0).toContain("Refundable tax credits end by $20,000, adults' Medicaid ends by $23,000, SNAP ends by $32,000, and Marketplace credits end by $57,000.");
   expect(single0).not.toContain("credits ends");
   expect(single0).not.toContain("200% FPL");
-  expect(single0).toContain("SNAP here is modeled with that 2-bedroom rent");
+  expect(single0).toContain("SNAP here is modeled with that 2-bedroom rent, which can raise SNAP");
+});
+
+it("keeps definite articles and ascending order on Spanish childless Card 4 phase-outs", async () => {
+  const es = bind((await loadCatalog("es-US")).bm);
+  const coEs = renderProfileMain(buildStateProfileViewModel({
+    familyId: "single-0", curve: evaluatedStateCurve("CO", "single-0"), monthlyRent: stateDefaults("CO").monthlyRent,
+    empirical: stateEmpiricalFor("CO"), rulesMeta, t: es,
+  }), { ...opts, t: es });
+  expect(coEs).toContain("Los créditos fiscales reembolsables terminan al llegar a $20,000, Medicaid para adultos termina al llegar a $23,000, SNAP termina al llegar a $32,000 y los créditos del Mercado terminan al llegar a $57,000.");
+  const caEs = renderProfileMain(buildStateProfileViewModel({
+    familyId: "single-0", curve: evaluatedStateCurve("CA", "single-0"), monthlyRent: stateDefaults("CA").monthlyRent,
+    empirical: stateEmpiricalFor("CA"), rulesMeta, t: es,
+  }), { ...opts, t: es });
+  expect(caEs).toContain("los créditos fiscales reembolsables terminan");
+  expect(caEs).not.toContain(": Créditos fiscales reembolsables");
 });
 
 it("does not emit private query strings or executable links from citations", () => {
