@@ -14,6 +14,14 @@ export function toAnnual(pay: Pay): number {
   }
 }
 
+/** Shared by the setup form and CLI so the legacy annual flag agrees with the pay inputs. */
+export function spouseAnnualFrom(amount: string, unit: PayUnit, spouseHoursPerWeek: number | null = null): number {
+  const n = Number(amount);
+  if (!Number.isFinite(n) || n < 0 || !PAY_UNITS.includes(unit)) return NaN;
+  const annual = toAnnual({ amount: n, unit, hoursPerWeek: spouseHoursPerWeek ?? DEFAULT_HOURS });
+  return Math.round(annual * 100) / 100;
+}
+
 export function fromAnnual(annual: number, unit: PayUnit, hoursPerWeek = DEFAULT_HOURS): number {
   switch (unit) {
     case "hour": return annual / (hoursPerWeek * 52);

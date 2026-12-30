@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readData } from "./data.js";
-import { localOfficeFor, type CountyOffice, type StatePortal } from "./localOffices.js";
+import { localOfficeFor, resolveLocalOffice, type CountyOffice, type StatePortal } from "./localOffices.js";
 import { FIPS_TO_USPS, STATE_CODES } from "./states.js";
 
 const table = readData<{ states: Record<string, StatePortal>; counties: Record<string, CountyOffice> }>("local-offices.json")!;
 const fallback = {
   name: "211", phone: "211", url: "https://www.211.org",
-  note: "Free, confidential local help connecting to benefits offices and caseworkers.",
+  note: "211 is a free helpline that connects you to local benefits offices.",
 };
 
 describe("state portals and county offices", () => {
@@ -28,9 +28,23 @@ describe("state portals and county offices", () => {
       expect(statePortal.url).toMatch(/^https:\/\//);
       expect(statePortal.sourceUrl).toMatch(/^https:\/\/[^/]+\.gov\//);
       if (statePortal.agencySourceUrl) expect(statePortal.agencySourceUrl).toMatch(/^https:\/\/[^/]+\.gov\//);
-      expect(statePortal.verifiedOn).toBe("2026-12-29");
+      expect(statePortal.verifiedOn).toBe(state === "DC" ? "2026-12-30" : "2026-12-29");
       expect(localOfficeFor(state)).toEqual({ statePortal, countyVerified: false, countyOffice: null, fallback });
     }
+  });
+
+  it("prefers a checked county phone, then a state phone, then free local referrals", () => {
+    const dc = resolveLocalOffice("dc", "11001");
+    expect(dc).toMatchObject({
+      phone: "202-727-5355", phoneLabel: "DC Public Benefits Call Center", phoneSource: "state",
+      countyVerified: false, countyOffice: null,
+      statePortal: { agencyName: "District of Columbia Department of Human Services",
+        agencySourceUrl: "https://dhcf.dc.gov/service/medicaid", url: "https://districtdirect.dc.gov/ua/",
+        verifiedOn: "2026-12-30", phone: "202-727-5355", phoneLabel: "DC Public Benefits Call Center" },
+    });
+    expect(resolveLocalOffice("DC", "08041")).toEqual(dc);
+    expect(resolveLocalOffice("CO", "08041")).toMatchObject({ phoneSource: "county", phone: "719-636-0000" });
+    expect(resolveLocalOffice("WV")).toMatchObject({ phoneSource: "211", phone: "211", phoneLabel: expect.stringMatching(/free.*local offices/) });
   });
 
   it("only publishes individually checked numbers from government sources", () => {

@@ -9,7 +9,12 @@
 // with; a select's branches are whole sentences, so a translator meets a
 // sentence, never a clause.
 import { IntlMessageFormat } from "intl-messageformat";
-import en from "./messages/en.json" with { type: "json" };
+
+// Vite serves the app's shared locale as a JS module. Node reads the JSON
+// file directly and requires its type. Resolve it once before formatting.
+const { default: en } = typeof process === "undefined"
+  ? await import("./messages/en.json")
+  : await import("./messages/en.json", { with: { type: "json" } });
 
 type Nest = { [k: string]: string | Nest };
 type Paths<T> = T extends string ? "" : { [K in keyof T & string]: Paths<T[K]> extends "" ? K : `${K}.${Paths<T[K]>}` }[keyof T & string];

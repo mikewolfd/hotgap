@@ -140,7 +140,8 @@ export function answersFor(state: string, a: Archetype, earnings?: number): Hous
     monthlyChildcare: fullMonthlyChildcare * careFraction,
     annualEarnings: earnings ?? 0,          // the axis varies earnings; this only sets the axis floor when omitted
     spouseAnnualEarnings: archetypeSpousePay(a),
-    hoursPerWeek: a.spouseWorks ? SPOUSE_HOURS_PER_WEEK : derivedHours,
+    hoursPerWeek: derivedHours,
+    ...(a.spouseWorks ? { spouseHoursPerWeek: SPOUSE_HOURS_PER_WEEK } : {}),
     age: 30,
     spouseAge: a.married ? 30 : null,
     youDisabled: false,

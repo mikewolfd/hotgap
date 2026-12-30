@@ -1,8 +1,9 @@
-import { CASH_PROGRAMS, type TaxBreakdown } from "@hotgap/core";
+import { CASH_PROGRAMS, childCoverageAt, esiTierAt, PROGRAM_END_MIN, type TaxBreakdown } from "@hotgap/core";
 import type { CurvePoint, HouseholdAnswers, ProgramId } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
 
 export type ReceiptMode = "exact_2_294" | "legacy_residual_2_145";
+export type MedicalOopAssumption = "none" | "employer_plan" | "marketplace_adult_only" | "marketplace_family";
 
 export type ReceiptLineId =
   | "pay"
@@ -53,6 +54,7 @@ export interface ReceiptLine {
 
 export interface ReceiptModel {
   mode: ReceiptMode;
+  medicalOopAssumption: MedicalOopAssumption;
   baselineBadge: BmMessage | null;
   lines: readonly ReceiptLine[];
   netIncomeAnnual: number;
@@ -78,7 +80,13 @@ export function perMonth(yearly: number): number {
 
 export const monthlyDelta = (fromAnnual: number, toAnnual: number) => perMonth(toAnnual) - perMonth(fromAnnual);
 
-type Income = Pick<HouseholdAnswers, "state" | "spouseAnnualEarnings" | "ssdiMonthly" | "childSupportMonthly" | "unemploymentMonthly">;
+type Income = HouseholdAnswers | Pick<HouseholdAnswers, "state" | "spouseAnnualEarnings" | "ssdiMonthly" | "childSupportMonthly" | "unemploymentMonthly">;
+
+function premiumBasis(p: CurvePoint, a: Income): MedicalOopAssumption {
+  if (p.medicalOOP <= 0) return "none";
+  if ("hasEmployerCoverage" in a && esiTierAt(a, p)) return "employer_plan";
+  return childCoverageAt(p) > PROGRAM_END_MIN ? "marketplace_adult_only" : "marketplace_family";
+}
 const taxIds: TaxSubLineId[] = [
   "federalIncomeTax", "employeePayrollTax", "selfEmploymentTax", "stateIncomeTax", "localAndOtherTax",
 ];
@@ -115,7 +123,7 @@ function line(id: ReceiptLineId, kind: ReceiptLine["kind"], annual: number, only
 }
 
 function total(lines: readonly ReceiptLine[], creditsBreakdown: ReceiptModel["creditsBreakdown"],
-  mode: ReceiptMode, netIncome?: number): ReceiptModel {
+  mode: ReceiptMode, medicalOopAssumption: MedicalOopAssumption, netIncome?: number): ReceiptModel {
   const sum = lines.reduce((n, row) => n + row.annual, 0);
   const netIncomeAnnual = netIncome ?? sum;
   // A residual computed in floating point can differ by an ulp when summed in display order.
@@ -128,7 +136,7 @@ function total(lines: readonly ReceiptLine[], creditsBreakdown: ReceiptModel["cr
   const foodAidMonthly = lines.reduce((n, row) =>
     row.id === "snap" || row.id === "schoolmeals" || row.id === "wic" ? n + row.monthly : n, 0);
   return {
-    mode, lines, netIncomeAnnual, reconciledSumAnnual, creditsBreakdown,
+    mode, medicalOopAssumption, lines, netIncomeAnnual, reconciledSumAnnual, creditsBreakdown,
     baselineBadge: mode === "legacy_residual_2_145"
       ? { key: "receipt.legacyBaselineBadge", fallback: "new-applicant 2026 baseline" } : null,
     reconciliationErrorAnnual: Math.abs(reconciledSumAnnual - netIncomeAnnual),
@@ -164,7 +172,7 @@ export function buildReceipt(p: CurvePoint, a: Income, opts: { point0?: CurvePoi
       ...(steady || a.ssdiMonthly ? { noteKey: "receipt.rows.otherBenefitsWithNonWage" } : {}) },
     line("medicalOOP", "cost", -p.medicalOOP), line("childcareBill", "cost", -care, true),
   ];
-  return total(lines, credits, t ? "exact_2_294" : "legacy_residual_2_145", p.netIncome);
+  return total(lines, credits, t ? "exact_2_294" : "legacy_residual_2_145", premiumBasis(p, a), p.netIncome);
 }
 
 /** Hold help and bills on one side of a discontinuity. Pay and tax still describe the typed pay. */
@@ -186,6 +194,9 @@ export function interpolateReceipt(a: ReceiptModel, b: ReceiptModel, share: numb
     return result;
   });
   const x = a.creditsBreakdown, y = b.creditsBreakdown;
+  // At a drop the premium and its explanation must come from the same side.
+  const basis = weight === 1 || (weight > 0 && a.medicalOopAssumption === "none")
+    ? b.medicalOopAssumption : a.medicalOopAssumption;
   return total(lines, { federal: mix(x.federal, y.federal), state: mix(x.state, y.state), local: mix(x.local, y.local) },
-    a.mode, side ? undefined : mix(a.netIncomeAnnual, b.netIncomeAnnual));
+    a.mode, basis, side ? undefined : mix(a.netIncomeAnnual, b.netIncomeAnnual));
 }

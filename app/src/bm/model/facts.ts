@@ -1,7 +1,8 @@
 import {
   ccdfContinuingSupport, childCoverageAt, countyName, DEFAULT_HOURS, ENTITLEMENT_TAKE_UP, evaluateUnclaimedSuppression,
-  fpl2026, fromAnnual, heldByAdults, householdSize, localOfficeFor, modeledAnswers, PROGRAM_END_MIN, PROGRAM_IDS,
-  programDisplayName, programRegisterPair, reportingRuleFor, SGA_ANNUAL, smiLimit, STATE_NAMES, toAnnual,
+  fpl2026, fromAnnual, heldByAdults, hoursPerWeekAt, householdSize, modeledAnswers, PROGRAM_END_MIN, PROGRAM_IDS,
+  programDisplayName, programRegisterPair, reportingRuleFor, resolveLocalOffice, SGA_ANNUAL, smiLimit, STATE_NAMES,
+  summarizeAdjustedCurve, toAnnual,
   type CurvePoint, type HouseholdAnswers, type PayUnit,
 } from "@hotgap/core";
 import { civicProgramKey, lastIndexMatching, money, renderMessage } from "./index.js";
@@ -10,7 +11,7 @@ import { setupCounty, setupProvenance } from "./setup.js";
 import type {
   Deferral,
   HouseholdEvaluation,
-  LocalOfficeResult,
+  ResolvedLocalOffice,
   ProgramId,
   ReportingRule,
 } from "@hotgap/core";
@@ -48,6 +49,11 @@ export interface DropItem {
   toAnnual: number;
   fromHourly: number | null;
   toHourly: number | null;
+  /** The first earner's weekly hours at the two ends of the sampled drop. */
+  fromWeeklyHoursAtWage: number | null;
+  weeklyHoursAtWage: number | null;
+  householdFromAnnual: number;
+  householdToAnnual: number;
   lossPerMonth: number;
   lossAnnual: number;
   primaryPrograms: readonly ProgramId[];
@@ -71,8 +77,11 @@ export interface ProgramLadderItem {
   monthlyNow: number | null;
   fromAnnual: number;
   untilAnnual: number;
+  /** Last confirmed cutoff for the first earner. Null for open-ended or unobserved limits. */
+  weeklyHoursAtWage: number | null;
+  householdUntilAnnual: number | null;
   untilKnown?: boolean;
-  segments?: readonly { fromAnnual: number; untilAnnual: number }[];
+  segments?: readonly { fromAnnual: number; untilAnnual: number; weeklyHoursAtWage: number | null }[];
   lastsPastAxis: boolean;
   endsInDrop: boolean;
   note: BmMessage;
@@ -151,6 +160,10 @@ export interface WeeksPoint {
 
 export interface WeeksModel {
   wage: number;
+  spouseHours: number | null;
+  spousePayDisplay: string | null;
+  spouseAnnual: number;
+  householdCombinedAnnual: number;
   overtime: boolean;
   firstHours: number;
   lastHours: number;
@@ -167,6 +180,43 @@ export interface WeeksModel {
   headline: BmMessage;
 }
 
+interface MonthlyAmounts {
+  /** Before yearly tax credits. Includes food aid, like ReceiptModel.keptEachMonthMonthly. */
+  monthlySpendableCash: number;
+  /** Excludes food aid. Use this amount for bills and money sent home. */
+  monthlyCashOnly: number;
+  monthlyFoodAid: number;
+  monthlyAllIn: number;
+}
+
+export interface LeverFacts {
+  /** Pay amounts are in the stated pay unit. Only hourly pay has an optimal schedule. */
+  youWage: number;
+  youHours: number;
+  youPayUnit: PayUnit;
+  married: boolean;
+  spouseWage: number | null;
+  spouseHours: number | null;
+  spousePayUnit: PayUnit | null;
+  spouseAnnual: number;
+  hasEmployerCoverage: boolean;
+  optimal: (MonthlyAmounts & {
+    hours: number;
+    wage: number;
+    deltaVsCurrentMonthly: number;
+    avoidsDrop: boolean;
+    reason: string;
+  }) | null;
+  selected: MonthlyAmounts & {
+    hours: number;
+    wage: number;
+    spouseHours: number | null;
+    spouseWage: number | null;
+    householdAnnualPay: number;
+    annualTaxCredits: number;
+  };
+}
+
 export interface CcdfModelGapNotice {
   state: string;
   status: "entry_only_model_gap";
@@ -180,7 +230,7 @@ export interface StopScreenModel {
   body: BmMessage;
   kidsNote: BmMessage;
   hasChildren: boolean;
-  office: LocalOfficeResult;
+  office: ResolvedLocalOffice;
   wipaPhone: "1-866-968-7842";
   wipaUrl: "https://choosework.ssa.gov";
   eldercarePhone: "1-800-677-1116";
@@ -225,6 +275,8 @@ export interface VerdictFacts {
     ccdfMode: "continuing" | "new_applicant" | "off";
     overtime: boolean;
     hasEmployerCoverage: boolean;
+    spousePreview: boolean;
+    medicalOopAssumption: ReceiptModel["medicalOopAssumption"];
     snap130Monthly: number;
     smi85Monthly: number | null;
     smi85Annual: number | null;
@@ -249,9 +301,12 @@ export interface VerdictFacts {
   unclaimed: readonly UnclaimedOffer[];
   waitlistedNotices: readonly WaitlistNotice[];
   reportingRules: readonly ReportingRuleItem[];
-  office: LocalOfficeResult;
+  office: ResolvedLocalOffice;
   ccdfModelGap: CcdfModelGapNotice | null;
   weeks: WeeksModel | null;
+  /** Same hours chart as weeks, including the spouse and household context. */
+  hours: WeeksModel | null;
+  levers: LeverFacts;
 
   handout: {
     anonymous: boolean;
@@ -284,6 +339,86 @@ const display = (n: number, unit: PayUnit, t?: BmTranslator) => unit === "hour"
   : money(n) + "/" + (t?.("setup.units." + unit) ?? unit);
 const same = (a: ComparePick, b?: ComparePick | null) =>
   a.kind === b?.kind && (a.kind === "heavy" || b.kind === "pay" && a.amount === b.amount);
+
+/** A schedule at the first earner's wage, even above the range of the hours chart. */
+export function weeklyHoursAtWage(annual: number, wage: number, overtime = false): number | null {
+  if (!Number.isFinite(annual) || annual < 0 || !Number.isFinite(wage) || wage <= 0) return null;
+  const hours = hoursPerWeekAt(annual, wage);
+  return overtime && hours > 40 ? 40 + (hours - 40) / 1.5 : hours;
+}
+
+export function formatWeeklyHoursAtWage(hours: number | null, wage: number, t?: BmTranslator): string | null {
+  if (hours === null || !Number.isFinite(hours) || !Number.isFinite(wage) || wage <= 0) return null;
+  const params = { hours: Math.round(hours), wage: rate(wage) };
+  return t?.("hours.atWage", params) ?? `about ${params.hours} hrs/wk at ${params.wage}/hr`;
+}
+
+export { canPreviewSpouseShift } from "./setup.js";
+
+export function isExactSpouseMatch(base: HouseholdEvaluation, targetSpouseAnnual: number, targetSpouseHours: number | null): boolean {
+  return base.source === "live" && !base.spousePreview && base.answers.married &&
+    base.answers.spouseAnnualEarnings === targetSpouseAnnual &&
+    (base.answers.spouseHoursPerWeek ?? DEFAULT_HOURS) === (targetSpouseHours ?? DEFAULT_HOURS);
+}
+
+/** Blend numeric fields, including sparse child benefits and optional tax components. */
+function blendAmounts<T extends { [K in keyof T]: number | undefined }>(a: T, b: T, share: number): T {
+  const result = { ...a, ...b };
+  for (const key in result) {
+    const x = a[key] ?? 0, y = b[key] ?? 0;
+    result[key] = (x + (y - x) * share) as T[typeof key];
+  }
+  return result;
+}
+
+function shiftedPoint(a: CurvePoint, b: CurvePoint, sampleAt: number, earnings: number): CurvePoint {
+  if (sampleAt <= a.earnings) return { ...a, earnings };
+  if (sampleAt >= b.earnings) return { ...b, earnings };
+  const share = (sampleAt - a.earnings) / (b.earnings - a.earnings);
+  const mix = (x: number, y: number) => x + (y - x) * share;
+  const optional = (x?: number, y?: number) => x === undefined && y === undefined ? undefined : mix(x ?? 0, y ?? 0);
+  return {
+    ...(share < 0.5 ? a : b), earnings,
+    netIncome: mix(a.netIncome, b.netIncome),
+    medicalOOP: mix(a.medicalOOP, b.medicalOOP),
+    childcareBill: optional(a.childcareBill, b.childcareBill),
+    marketIncome: optional(a.marketIncome, b.marketIncome),
+    statePremiumAssistance: optional(a.statePremiumAssistance, b.statePremiumAssistance),
+    otherBenefits: mix(a.otherBenefits, b.otherBenefits),
+    stateCredits: mix(a.stateCredits, b.stateCredits),
+    totalCtc: mix(a.totalCtc, b.totalCtc),
+    programs: blendAmounts(a.programs, b.programs, share),
+    childPrograms: blendAmounts(a.childPrograms ?? {}, b.childPrograms ?? {}, share),
+    taxes: a.taxes && b.taxes ? blendAmounts(a.taxes, b.taxes, share) : undefined,
+  };
+}
+
+/**
+ * Always start from the last engine reply. The axis stays in the first earner's dollars.
+ * This estimates changes in combined pay only. Hours tests and individual tax rules
+ * need a new engine run, as do the offers observed only at the original income.
+ */
+export function projectDualEarnerEvaluation(base: HouseholdEvaluation, nextSpouseAnnual: number,
+  nextSpouseHours: number | null): HouseholdEvaluation {
+  if (!base.answers.married) return base;
+  if (!Number.isFinite(nextSpouseAnnual) || nextSpouseAnnual < 0 || nextSpouseAnnual > 500_000 ||
+      (nextSpouseHours !== null && (!Number.isInteger(nextSpouseHours) || nextSpouseHours < 0 || nextSpouseHours > 80))) {
+    throw new RangeError("Invalid spouse pay or hours");
+  }
+  const delta = nextSpouseAnnual - base.answers.spouseAnnualEarnings;
+  if (!delta && (base.answers.spouseHoursPerWeek ?? null) === nextSpouseHours) return base;
+  const answers = { ...base.answers, spouseAnnualEarnings: nextSpouseAnnual, spouseHoursPerWeek: nextSpouseHours };
+  const grid = base.curve.points;
+  // Both the grid and the requested samples are ordered, so one pass suffices.
+  let i = 0;
+  const points = !delta ? grid : grid.map(({ earnings }) => {
+    const at = earnings + delta;
+    while (i < grid.length - 2 && grid[i + 1].earnings < at) i++;
+    return shiftedPoint(grid[i], grid[i + 1], at, earnings);
+  });
+  const preview = summarizeAdjustedCurve(answers, { ...base.curve, points }, base.source);
+  return { ...preview, spousePreview: true };
+}
 
 function rowName(row: ReceiptLine, state: string, locale: VerdictFacts["locale"], t?: BmTranslator): string {
   if (row.programId) return programDisplayName(state, civicProgramKey(row.programId), locale);
@@ -401,7 +536,7 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
       kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap,
     };
   }
-  return { axisTop, step, points, sample, at };
+  return { axisTop, step, points, sample, at, modeled: income };
 }
 
 function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, overtime: boolean): DropItem[] {
@@ -409,6 +544,7 @@ function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof sample
   const cliffs = new Map([...ev.analysis.cliffs, ...ev.deferred].map(c => [c.endEarnings, c]));
   const effHours = effectiveHours(now.hoursPerWeek, overtime);
   const hourly = (n: number) => setup.payUnit === "hour" ? fromAnnual(n, "hour", effHours) : null;
+  const wage = setup.payUnit === "hour" ? now.displayPay : 0;
   const drops: DropItem[] = [];
   for (let i = 1; i < grid.points.length; i++) {
     const a = grid.points[i - 1], b = grid.points[i], cliff = cliffs.get(b.earnings);
@@ -423,6 +559,10 @@ function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof sample
     drops.push({
       id: dropId(a.earnings, b.earnings), fromAnnual: a.earnings, toAnnual: b.earnings,
       fromHourly: hourly(a.earnings), toHourly: hourly(b.earnings),
+      fromWeeklyHoursAtWage: weeklyHoursAtWage(a.earnings, wage, overtime),
+      weeklyHoursAtWage: weeklyHoursAtWage(b.earnings, wage, overtime),
+      householdFromAnnual: a.earnings + grid.modeled.spouseAnnualEarnings,
+      householdToAnnual: b.earnings + grid.modeled.spouseAnnualEarnings,
       lossAnnual, lossPerMonth: monthlyDelta(b.netIncome, a.netIncome), primaryPrograms,
       primaryLabel: cause?.label ?? "Other help", causeText: cause?.message ?? { key: "receipt.rows.otherBenefits", fallback: "Other help" },
       secondaryCauseText,
@@ -519,7 +659,7 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
   }
   return { compared, heavyWeek, pinned, compareOptions, compareRecoveryAnnual: crossedRecover };
 }
-function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, overtime: boolean, heavyHours: number | null, hasCareBill: boolean, nowAnnualPay = 0): WeeksModel {
+function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, overtime: boolean, heavyHours: number | null, hasCareBill: boolean, nowAnnualPay = 0) {
   const firstHours = Math.min(10, hours);
   const maxAtWage = (h: number) => hoursAnnual(wage, h, overtime) <= grid.axisTop + 1e-6;
   let lastHours = Math.min(Math.max(60, hours), 80);
@@ -589,7 +729,7 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
     : lo === hi || risingToEdge ? {
     key: "hours.singleBestLead", params: { ...params, first: firstHours, last: lastHours, atCap },
     fallback: atCap === "capClear"
-      ? `At ${params.wage}/hr, take-home pay rises through ${lastHours} hours with no drop ahead (about ${params.best} a month at ${best.hours} hours).`
+      ? `At ${params.wage}/hr, the monthly average including benefits and yearly tax credits rises through ${lastHours} hours with no drop ahead (about ${params.best} a month at ${best.hours} hours).`
       : atCap === "over40"
       ? `At ${params.wage}/hr, the highest monthly average from ${firstHours} to ${lastHours} hours is about ${params.best} a month at ${best.hours} hours.`
       : `At ${params.wage}/hr, working ${best.hours} hours a week leaves the most from ${firstHours} to ${lastHours} hours: about ${params.best} a month.`,
@@ -626,6 +766,82 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
     nearlyRange: { fromHours, toHours, withinMonthly }, landmarkRows: points.filter(p => landmarks.has(p.hours) || p.hours % 10 === 0) };
 }
 
+function monthlyAmounts(r: ReceiptModel): MonthlyAmounts {
+  return {
+    monthlySpendableCash: r.keptEachMonthMonthly, monthlyCashOnly: r.spendableCashMonthly,
+    monthlyFoodAid: r.foodAidMonthly, monthlyAllIn: r.keptMonthly,
+  };
+}
+
+function scheduleFacts(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot,
+  selected: PointSnapshot, drops: readonly DropItem[]): { hours: WeeksModel | null; levers: LeverFacts } {
+  const { setup, evaluation: { answers }, surface, t } = input;
+  const { married, spousePayUnit } = setup;
+  const spouseAnnual = married ? answers.spouseAnnualEarnings : 0;
+  // Older replies omitted hours. A new reply with null explicitly uses the default.
+  const reportedHours = answers.spouseHoursPerWeek === undefined && setup.userEnteredSpouseHours
+    ? setup.spouseHoursPerWeek : answers.spouseHoursPerWeek;
+  const assumedHours = spouseAnnual > 0 && spousePayUnit === "hour" ? DEFAULT_HOURS : null;
+  const spouseHours = married ? reportedHours ?? assumedHours : null;
+  const spouseWage = spousePayUnit === "hour" && spouseHours && spouseAnnual > 0
+    ? Number(fromAnnual(spouseAnnual, "hour", spouseHours).toFixed(2)) : null;
+  const householdAnnualPay = selected.annualPay + spouseAnnual;
+  const levers: LeverFacts = {
+    youWage: now.displayPay, youHours: now.hoursPerWeek, youPayUnit: setup.payUnit, married,
+    spouseWage, spouseHours, spouseAnnual, spousePayUnit: married ? spousePayUnit : null,
+    hasEmployerCoverage: answers.hasEmployerCoverage,
+    selected: {
+      hours: selected.hoursPerWeek, wage: selected.displayPay, spouseHours, spouseWage, householdAnnualPay,
+      ...monthlyAmounts(selected.receipt), annualTaxCredits: selected.receipt.atTaxTimeAnnual,
+    },
+    optimal: null,
+  };
+  if (setup.payUnit !== "hour") return { hours: null, levers };
+  const wage = selected.displayPay;
+  const chart = weeks(grid, wage, now.hoursPerWeek, input.overtime ?? setup.overtime, setup.heavyHours,
+    grid.points.some(p => (p.childcareBill ?? 0) > 0), now.annualPay);
+  if (wage > 0) {
+    const best = chart.best;
+    const receipt = grid.sample(best.annualPay, best.hours).receipt;
+    const next = chart.points[best.hours - chart.firstHours + 1];
+    const avoidsDrop = !!next && drops.some(d => best.annualPay <= d.fromAnnual && d.fromAnnual < next.annualPay);
+    const reason = avoidsDrop
+      ? t?.("levers.avoidsDrop") ?? "Highest household monthly average among the hours shown, before a drop in benefits."
+      : t?.("levers.best") ?? "Highest household monthly average among the hours shown.";
+    levers.optimal = {
+      hours: best.hours, wage, ...monthlyAmounts(receipt), avoidsDrop, reason,
+      deltaVsCurrentMonthly: receipt.keptMonthly - now.receipt.keptMonthly,
+    };
+  }
+  const hours: WeeksModel = {
+    ...chart, spouseHours, spousePayDisplay: null, spouseAnnual, householdCombinedAnnual: householdAnnualPay,
+  };
+  if (married) {
+    const estimated = reportedHours == null;
+    const spouse: BmMessage = spouseWage !== null && spouseHours !== null ? {
+      key: "hours.spouseHourly", params: { hours: spouseHours, wage: rate(spouseWage), estimated: estimated ? "yes" : "no" },
+      fallback: `${spouseHours} hrs/wk at ${rate(spouseWage)}/hr${estimated ? " (assumed hours)" : ""}`,
+    } : { key: "hours.spouseAnnual", params: { amount: money(spouseAnnual) }, fallback: `${money(spouseAnnual)}/yr` };
+    hours.spousePayDisplay = renderMessage(spouse, t);
+    const who = surface === "citizen" ? "self" : "other";
+    const total = money(householdAnnualPay);
+    const subject = who === "self" ? "Your hours" : "The first earner's hours";
+    const samplePay = money(grid.modeled.spouseAnnualEarnings);
+    const offline: BmMessage | null = input.evaluation.source === "archetype" ? {
+      key: "hours.offlineSpouse", params: { amount: samplePay },
+      fallback: `Offline benefit estimates use a sample household with ${samplePay}/yr in spouse pay. They can't account for changes in the spouse's hours.`,
+    } : null;
+    const summary = (translate?: BmTranslator) =>
+      (offline ? renderMessage(offline, translate) + " " : "") + renderMessage(chart.headline, translate);
+    hours.headline = {
+      key: "hours.household",
+      params: { who, spouse: hours.spousePayDisplay, hours: selected.hoursPerWeek, total, summary: summary(t) },
+      fallback: `${subject} (with ${who === "self" ? "your" : "their"} spouse at ${spouse.fallback}). At ${selected.hoursPerWeek} hours a week, combined household pay is ${total}/yr before taxes. ${summary()}`,
+    };
+  }
+  return { hours, levers };
+}
+
 function screenContext(a: HouseholdAnswers, pay: number) {
   const ssdi = pay > SGA_ANNUAL ? 0 : a.ssdiMonthly;
   const barred = (status: HouseholdAnswers["youStatus"], years: number | null) =>
@@ -659,9 +875,10 @@ function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
     unclaimed.push({
       program, displayName: name, plainName: pair.plain, monthlyAmount, annualAmount: coverage ? 0 : annual,
       untilAnnual: now.annualPay, untilKnown: false, onHandout: !excluded?.includes(program),
-      title: coverage ? { key: "unclaimed.titleAnon", params: { program: name }, fallback: `Help to ask about: ${name}` }
+      title: coverage ? { key: "unclaimed.titleCoverage", params: { who, program: name },
+          fallback: `Help ${who === "self" ? "you" : "the household"} may qualify for: ${name}` }
         : { key: "unclaimed.title", params: { who, program: name, amount: money(monthlyAmount) },
-          fallback: `Help ${who === "self" ? "you" : "they"} may not be getting: ${name} (about ${money(monthlyAmount)}/mo)` },
+          fallback: `Help ${who === "self" ? "you" : "the household"} may qualify for: ${name} (about ${money(monthlyAmount)}/mo)` },
       detail: program === "wic" && surface === "helper"
         ? { key: "unclaimed.detailNowWicHelper", fallback: "At today's pay; getting SNAP, Medicaid, or TANF can already meet WIC's income limit." }
         : { key: "unclaimed.detailNow", fallback: "At today's pay; check before or after a raise." },
@@ -685,10 +902,16 @@ function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
   return { unclaimed, waitlistedNotices };
 }
 
-function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now: PointSnapshot, drops: DropItem[], offers: UnclaimedOffer[],
+function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, drops: DropItem[], offers: UnclaimedOffer[],
   waitlisted: WaitlistNotice[]): ProgramLadderItem[] {
   const { evaluation: ev, locale, t } = input;
+  const { points, modeled } = grid;
   const state = ev.answers.state, axisTop = points[points.length - 1].earnings;
+  const wage = input.setup.payUnit === "hour" ? now.displayPay : 0;
+  const cutoff = (annual: number, known: boolean) => ({
+    weeklyHoursAtWage: known ? weeklyHoursAtWage(annual, wage, input.overtime ?? input.setup.overtime) : null,
+    householdUntilAnnual: known ? annual + modeled.spouseAnnualEarnings : null,
+  });
   const current = points[lastIndexMatching(points, p => p.earnings <= (now.besideDrop?.stepToAnnual ?? now.annualPay))];
   const gap = points.find(p => p.coverageGap);
   const programs: ProgramLadderItem[] = [];
@@ -726,7 +949,7 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
           programs.push({
             programId: "medicaid", displayName: label, plainName: pair.plain, statutoryRegister: pair.statutory,
             status: activeNow ? "on" : "off", isCoverage: true, isPremiumCredit: false, monthlyNow: null,
-            fromAnnual, untilAnnual, lastsPastAxis,
+            fromAnnual, untilAnnual, lastsPastAxis, ...cutoff(untilAnnual, lastIdx >= 0 && !lastsPastAxis),
             endsInDrop: drops.some(d => d.fromAnnual === untilAnnual && d.primaryPrograms.includes("medicaid")),
             note: noteFor(fromAnnual, untilAnnual, lastsPastAxis, isGap, false),
           });
@@ -744,14 +967,15 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
     const last = lastIndexMatching(points, p => active(p.programs[programId] ?? 0));
     const coverageGap = programId === "medicaid" && (now.inCoverageGap || (last < 0 && !offer && !!gap));
     if (last < 0 && !offer && !coverageGap) continue;
-    const segments: { fromAnnual: number; untilAnnual: number }[] = [];
+    const segments: { fromAnnual: number; untilAnnual: number; weeklyHoursAtWage: number | null }[] = [];
     if (isAca && !offer) {
       let start: number | null = null;
       points.forEach((p, idx) => {
         if (!acaOn(p.programs.aca ?? 0)) return;
         start ??= p.earnings;
         if (idx === points.length - 1 || !acaOn(points[idx + 1].programs.aca ?? 0)) {
-          segments.push({ fromAnnual: start, untilAnnual: p.earnings });
+          segments.push({ fromAnnual: start, untilAnnual: p.earnings,
+            weeklyHoursAtWage: cutoff(p.earnings, idx < points.length - 1).weeklyHoursAtWage });
           start = null;
         }
       });
@@ -797,6 +1021,7 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
     programs.push({ programId, displayName, plainName: pair.plain, statutoryRegister: pair.statutory,
       status, isCoverage, isPremiumCredit: isAca, monthlyNow: isCoverage ? null : offer?.monthlyAmount ?? perMonth(annual),
       fromAnnual, untilAnnual, untilKnown: offer ? offer.untilKnown : true, ...(segments.length > 1 ? { segments } : {}), lastsPastAxis,
+      ...cutoff(untilAnnual, !offer && last >= 0 && !lastsPastAxis),
       endsInDrop: drops.some(d => d.fromAnnual === untilAnnual && d.primaryPrograms.includes(programId)),
       note: multiNote ?? ctcContinuesNote ?? noteFor(fromAnnual, untilAnnual, lastsPastAxis, coverageGap, !!offer) });
   }
@@ -816,7 +1041,7 @@ function programLadder(input: BuildVerdictFactsInput, points: CurvePoint[], now:
     programs.push({
       programId: "stateCredits", displayName: label, plainName: label, statutoryRegister: label,
       status: perMonth(annual) > 0 ? "on" : "off", isCoverage: false, monthlyNow: perMonth(annual),
-      fromAnnual, untilAnnual, lastsPastAxis, endsInDrop: false, note,
+      fromAnnual, untilAnnual, lastsPastAxis, ...cutoff(untilAnnual, !lastsPastAxis), endsInDrop: false, note,
     });
   }
   return programs;
@@ -1240,6 +1465,10 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
       toAnnual: last.toAnnual,
       fromHourly: firstAhead.fromHourly,
       toHourly: last.toHourly,
+      fromWeeklyHoursAtWage: firstAhead.fromWeeklyHoursAtWage,
+      weeklyHoursAtWage: last.weeklyHoursAtWage,
+      householdFromAnnual: firstAhead.householdFromAnnual,
+      householdToAnnual: last.householdToAnnual,
       lossAnnual,
       lossPerMonth: monthlyDelta(points[endIdx].netIncome, points[startIdx].netIncome),
       primaryPrograms: [...new Set(cluster.flatMap(d => d.primaryPrograms))],
@@ -1271,15 +1500,15 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
     now.annualPay + 10_000 <= axisTop &&
     (grid.sample(now.annualPay + 10_000, hours).receipt.keptMonthly - now.receipt.keptMonthly) / (10_000 / 12) < 0.15;
   const { unclaimed, waitlistedNotices } = offersFor(input, now);
-  const programs = programLadder(input, points, now, drops, unclaimed, waitlistedNotices);
+  const programs = programLadder(input, grid, now, drops, unclaimed, waitlistedNotices);
   const county = setupCounty(setup, state) ?? a.countyFips;
-  const office = localOfficeFor(state, county);
-  const modeled = modeledAnswers(ev);
+  const office = resolveLocalOffice(state, county);
+  const { modeled } = grid;
   const snap130Monthly = Math.round((fpl2026(state, householdSize(a)) * 1.3) / 12);
   let smi85Annual: number | null = null;
   try { smi85Annual = Math.round(smiLimit(state, householdSize(a), 85)); } catch { smi85Annual = null; }
   const smi85Monthly = smi85Annual !== null ? Math.round(smi85Annual / 12) : null;
-  const wage = columns.compared?.snapshot.displayPay ?? now.displayPay;
+  const schedule = scheduleFacts(input, grid, now, columns.compared?.snapshot ?? now, drops);
   const hasStopBenefit = setup.medicareStop === true || a.ssdiMonthly > 0;
   return {
     surface, locale, state, stopped: hasStopBenefit && !setup.continueAnyway,
@@ -1301,6 +1530,7 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
       ccdfMode: !a.getsChildcareSubsidy || !modeled.getsChildcareSubsidy ? "off"
         : (ev.source === "archetype" || modeled.ccdfEnrolled) ? "continuing" : "new_applicant",
       overtime, hasEmployerCoverage: a.hasEmployerCoverage, snap130Monthly, smi85Monthly, smi85Annual,
+      spousePreview: !!ev.spousePreview, medicalOopAssumption: now.receipt.medicalOopAssumption,
       receiptMode: now.receipt.mode,
     },
     now, ...columns, headline: verdict(input, now, columns.compared, drops, axisTop, nextDrop, { gapHitsChildcare, enrolledGap, plateauHint, notCounted: hasStopBenefit && setup.continueAnyway }),
@@ -1311,7 +1541,7 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
     curveSeries: points.map(p => ({ annualPay: p.earnings, keptMonthly: perMonth(p.netIncome) })),
     drops, nextDrop, recoveryPayAnnual, programs, unclaimed, waitlistedNotices, ccdfModelGap,
     reportingRules: reports(programs, points, a, columns.compared, now, state, setup.payUnit, locale, input.t),
-    weeks: setup.payUnit === "hour" ? weeks(grid, wage, hours, overtime, setup.heavyHours, points.some(p => (p.childcareBill ?? 0) > 0), now.annualPay) : null,
+    ...schedule, weeks: schedule.hours,
     handout: { anonymous: !!input.anonymousHandout, dropsAhead, unclaimedIncluded: unclaimed.filter(u => u.onHandout) },
   };
 }

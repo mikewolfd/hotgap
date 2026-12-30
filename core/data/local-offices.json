@@ -58,10 +58,12 @@
     },
     "DC": {
       "agencyName": "District of Columbia Department of Human Services",
+      "phone": "202-727-5355",
+      "phoneLabel": "DC Public Benefits Call Center",
       "url": "https://districtdirect.dc.gov/ua/",
       "sourceUrl": "https://www.fna.usda.gov/snap-directory-entry/district-columbia",
-      "verifiedOn": "2026-12-29",
-      "agencySourceUrl": "https://dhs.dc.gov/service/supplemental-nutrition-assistance-program-snap"
+      "verifiedOn": "2026-12-30",
+      "agencySourceUrl": "https://dhcf.dc.gov/service/medicaid"
     },
     "FL": {
       "agencyName": "Florida Department of Children and Families",
@@ -375,7 +377,7 @@
     "name": "211",
     "phone": "211",
     "url": "https://www.211.org",
-    "note": "Free, confidential local help connecting to benefits offices and caseworkers.",
+    "note": "211 is a free helpline that connects you to local benefits offices.",
     "sourceUrl": "https://www.211.org",
     "verifiedOn": "2026-12-29"
   }

@@ -63,14 +63,12 @@ export function validateAnswers(input: unknown): Validation {
   if (ssdiMonthly === null) return reject("ssdiMonthly");
   if (childSupportMonthly === null) return reject("childSupportMonthly");
   if (unemploymentMonthly === null) return reject("unemploymentMonthly");
-  // Hours a week actually worked. Optional — most callers never ask — but a
-  // present value must be a whole workable week: PolicyEngine's Massachusetts
-  // dependent-care deduction scales by it, so 0 and 100 are both wrong answers
-  // rather than harmless ones.
-  if (a.hoursPerWeek !== undefined && a.hoursPerWeek !== null &&
-      !(typeof a.hoursPerWeek === "number" && Number.isInteger(a.hoursPerWeek) && a.hoursPerWeek >= 1 && a.hoursPerWeek <= 80)) {
-    return reject("hoursPerWeek");
-  }
+  // Optional whole hours. A spouse may work zero hours. The primary earner's
+  // existing 1–80 range also governs the Massachusetts dependent-care deduction.
+  const validHours = (v: unknown, min: number) => v == null ||
+    (typeof v === "number" && Number.isInteger(v) && v >= min && v <= 80);
+  if (!validHours(a.hoursPerWeek, 1)) return reject("hoursPerWeek");
+  if (!validHours(a.spouseHoursPerWeek, 0)) return reject("spouseHoursPerWeek");
 
   // Immigration status: citizen unless said otherwise; years in the US only
   // for a present, whole, plausible number.
@@ -127,6 +125,7 @@ export function validateAnswers(input: unknown): Validation {
       selfEmployed: a.selfEmployed === true,
       savings: a.savings === undefined ? 0 : clamp(a.savings as number, 0, 10_000_000),
       hoursPerWeek: (a.hoursPerWeek as number | null | undefined) ?? null,
+      spouseHoursPerWeek: a.married ? (a.spouseHoursPerWeek as number | undefined) ?? null : null,
       getsHeadStart: a.getsHeadStart === true,
       getsHousing: a.getsHousing === true,
       getsChildcareSubsidy: a.getsChildcareSubsidy === true,

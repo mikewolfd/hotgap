@@ -39,6 +39,29 @@ configurePolicyEngine({ url: "https://worker-test.example/us/calculate" });
 afterEach(() => configurePolicyEngine({ url: "https://worker-test.example/us/calculate" }));
 
 describe("POST /api/evaluate", () => {
+  it("forwards each earner's hours, rejects bad spouse hours, and refreshes starting pay on a cache hit", async () => {
+    const input = { ...raw, married: true, spouseAge: 32, hoursPerWeek: 37, spouseHoursPerWeek: 16, spouseAnnualEarnings: 14560 };
+    const valid = validateAnswers(input);
+    if (!valid.ok) throw Error(valid.detail);
+    const posted: unknown[] = [];
+    const d = deps({ fetchImpl: async (_, init) => {
+      if (!init?.body) return Response.json({ version: "2.294.0" });
+      posted.push(JSON.parse(String(init.body)).household.people);
+      return new Response(peBody(axisSpec(valid.value)));
+    } });
+    for (const annualEarnings of [30000, 40500]) {
+      const res = await handleRequest(post({ ...input, annualEarnings }), d);
+      expect(await res.json()).toMatchObject({ source: "live", answers: { spouseHoursPerWeek: 16 },
+        curve: { currentEarnings: annualEarnings }, analysis: { currentEarnings: annualEarnings } });
+    }
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ you: { weekly_hours_worked_before_lsr: { "2026": 37 } },
+      spouse: { weekly_hours_worked_before_lsr: { "2026": 16 }, employment_income: { "2026": 14560 } } });
+    const bad = await handleRequest(post({ ...input, spouseHoursPerWeek: 81 }), d);
+    expect(bad.status).toBe(400);
+    expect(await errorOf(bad)).toMatchObject({ detail: "spouseHoursPerWeek" });
+  });
+
   it("returns the HouseholdEvaluation for valid answers, live, and never caches the response itself", async () => {
     const res = await handleRequest(post(raw), deps());
     expect(res.status).toBe(200);

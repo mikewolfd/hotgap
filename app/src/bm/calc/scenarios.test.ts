@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
-import { HOUSEHOLD_FLAGS, type HouseholdFlagName, type HouseholdFlags } from "@hotgap/core";
+import { HOUSEHOLD_INPUT_FLAGS, type HouseholdFlagName, type HouseholdFlags } from "@hotgap/core";
 import { bind, loadCatalog } from "../../lib/copy.js";
 import { applyDiff, diffFlags, sameDiff, whatIfLabel, whatIfTag } from "./scenarios.js";
 
 it("round-trips changes and removals for every household flag without editing the base", () => {
-  const keys = Object.keys(HOUSEHOLD_FLAGS) as HouseholdFlagName[];
-  expect(keys).toHaveLength(40);
+  const keys = Object.keys(HOUSEHOLD_INPUT_FLAGS) as HouseholdFlagName[];
+  expect(keys).toHaveLength(43);
   for (const key of keys) {
-    const value = HOUSEHOLD_FLAGS[key].type === "boolean" ? true : "42";
+    const value = HOUSEHOLD_INPUT_FLAGS[key].type === "boolean" ? true : "42";
     const next: HouseholdFlags = { [key]: value };
     const base = Object.freeze({});
     const add = diffFlags(base, next), remove = diffFlags(next, base);
@@ -38,6 +38,9 @@ it("compares diffs independent of order and distinguishes a deletion from an unc
 });
 
 it("labels new, inverted and localized flags and names a move only once", async () => {
+  const spouse = { "spouse-pay": "18", "spouse-unit": "hour", "spouse-hours": "20", "spouse-earnings": "18720" };
+  expect(whatIfLabel(spouse, spouse)).toBe("Spouse's pay before taxes ($): $18.00 an hour, Spouse's hours per week: 20");
+  expect(whatIfTag({ "spouse-hours": "20", "spouse-earnings": "18720" }, spouse)).toBe("Spouse's hours per week");
   expect(whatIfTag({ pay: "18.27" }, {})).toBe("$18.27");
   expect(whatIfLabel({ pay: "54000" }, { unit: "year" })).toContain("$54,000 a year");
   expect(whatIfLabel({ earnings: "54000" }, {})).toContain("$54,000 a year");

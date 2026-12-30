@@ -1,9 +1,11 @@
 import {
   axisSpec, childcareMonthlyFor, countyName, DEFAULT_HOURS, fromAnnual, PAY_UNITS, rawAnswersFromFlags,
-  stateDefaults, stateDefaultsProvenance, toAnnual, validateAnswers, zipToCounty, zipToState,
+  spouseAnnualFrom, stateDefaults, stateDefaultsProvenance, validateAnswers, zipToCounty, zipToState,
 } from "@hotgap/core";
 import type { HouseholdAnswers, HouseholdFlags, ImmigrationStatus, PayUnit, StateDefaults } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
+
+export { spouseAnnualFrom };
 
 export type ProvenanceTag = "entered" | "estimate";
 
@@ -61,6 +63,8 @@ export interface SetupState {
   spouseAnnualEarnings: number;
   spousePayAmount: string;
   spousePayUnit: PayUnit;
+  spouseHoursPerWeek: number | null;
+  userEnteredSpouseHours: boolean;
   ssdiMonthly: number;
   childSupportMonthly: number;
   unemploymentMonthly: number;
@@ -86,7 +90,7 @@ export interface SetupValidationError {
   field:
     | "zip" | "state" | "childAges" | "medicareStop" | "payAmount"
     | "hoursPerWeek" | "heavyHours" | "monthlyRent" | "monthlyChildcare"
-    | "age" | "spouseAge" | "spouseAnnualEarnings" | "savings"
+    | "age" | "spouseAge" | "spouseAnnualEarnings" | "spouseHoursPerWeek" | "savings"
     | "ssdiMonthly" | "childSupportMonthly" | "unemploymentMonthly"
     | "youYearsInUs" | "spouseYearsInUs" | "confirmedCurrentHelp" | "youStatus" | "spouseStatus";
   index?: number;
@@ -107,6 +111,7 @@ export function emptySetup(): SetupState {
     getsWic: false, getsHousing: false, getsTanf: false, confirmedCurrentHelp: false,
     monthlyRent: null, monthlyChildcare: null, age: 30, spouseAge: null,
     youDisabled: false, spouseDisabled: false, spouseAnnualEarnings: 0, spousePayAmount: "", spousePayUnit: "hour",
+    spouseHoursPerWeek: DEFAULT_HOURS, userEnteredSpouseHours: false,
     ssdiMonthly: 0, childSupportMonthly: 0, unemploymentMonthly: 0, selfEmployed: false, savings: 0,
     youStatus: "citizen", spouseStatus: "citizen", youYearsInUs: null, spouseYearsInUs: null,
     getsHeadStart: false, getsEnergyAssistance: false, heatInRent: false, hasEmployerCoverage: false,
@@ -126,13 +131,8 @@ export function withChildcareSubsidy(s: SetupState, checked: boolean): SetupStat
   return { ...s, getsChildcareSubsidy: checked, ccdfEnrolled: checked };
 }
 
-export function spouseAnnualFrom(amount: string, unit: PayUnit): number {
-  const trimmed = amount.trim();
-  if (!trimmed) return 0;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n < 0) return NaN;
-  return Math.round(toAnnual({ amount: n, unit, hoursPerWeek: DEFAULT_HOURS }));
-}
+const spousePay = (s: SetupState) => s.spousePayAmount.trim()
+  ? spouseAnnualFrom(s.spousePayAmount, s.spousePayUnit, s.spouseHoursPerWeek) : s.spouseAnnualEarnings;
 
 function defaultsFor(state: string): StateDefaults | null {
   if (!state) return null;
@@ -148,10 +148,35 @@ export function setupCounty(s: SetupState, state = stateFor(s)): string | null {
 const numberOrNull = (v?: string) => v?.trim() ? Number(v) : null;
 const validHours = (n: number) => Number.isInteger(n) && n >= 1 && n <= 80;
 
+function spouseInputError(s: SetupState): SetupValidationError | null {
+  const h = s.spouseHoursPerWeek;
+  const paidHourly = s.spousePayUnit === "hour" && Number(s.spousePayAmount) > 0;
+  const missingHours = h === null && s.userEnteredSpouseHours;
+  if ((paidHourly && (missingHours || h === 0)) || (h !== null && h !== 0 && !validHours(h))) {
+    return { field: "spouseHoursPerWeek", message: {
+      key: "setup.errors.spouseHoursRange", fallback: "Enter 1 to 80 whole hours a week for your spouse.",
+    } };
+  }
+  const annual = spousePay(s);
+  if (!PAY_UNITS.includes(s.spousePayUnit) || !Number.isFinite(annual) || annual < 0 || annual > 500_000) {
+    return { field: "spouseAnnualEarnings", message: {
+      key: "setup.errors.spousePayRange", fallback: "Enter 0 or more for spouse's pay (up to $500,000 a year).",
+    } };
+  }
+  return null;
+}
+
+/** A typed zero can preview leaving work. A blank setup has no second pay to adjust. */
+export function canPreviewSpouseShift(s: SetupState): boolean {
+  return s.married && (!!s.spousePayAmount.trim() || s.spouseAnnualEarnings > 0) && !spouseInputError(s);
+}
+
 export function isCompleteUrlFlags(f: HouseholdFlags): boolean {
   if (!(f.pay ?? f.earnings)?.trim() || f.kids?.split(",").some(v => !v.trim())) return false;
   const h = numberOrNull(f["heavy-hours"]);
   if (h !== null && (!validHours(h) || (f.unit ?? "hour") === "hour" && h <= Number(f.hours ?? DEFAULT_HOURS))) return false;
+  if (f.married && (f["spouse-unit"] ?? "hour") === "hour" && Number(f["spouse-pay"]) > 0 &&
+      !validHours(numberOrNull(f["spouse-hours"]) ?? DEFAULT_HOURS)) return false;
   return validateAnswers(rawAnswersFromFlags(f)).ok;
 }
 
@@ -164,6 +189,12 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
   const childAges = f.kids ? f.kids.split(",").map(numberOrNull) : [];
   const disabled = f["kids-disabled"]?.split(",");
   const annual = f.pay === undefined && f.earnings !== undefined;
+  const enteredPay = f["spouse-pay"]?.trim();
+  const legacyPay = f["spouse-earnings"]?.trim();
+  const spousePayAmount = enteredPay || legacyPay || "";
+  const spousePayUnit = (!enteredPay && legacyPay ? "year" : f["spouse-unit"] ?? "hour") as PayUnit;
+  const enteredHours = numberOrNull(f["spouse-hours"]);
+  const spouseHoursPerWeek = enteredHours ?? (spousePayUnit === "hour" ? DEFAULT_HOURS : null);
   const hasHelp = complete || ["no-snap", "no-wic", "no-medicaid", "no-tanf"].some(k => Object.hasOwn(f, k));
   const hasStopBenefit = !!(f["medicare-stop"] || Number(f.ssdi ?? 0) > 0);
   return {
@@ -180,9 +211,8 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
     monthlyRent: numberOrNull(f.rent), monthlyChildcare: numberOrNull(f.childcare),
     age: Number(f.age ?? 30), spouseAge: f.married ? Number(f["spouse-age"] ?? 30) : null,
     youDisabled: !!f.disabled, spouseDisabled: !!f["spouse-disabled"],
-    spouseAnnualEarnings: Number(f["spouse-earnings"] ?? 0),
-    spousePayAmount: f["spouse-earnings"] !== undefined && f["spouse-earnings"].trim() !== "" ? f["spouse-earnings"].trim() : "",
-    spousePayUnit: f["spouse-earnings"] !== undefined && f["spouse-earnings"].trim() !== "" ? "year" : "hour",
+    spousePayAmount, spousePayUnit, spouseHoursPerWeek, userEnteredSpouseHours: enteredHours !== null,
+    spouseAnnualEarnings: spouseAnnualFrom(spousePayAmount, spousePayUnit, spouseHoursPerWeek),
     ssdiMonthly: Number(f.ssdi ?? 0),
     childSupportMonthly: Number(f["child-support"] ?? 0), unemploymentMonthly: Number(f.unemployment ?? 0),
     selfEmployed: !!f["self-employed"], savings: Number(f.savings ?? 0),
@@ -205,7 +235,12 @@ export function flagsFromSetup(s: SetupState): HouseholdFlags {
     flags.married = true;
     if (s.spouseAge !== null && s.spouseAge !== 30) flags["spouse-age"] = String(s.spouseAge);
     if (s.spouseDisabled) flags["spouse-disabled"] = true;
-    const spouseAnnual = s.spousePayAmount.trim() ? spouseAnnualFrom(s.spousePayAmount, s.spousePayUnit) : s.spouseAnnualEarnings;
+    const spouseAnnual = spousePay(s);
+    if (s.spousePayAmount.trim()) flags["spouse-pay"] = s.spousePayAmount.trim();
+    if (flags["spouse-pay"] || s.spousePayUnit !== "hour") flags["spouse-unit"] = s.spousePayUnit;
+    if (s.spouseHoursPerWeek !== null && (s.userEnteredSpouseHours || s.spouseHoursPerWeek !== DEFAULT_HOURS)) {
+      flags["spouse-hours"] = String(s.spouseHoursPerWeek);
+    }
     if (Number.isFinite(spouseAnnual) && spouseAnnual !== 0) flags["spouse-earnings"] = String(spouseAnnual);
     if (s.spouseStatus !== "citizen") flags["spouse-status"] = s.spouseStatus;
     if (s.spouseYearsInUs !== null) flags["spouse-years-in-us"] = String(s.spouseYearsInUs);
@@ -340,7 +375,7 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
     errors.push({ field: "heavyHours", message: { key: "setup.errors.heavyHoursRange",
       fallback: "Enter a heavy week longer than your usual week, up to 80 hours, or leave it blank." } });
   }
-  if (!validated.ok && !["annualEarnings", "childAges", "hoursPerWeek", "spouseAnnualEarnings"].includes(validated.detail)) {
+  if (!validated.ok && !["annualEarnings", "childAges", "hoursPerWeek", "spouseAnnualEarnings", "spouseHoursPerWeek"].includes(validated.detail)) {
     if (validated.detail === "state" || validated.detail === "countyFips" || validated.message.code !== "validate.field") {
       errors.push({ field: s.zip ? "zip" : "state", message: { key: "setup.errors.place", fallback: "Enter a 5-digit ZIP code or pick a state." } });
     } else if (validated.detail === "age" || validated.detail === "spouseAge") {
@@ -370,13 +405,8 @@ export function validateSetup(s: SetupState, opts: { axisTop?: number } = {}): S
       fallback: `Enter pay between $0 and ${max}${unitSuffix}. This page covers yearly pay up to ${axisTop}.` } });
   }
   if (s.married) {
-    const spouseAnnual = s.spousePayAmount.trim() ? spouseAnnualFrom(s.spousePayAmount, s.spousePayUnit) : s.spouseAnnualEarnings;
-    if (!PAY_UNITS.includes(s.spousePayUnit) || !Number.isFinite(spouseAnnual) || spouseAnnual < 0 || spouseAnnual > 500_000) {
-      errors.push({ field: "spouseAnnualEarnings", message: {
-        key: "setup.errors.spousePayRange",
-        fallback: "Enter 0 or more for spouse's pay (up to $500,000 a year).",
-      } });
-    }
+    const error = spouseInputError(s);
+    if (error) errors.push(error);
   }
   return validated.ok && errors.length === 0
     ? { ok: true, flags, answers: validated.value, provenance }

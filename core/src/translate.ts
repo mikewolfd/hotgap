@@ -406,7 +406,7 @@ function buildHouseholdEntities(
     applyImmigration(people[spouseKey], a.spouseStatus, a.spouseYearsInUs);
     // Only a spouse with earnings works the hours; a stay-at-home spouse at 40
     // hours a week would be a different household.
-    if (a.spouseAnnualEarnings > 0) people[spouseKey].weekly_hours_worked_before_lsr = y(a.hoursPerWeek ?? DEFAULT_HOURS);
+    if (a.spouseAnnualEarnings > 0) people[spouseKey].weekly_hours_worked_before_lsr = y(a.spouseHoursPerWeek ?? DEFAULT_HOURS);
     applyDisability(people[spouseKey], a.spouseDisabled, ssiPathway);
   }
   // Enrollment flags like `is_enrolled_in_head_start` do NOT work in

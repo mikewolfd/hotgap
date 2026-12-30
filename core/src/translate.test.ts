@@ -133,9 +133,11 @@ describe("buildPEPayload", () => {
     const solo = buildPEPayload({ ...base, hoursPerWeek: 35 }) as any;
     expect(solo.household.people.you.weekly_hours_worked_before_lsr["2026"]).toBe(35);
 
-    const earningSpouse = buildPEPayload({ ...base, hoursPerWeek: 35, married: true, spouseAge: 30, spouseAnnualEarnings: 20000 }) as any;
-    expect(earningSpouse.household.people.spouse.weekly_hours_worked_before_lsr["2026"]).toBe(35);
-    const unaskedSpouse = buildPEPayload({ ...base, married: true, spouseAge: 30, spouseAnnualEarnings: 20000 }) as any;
+    const couple = { ...base, hoursPerWeek: 35, married: true, spouseAge: 30, spouseAnnualEarnings: 20000 };
+    const earningSpouse = buildPEPayload({ ...couple, spouseHoursPerWeek: 18 }, { youHoursPerWeek: 25 }) as any;
+    expect(earningSpouse.household.people.spouse.weekly_hours_worked_before_lsr["2026"]).toBe(18);
+    expect(earningSpouse.household.people.you.weekly_hours_worked_before_lsr["2026"]).toBe(25);
+    const unaskedSpouse = buildPEPayload(couple) as any;
     expect(unaskedSpouse.household.people.spouse.weekly_hours_worked_before_lsr["2026"]).toBe(40);
     // A spouse with no earnings works no hours.
     const idleSpouse = buildPEPayload({ ...base, hoursPerWeek: 35, married: true, spouseAge: 30, spouseAnnualEarnings: 0 }) as any;

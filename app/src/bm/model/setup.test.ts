@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { buildPEPayload, childcareMonthlyFor, HOUSEHOLD_FLAGS, stateDefaults, validateAnswers, type HouseholdFlags } from "@hotgap/core";
+import { buildPEPayload, childcareMonthlyFor, HOUSEHOLD_INPUT_FLAGS, stateDefaults, validateAnswers, type HouseholdFlags } from "@hotgap/core";
 import { buildCalcHref, parseCalcUrl } from "./url.js";
 import { emptySetup, flagsFromSetup, isCompleteUrlFlags, setupFromFlags, spouseAnnualFrom, validateSetup, withChildCount, withChildcareSubsidy } from "./setup.js";
 
@@ -28,14 +28,15 @@ it("covers all flag names including the legacy annual shorthand, without changin
   const flags: HouseholdFlags = {
     zip: "80903", state: "CO", county: "08041", age: "31", married: true, "spouse-age": "32",
     kids: "7,3", "kids-disabled": "1,0", disabled: true, "spouse-disabled": true, rent: "0", childcare: "100",
-    pay: "18.27", unit: "week", hours: "35", "spouse-earnings": "20000", ssdi: "400", "child-support": "30",
+    pay: "18.27", unit: "week", hours: "35", "spouse-earnings": "20000", "spouse-pay": "20000",
+    "spouse-unit": "year", "spouse-hours": "16", ssdi: "400", "child-support": "30",
     unemployment: "100", "head-start": true, housing: true, "childcare-subsidy": true, "energy-assistance": true,
     "heat-in-rent": true, "self-employed": true, savings: "3000", status: "lpr", "spouse-status": "tps",
     "years-in-us": "2", "spouse-years-in-us": "4", "no-snap": true, "no-tanf": true, "no-medicaid": true,
     "no-wic": true, "employer-coverage": true, "heavy-hours": "45", "medicare-stop": true, "continue-anyway": true,
     "ccdf-enrolled": true,
   };
-  expect(Object.keys({ ...flags, earnings: "1" }).sort()).toEqual(Object.keys(HOUSEHOLD_FLAGS).sort());
+  expect(Object.keys({ ...flags, earnings: "1" }).sort()).toEqual(Object.keys(HOUSEHOLD_INPUT_FLAGS).sort());
   const s = setupFromFlags(flags);
   expect(flagsFromSetup(s)).toEqual(flags);
   expect(validateSetup(s)).toMatchObject({ ok: true, provenance: { rent: { tag: "entered" }, hours: { tag: "entered" } } });
@@ -108,4 +109,41 @@ it("converts spouse pay across pay periods and validates spouse pay bounds", () 
   const hydrated = setupFromFlags({ state: "CO", married: true, kids: "3,7", pay: "19", "spouse-earnings": "25000" });
   expect(hydrated.spousePayAmount).toBe("25000");
   expect(hydrated.spousePayUnit).toBe("year");
+  expect(hydrated.spouseHoursPerWeek).toBeNull();
+  expect(validateSetup(hydrated)).toMatchObject({ ok: true, answers: { spouseAnnualEarnings: 25000 } });
+});
+
+it("round-trips each earner's own pay period and hours, including a change that leaves old annual pay stale", () => {
+  const flags = { state: "DC", married: true, pay: "17", hours: "32", "spouse-pay": "18.50", "spouse-unit": "hour" };
+  const setup = setupFromFlags(flags);
+  expect(setup).toMatchObject({ spouseHoursPerWeek: 40, userEnteredSpouseHours: false, spouseAnnualEarnings: 38480 });
+  expect(flagsFromSetup(setup)).not.toHaveProperty("spouse-hours");
+  expect(spouseAnnualFrom("18.50", "hour", 16)).toBe(15392);
+  expect(spouseAnnualFrom("18.27", "hour", 16)).toBe(15200.64);
+  const legacy = setupFromFlags({ state: "DC", married: true, pay: "17", "spouse-earnings": "15200.64" });
+  expect(flagsFromSetup(legacy)["spouse-earnings"]).toBe("15200.64");
+  for (const h of [16, 40, 80]) {
+    const edited = { ...setup, spouseHoursPerWeek: h, userEnteredSpouseHours: true };
+    const result = validateSetup(edited);
+    if (!result.ok) throw Error(JSON.stringify(result.errors));
+    const annual = 18.5 * h * 52;
+    expect(result.flags).toMatchObject({ ...flags, "spouse-earnings": String(annual), "spouse-hours": String(h) });
+    expect(result.answers).toMatchObject({ hoursPerWeek: 32, spouseHoursPerWeek: h, spouseAnnualEarnings: annual });
+    const href = buildCalcHref("citizen", { ...parseCalcUrl(""), flags: result.flags });
+    const reopened = setupFromFlags(parseCalcUrl(href.split("?")[1]).flags);
+    expect(reopened).toEqual({ ...edited, spouseAnnualEarnings: annual });
+    expect(validateSetup(reopened)).toEqual(result);
+    expect(flagsFromSetup({ ...edited, married: false })).not.toHaveProperty("spouse-hours");
+  }
+  for (const spouseHoursPerWeek of [0, -1, 80.5, 81, NaN, null]) {
+    const v = validateSetup({ ...setup, spouseHoursPerWeek, userEnteredSpouseHours: true });
+    expect(!v.ok && v.errors.map(e => e.field)).toEqual(["spouseHoursPerWeek"]);
+  }
+  expect(isCompleteUrlFlags({ ...flags, "spouse-hours": "0" })).toBe(false);
+  expect(validateSetup({ ...setup, spouseHoursPerWeek: 0, spousePayAmount: "0" }).ok).toBe(true);
+  for (const unit of ["week", "month", "year"]) {
+    const s = setupFromFlags({ ...flags, "spouse-pay": "700", "spouse-unit": unit, "spouse-hours": "20" });
+    expect(setupFromFlags(flagsFromSetup(s))).toEqual(s);
+    expect(s.spouseAnnualEarnings).toBe(700 * (unit === "week" ? 52 : unit === "month" ? 12 : 1));
+  }
 });

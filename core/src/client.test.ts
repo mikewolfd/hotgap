@@ -39,15 +39,17 @@ describe("fetchCurve", () => {
     expect(await kindOf(fetchCurve(answers, { fetchImpl: respond(() => { throw new TypeError("fetch failed"); }) }))).toBe("network");
   });
 
-  it("serves the second identical request from the cache without refetching", async () => {
+  it("reuses the grid at another starting pay without changing the cached curve", async () => {
     let calls = 0;
     const store = new Map<string, CurveResponse>();
     const cache: CurveCache = { get: (k) => store.get(k), set: (k, c) => void store.set(k, c) };
     const fetchImpl: typeof fetch = async (_, init) => { if (init?.body) calls++; return new Response(body); };
-    await fetchCurve(answers, { fetchImpl, cache });
-    const again = await fetchCurve(answers, { fetchImpl, cache });
+    const original = await fetchCurve(answers, { fetchImpl, cache });
+    const again = await fetchCurve({ ...answers, annualEarnings: 41500 }, { fetchImpl, cache });
     expect(calls).toBe(1);
-    expect(again.points).toHaveLength(axis.count);
+    expect(again.points).toBe(original.points);
+    expect(again.currentEarnings).toBe(41500);
+    expect([...store.values()][0].currentEarnings).toBe(30000);
   });
 
   it("splices two SSDI requests at substantial gainful activity", async () => {
@@ -109,10 +111,15 @@ describe("fetchCurve", () => {
 });
 
 describe("curveCacheKey", () => {
-  it("ignores key order and changes with any answer", async () => {
+  it("ignores key order and starting pay within an axis but separates axes, spouse earnings and hours", async () => {
     const reordered = Object.fromEntries(Object.entries(answers).reverse()) as typeof answers;
     expect(await curveCacheKey(reordered)).toBe(await curveCacheKey(answers));
-    expect(await curveCacheKey({ ...answers, annualEarnings: 30001 })).not.toBe(await curveCacheKey(answers));
+    expect(await curveCacheKey({ ...answers, annualEarnings: 30001 })).toBe(await curveCacheKey(answers));
+    expect(await curveCacheKey({ ...answers, annualEarnings: 150000 })).not.toBe(await curveCacheKey(answers));
+    const couple = answersWith({ married: true, spouseAge: 32, spouseAnnualEarnings: 22000, spouseHoursPerWeek: 20 });
+    const key = await curveCacheKey(couple);
+    expect(await curveCacheKey({ ...couple, spouseHoursPerWeek: 21 })).not.toBe(key);
+    expect(await curveCacheKey({ ...couple, spouseAnnualEarnings: 22001 })).not.toBe(key);
   });
   it("separates hosts, releases, and steady-state months and sends the option on cache misses", async () => {
     const july = { childcare_steady_state_month: "2026-07" };
@@ -138,7 +145,8 @@ describe("curveCacheKey", () => {
   });
   it("is a SHA-256 hex digest, the same one node:crypto would give", async () => {
     const { createHash } = await import("node:crypto");
-    const text = canonical({ host: new URL(peUrl()).host, modelVersion: null, answers, payload: buildPEPayload(answers), policy: {}, deriveHours: false, options: {} });
+    const { annualEarnings: _start, ...household } = answers;
+    const text = canonical({ host: new URL(peUrl()).host, modelVersion: null, answers: household, payload: buildPEPayload(answers), policy: {}, deriveHours: false, options: {} });
     expect(await curveCacheKey(answers, {})).toBe(createHash("sha256").update(text).digest("hex"));
   });
 });

@@ -97,6 +97,8 @@ export interface EsiSummary {
 export interface HouseholdEvaluation {
   answers: HouseholdAnswers;
   source: CurveSource;
+  /** A local estimate from a different spouse input, never an exact engine reply. */
+  spousePreview?: true;
   curve: CurveResponse;
   /**
    * The full reading of the real curve: every cliff, and the verdict, the
@@ -621,7 +623,27 @@ export function evaluateCurve(
   const gapped = knowsWhoHolds ? applyCoverageGap(corrected, modeled) : corrected;
   const { points: assisted, assistance: statePremiumAssistance } = knowsWhoHolds ? applyStatePremiumAssistance(gapped, modeled) : { points: gapped, assistance: null };
   const points = source === "live" ? applyMedicare(assisted, answers) : assisted;
+  return summarizeAdjustedCurve(answers, { ...curve, points }, source, {
+    modeled, knowsWhoHolds,
+    headStart: source === "live" ? headStartSummary(raw, answers) : null,
+    maTafdc: tafdc.correction, statePremiumAssistance,
+  });
+}
 
+/** Recompute thresholds and summaries from final dollar amounts without charging bills or applying corrections twice. */
+export function summarizeAdjustedCurve(
+  answers: HouseholdAnswers,
+  curve: CurveResponse,
+  source: CurveSource,
+  corrections?: Pick<HouseholdEvaluation, "headStart" | "maTafdc" | "statePremiumAssistance"> & {
+    modeled: HouseholdAnswers;
+    knowsWhoHolds: boolean;
+  },
+): HouseholdEvaluation {
+  const { points } = curve;
+  const modeled = corrections?.modeled ?? modeledAnswers({ answers, source });
+  // Normalization fills missing child amounts with zeros. Retain the original evidence.
+  const knowsWhoHolds = corrections?.knowsWhoHolds ?? points.every(p => p.childPrograms !== undefined);
   // One reading of the curve, with every cliff in it — including the ones a
   // federal rule defers to a renewal up to a year out. From 2026-09-15 to
   // 2026-09-17 a second, "immediate" reading (the deferred drops added back
@@ -665,7 +687,7 @@ export function evaluateCurve(
   return {
     answers,
     source,
-    curve: { ...curve, points },
+    curve,
     analysis,
     deferred,
     // The modeled household's road, for the same reason its positions are:
@@ -676,13 +698,13 @@ export function evaluateCurve(
     reach: { safeExit: reachAt(escape.safeExitEarnings), current: reachAt(curve.currentEarnings) },
     minWage: minWageSummary(answers.state, analysis.cliffs),
     coverageGap: coverageGapSummary(points),
-    headStart: source === "live" ? headStartSummary(raw, answers) : null,
+    headStart: corrections?.headStart ?? null,
     esi: source === "live" ? esiSummary(answers, points, curve.currentEarnings) : null,
-    maTafdc: tafdc.correction,
-    statePremiumAssistance,
+    maTafdc: corrections?.maTafdc ?? null,
+    statePremiumAssistance: corrections?.statePremiumAssistance ?? null,
     // The swept household on the archetype path, this one on the live path —
     // the same choice every poverty-line test above makes.
-    liheap: liheapBoundary(modeled, { ...curve, points }),
+    liheap: liheapBoundary(modeled, curve),
     unclaimed: null,
   };
 }
@@ -728,12 +750,16 @@ export async function evaluateHousehold(
   opts: EvaluateOptions = {},
 ): Promise<HouseholdEvaluation> {
   try {
-    const ev = evaluateCurve(answers, await fetchCurve(answers, opts), "live");
     const everything = withEveryEntitlement(answers);
-    if (!everything) return { ...ev, unclaimed: [] };
+    const [baseline, allClaimed] = await Promise.all([
+      fetchCurve(answers, opts),
+      everything ? fetchCurve(everything, opts) : null,
+    ]);
+    const ev = evaluateCurve(answers, baseline, "live");
+    if (!everything || !allClaimed) return { ...ev, unclaimed: [] };
     // A second curve, corrections and all, so the figure is the one the
     // household would see if it did claim.
-    const claimed = evaluateCurve(everything, await fetchCurve(everything, opts), "live");
+    const claimed = evaluateCurve(everything, allClaimed, "live");
     return { ...ev, unclaimed: unclaimedFrom(answers, claimed) };
   } catch (e) {
     // Only PolicyEngine's own failures earn the fallback. A bug in our analysis

@@ -204,6 +204,19 @@ describe("validateAnswers", () => {
     expect(validateAnswers({ ...good, unemploymentMonthly: null })).toMatchObject({ ok: false, detail: "unemploymentMonthly" });
   });
 
+  it("accepts independent whole spouse hours, including zero, and clears them for a single adult", () => {
+    const couple = { ...good, married: true, spouseAge: 32, hoursPerWeek: 36 };
+    for (const spouseHoursPerWeek of [undefined, null, 0, 1, 21, 80]) {
+      expect(validateAnswers({ ...couple, spouseHoursPerWeek })).toMatchObject({
+        ok: true, value: { spouseHoursPerWeek: spouseHoursPerWeek ?? null, hoursPerWeek: 36 },
+      });
+    }
+    for (const spouseHoursPerWeek of [-1, 81, 15.5, NaN, "20", false]) {
+      expect(validateAnswers({ ...couple, spouseHoursPerWeek })).toMatchObject({ ok: false, detail: "spouseHoursPerWeek" });
+    }
+    expect(validateAnswers({ ...good, spouseHoursPerWeek: 20 })).toMatchObject({ ok: true, value: { spouseHoursPerWeek: null } });
+  });
+
   describe("hoursPerWeek", () => {
     it("defaults to null when absent or explicitly null", () => {
       const absent = validateAnswers(good);

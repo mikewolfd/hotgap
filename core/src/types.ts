@@ -85,6 +85,8 @@ export interface HouseholdAnswers {
   // deduction scales by; it is not used to derive earnings (the CLI does that
   // before validation) and never varies along the axis.
   hoursPerWeek: number | null;
+  /** Independent of the first earner. An earning spouse defaults to full time when unasked. */
+  spouseHoursPerWeek?: number | null;
   getsHeadStart: boolean;
   getsHousing: boolean;
   // Take-up of the state's CCDF child-care subsidy. Off by default, like every

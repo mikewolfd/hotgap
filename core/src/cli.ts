@@ -5,15 +5,16 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { PolicyEngineError } from "./client.js";
 import { loadSummary } from "./data.js";
-import { ENTITLEMENT_TAKE_UP, evaluateHousehold, evaluateOffline, type HouseholdEvaluation } from "./evaluate.js";
-import { HOUSEHOLD_FLAGS, rawAnswersFromFlags, type HouseholdFlags } from "./flags.js";
+import { ENTITLEMENT_TAKE_UP, evaluateHousehold, evaluateOffline, modeledAnswers, type HouseholdEvaluation } from "./evaluate.js";
+import { HOUSEHOLD_INPUT_FLAGS, rawAnswersFromFlags, type HouseholdFlags } from "./flags.js";
 import { PAY_UNITS } from "./income.js";
 import { MEDICARE_PART_B_ANNUAL } from "./policyYear.js";
 import type { Cliff } from "./analyze.js";
 import { type HouseholdAnswers, type ProgramId } from "./types.js";
 import { validateAnswers } from "./validate.js";
 
-const USAGE = `hotgap <command> [options]
+const USAGE = `The Benefits Meter
+  <command> [options]
 
   curve     evaluate one household against the benefits curve
     --state CA | --zip 94110      location (--zip also resolves county)
@@ -25,7 +26,9 @@ const USAGE = `hotgap <command> [options]
     --earnings 30000              annual pay from work
     --pay 15 --unit hour|week|month|year     (instead of --earnings; unit defaults to hour)
     --hours 40                    hours a week worked; also converts an hourly --pay
-    --spouse-earnings 0
+    --spouse-earnings 0           spouse's annual pay
+    --spouse-pay 18 --spouse-unit hour|week|month|year    replaces --spouse-earnings
+    --spouse-hours 24             spouse's weekly hours (defaults to 40 for an earner)
     --ssdi 1500  --child-support 400  --unemployment 300   monthly, other income
     --self-employed               pay is self-employment income, not wages
     --savings 2000                household bank balances (SNAP's asset test)
@@ -48,7 +51,7 @@ const USAGE = `hotgap <command> [options]
   summary [--state CA] [--json]   the weekly sweep's per-state cliff metrics`;
 
 const OPTIONS = {
-  ...HOUSEHOLD_FLAGS,
+  ...HOUSEHOLD_INPUT_FLAGS,
   offline: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" },
 } as const;
 
@@ -94,7 +97,10 @@ const breakdownOf = (c: Cliff): string => {
 
 function householdFrom(f: Flags): HouseholdAnswers {
   if (f.state === undefined && f.zip === undefined) fail(2, "--state or --zip is required");
-  if (f.unit !== undefined && !(PAY_UNITS as readonly string[]).includes(f.unit)) fail(2, "--unit must be hour, week, month, or year");
+  for (const key of ["unit", "spouse-unit"] as const) {
+    const unit = f[key];
+    if (unit !== undefined && !(PAY_UNITS as readonly string[]).includes(unit)) fail(2, `--${key} must be hour, week, month, or year`);
+  }
   if (f.earnings === undefined && f.pay === undefined) fail(2, "--earnings or --pay is required");
   const v = validateAnswers(rawAnswersFromFlags(f));
   return v.ok ? v.value : fail(2, `bad input: ${v.detail}`);
@@ -107,7 +113,7 @@ async function evaluateFor(answers: HouseholdAnswers, offline: boolean): Promise
     // evaluateHousehold substitutes the baseline curve silently; the notice goes
     // to stderr so a piped `--json` stays machine-readable.
     if (ev.source === "archetype") {
-      console.error("PolicyEngine call failed — showing this state's committed archetype curve instead.");
+      console.error("PolicyEngine could not respond. Showing this state's saved sample household.");
     }
     return ev;
   } catch (e) {
@@ -126,10 +132,17 @@ function report(ev: HouseholdEvaluation): string {
       a.state + (a.countyFips ? ` county ${a.countyFips}` : ""),
       a.married ? "married" : "single",
       a.childAges.length ? `kids aged ${a.childAges.join(", ")}` : "no kids",
-      `${money(a.annualEarnings)}/yr from work`,
+      a.married ? `your pay ${money(a.annualEarnings)}/yr` : `${money(a.annualEarnings)}/yr from work`,
+      ...(a.married ? [
+        `spouse's pay ${money(a.spouseAnnualEarnings)}/yr`,
+        `combined pay ${money(a.annualEarnings + a.spouseAnnualEarnings)}/yr`,
+      ] : []),
     ].join(" · "),
     `source: ${ev.source === "live" ? "live PolicyEngine" : "archetype curve (offline)"}`,
-    ...(clamped ? [`pay is above the modeled range — evaluated at ${money(analysis.currentEarnings)}, the top of the sweep`] : []),
+    ...(a.married ? ["The pay thresholds and weekly hours below are for the first earner."] : []),
+    ...(a.married && ev.source === "archetype"
+      ? [`Offline benefit estimates use a sample household with ${money(modeledAnswers(ev).spouseAnnualEarnings)}/yr in spouse pay.`] : []),
+    ...(clamped ? [`pay is above the modeled range. Evaluated at ${money(analysis.currentEarnings)}, the top of the sweep`] : []),
     `verdict: ${analysis.verdict.replace(/_/g, " ")}`,
     `money after taxes, premiums and care at ${money(analysis.currentEarnings)}: ${money(analysis.currentNet)}`,
     "",
@@ -170,7 +183,7 @@ function report(ev: HouseholdEvaluation): string {
 
   out.push(
     "",
-    `safe exit: ${esc.safeExitEarnings === null ? "not within the modeled range" : esc.safeExitEarnings === 0 ? "already clear — no danger zone" : money(esc.safeExitEarnings)}`,
+    `safe exit: ${esc.safeExitEarnings === null ? "not within the modeled range" : esc.safeExitEarnings === 0 ? "already clear (no danger zone)" : money(esc.safeExitEarnings)}`,
     `the leap: ${money(esc.leap)}${esc.leapIsLowerBound ? " (at least)" : ""}`,
     `benefits end: ${esc.benefitsEndEarnings === null ? "beyond the modeled range" : money(esc.benefitsEndEarnings)}`,
   );
@@ -197,53 +210,57 @@ function report(ev: HouseholdEvaluation): string {
   }
   if (esc.childCoverageEndEarnings !== null) {
     out.push(
-      `children's coverage: past ${money(esc.childCoverageEndEarnings)} the children no longer qualify — but a child already enrolled keeps Medicaid or CHIP until the next yearly renewal, up to 12 months away (42 CFR 435.926, 457.342), so the loss is deferred, not immediate`,
+      `children's coverage: past ${money(esc.childCoverageEndEarnings)} the children no longer qualify. A child already enrolled keeps Medicaid or CHIP until the next yearly renewal, up to 12 months away (42 CFR 435.926, 457.342).`,
     );
   }
 
   if (ev.coverageGap) {
     out.push(
       "",
-      `no coverage help exists between ${money(ev.coverageGap.fromEarnings)} and ${money(ev.coverageGap.toEarnings)} in ${a.state}${analysis.currentEarnings >= ev.coverageGap.fromEarnings && analysis.currentEarnings <= ev.coverageGap.toEarnings ? " — your pay is in that band" : ""} — ${a.youStatus === "citizen" && a.spouseStatus === "citizen" ? `too much for ${a.state} Medicaid, too little for a marketplace subsidy (which starts at the poverty line)` : `Medicaid is barred by immigration status (the five-year bar for permanent residents, 8 U.S.C. 1613), and since 2026 a lawfully present adult under the poverty line no longer qualifies for a marketplace subsidy either (P.L. 119-21 repealed 26 U.S.C. 36B(c)(1)(B))`}.`,
+      `no coverage help exists between ${money(ev.coverageGap.fromEarnings)} and ${money(ev.coverageGap.toEarnings)} in ${a.state}${analysis.currentEarnings >= ev.coverageGap.fromEarnings && analysis.currentEarnings <= ev.coverageGap.toEarnings ? " (your pay is in that band)" : ""}. ${a.youStatus === "citizen" && a.spouseStatus === "citizen" ? `Pay is too high for ${a.state} Medicaid and too low for a marketplace subsidy (which starts at the poverty line)` : `Medicaid is barred by immigration status (the five-year bar for permanent residents, 8 U.S.C. 1613), and since 2026 a lawfully present adult under the poverty line no longer qualifies for a marketplace subsidy either (P.L. 119-21 repealed 26 U.S.C. 36B(c)(1)(B))`}.`,
     );
   }
   if (ev.headStart) {
     out.push(
       "",
-      `Head Start is priced at ${money(ev.headStart.stickerValue)} a year by PolicyEngine, but it is worth what it would cost to replace: ${money(ev.headStart.replacementValue)}, a full-day preschool place at ${money(ev.headStart.monthlyReplacementCost)} a month — ${ev.headStart.usesStateMarketPrice ? `the going price in ${a.state}, because a free full-day slot replaces the whole bill even for a family paying nothing today` : "the childcare you told us you buy"}. And a raise past the income limit does not end it — an enrolled child stays eligible through the following program year (45 CFR 1302.12(j)(1)).`,
+      `Head Start is priced at ${money(ev.headStart.stickerValue)} a year by PolicyEngine, but it is worth what it would cost to replace: ${money(ev.headStart.replacementValue)}, a full-day preschool place at ${money(ev.headStart.monthlyReplacementCost)} a month (${ev.headStart.usesStateMarketPrice ? `the going price in ${a.state}, because a free full-day slot replaces the whole bill even for a family paying nothing today` : "the childcare you told us you buy"}). Even after a raise past the income limit, an enrolled child stays eligible through the following program year (45 CFR 1302.12(j)(1)).`,
     );
   }
   if (ev.maTafdc) out.push("", ev.maTafdc.message);
   if (ev.statePremiumAssistance) {
     const sp = ev.statePremiumAssistance;
-    out.push("", `${a.state}'s ${sp.program} is modeled by PolicyEngine and netted out of the premium here — up to ${money(sp.maxAnnual)}/yr on this curve.`);
+    out.push("", `${a.state}'s ${sp.program} is modeled by PolicyEngine and deducted from the premium here (up to ${money(sp.maxAnnual)}/yr on this curve).`);
   }
   if (ev.esi) {
     const TIER_NAME = { single: "single", plusOne: "employee-plus-one", family: "family" } as const;
     out.push(
       "",
       ev.esi.tier === null
-        ? `employer coverage: nothing charged at ${money(analysis.currentEarnings)} — at this pay the plan holder is on Medicaid${a.hoursPerWeek !== null && a.hoursPerWeek < 30 ? `, or works under 30 hours a week (26 U.S.C. 4980H(c)(4)), so no employer owes them a plan` : ""}.`
+        ? `employer coverage: nothing charged at ${money(analysis.currentEarnings)}. At this pay the plan holder is on Medicaid${a.hoursPerWeek !== null && a.hoursPerWeek < 30 ? `, or works under 30 hours a week (26 U.S.C. 4980H(c)(4)), so no employer owes them a plan` : ""}.`
         : `employer coverage: counted at ${money(ev.esi.annualContribution)}/yr, the average ${TIER_NAME[ev.esi.tier]} employee contribution (AHRQ MEPS-IC 2024), in place of the marketplace premium PolicyEngine would otherwise charge you. The tier follows who the plan has to cover at your pay, so it can change along the curve as children move on and off Medicaid.`,
     );
   }
   if (a.hoursPerWeek === null) {
     out.push("", "hours: assumed full time (40 a week) because --hours was not given. SNAP's work rules for adults without young children, and some states' child-care activity tests, read this; pass --hours if you work less.");
   }
+  if (a.married && a.spouseAnnualEarnings > 0 && a.spouseHoursPerWeek == null) {
+    out.push("", "Spouse's hours default to 40 a week. Use --spouse-hours to change them.");
+  }
   const off = ENTITLEMENT_TAKE_UP.filter(({ flag }) => !a[flag]).map(({ program }) => program);
   if (off.length) {
     const NAME = { snap: "SNAP", tanf: "TANF", medicaid: "Medicaid", wic: "WIC" } as const;
-    const claims = (ev.unclaimed ?? []).map((u) => `${NAME[u.program]} about ${money(u.annual)}/yr`);
+    const claims = (ev.unclaimed ?? []).map(u => u.program === "medicaid"
+      ? NAME[u.program] : `${NAME[u.program]} (about ${money(u.annual)}/yr)`);
     out.push(
       "",
-      `not received: ${off.map((k) => NAME[k]).join(", ")} — the curve above is the money you live on without ${off.length > 1 ? "them" : "it"}.` +
-        (ev.unclaimed === null ? " Whether you would qualify is not checked on the offline curve." : claims.length ? ` At ${money(analysis.currentEarnings)} you appear to qualify for ${claims.join(", ")}; a caseworker decides.` : ` At ${money(analysis.currentEarnings)} you would not qualify for ${off.length > 1 ? "them" : "it"} anyway.`),
+      `not received: ${off.map((k) => NAME[k]).join(", ")}. The curve above is the money you live on without ${off.length > 1 ? "them" : "it"}.` +
+        (ev.unclaimed === null ? " Whether you would qualify is not checked on the offline curve." : claims.length ? ` At ${money(analysis.currentEarnings)} you may qualify for ${claims.join(", ")}. The program office decides.` : ` At ${money(analysis.currentEarnings)} you would not qualify for ${off.length > 1 ? "them" : "it"} anyway.`),
     );
   }
   if (a.ssdiMonthly > 0 && !a.hasEmployerCoverage) {
     out.push(
       "",
-      `SSDI: modeled as already on Medicare — entitlement starts 24 months after the first check and runs at least 93 months past a trial work period (42 U.S.C. 426(b)), so crossing substantial gainful activity costs the check, not the coverage. No marketplace premium is charged; the 2026 Part B premium of ${money(MEDICARE_PART_B_ANNUAL)}/yr is, except where you are on Medicaid, which stands in for a Medicare Savings Program paying it. HotGap does not ask how long you have had SSDI: in the first two years there would still be a marketplace premium, and this leaves it out.`,
+      `SSDI: this estimate assumes Medicare has started. Coverage starts 24 months after the first check and runs at least 93 months past a trial work period (42 U.S.C. 426(b)), so crossing substantial gainful activity costs the check, not the coverage. No marketplace premium is charged; the 2026 Part B premium of ${money(MEDICARE_PART_B_ANNUAL)}/yr is, except where you are on Medicaid, which stands in for a Medicare Savings Program paying it. We do not ask how long you have had SSDI. This leaves out any Marketplace premium during the first two years.`,
     );
   }
 
@@ -274,7 +291,7 @@ function summaryReport(f: Flags): number {
   console.log(`numbers last changed ${summary.generated} · policy year ${summary.year}`);
   const blind = (summary.childcareSubsidyUnmodeled ?? []).filter((s) => states.includes(s));
   if (blind.length) {
-    console.log(`note: PolicyEngine models no child-care subsidy in ${blind.join(", ")}, so the childcare cliff is missing there — not a kinder rule.`);
+    console.log(`note: PolicyEngine models no child-care subsidy in ${blind.join(", ")}, so the estimate leaves out the drop in child care help there.`);
   }
   const cols = (id: string, loss: string, leap: string, exit: string, count: string, deferred: string, width: string) =>
     `  ${id.padEnd(15)}${loss.padStart(13)}${leap.padStart(10)}${exit.padStart(11)}${count.padStart(8)}${deferred.padStart(10)}${width.padStart(14)}`;
@@ -296,7 +313,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   try {
     parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
   } catch (e) {
-    return fail(2, `${(e as Error).message} — try --help`);
+    return fail(2, `${(e as Error).message}. Try --help`);
   }
   const { values, positionals } = parsed;
   const f: Flags = values;
@@ -306,7 +323,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     return f.help ? 0 : 2;
   }
   if (command === "summary") return summaryReport(f);
-  if (command !== "curve") fail(2, `unknown command "${command}" — try --help`);
+  if (command !== "curve") fail(2, `unknown command "${command}". Try --help`);
 
   const ev = await evaluateFor(householdFrom(f), f.offline === true);
   console.log(f.json ? JSON.stringify(ev, null, 2) : report(ev));

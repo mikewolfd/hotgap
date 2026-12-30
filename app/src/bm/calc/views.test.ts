@@ -76,7 +76,7 @@ it("keeps the default citizen answer including summary labels and one offer unde
     expect(visible).not.toContain("Copy blank link");
     expect(visible).not.toContain("waiting lists");
     expect(visible.split(/\s+/).length, visible).toBeLessThanOrEqual(120);
-    if (unclaimed.length) expect(visible).toContain("Help you may not be getting");
+    if (unclaimed.length) expect(visible).toContain("Help you may qualify for");
     const detailsCount = html.match(/<details /g)?.length ?? 0;
     expect(detailsCount).toBeGreaterThanOrEqual(5);
     expect(detailsCount).toBeLessThanOrEqual(7);
@@ -89,7 +89,7 @@ it("keeps the default citizen answer including summary labels and one offer unde
   const ncHtml = renderCalculatorMain(ncNow);
   const ncVisible = fold(ncHtml);
   expect(ncVisible.split(/\s+/).length, ncVisible).toBeLessThanOrEqual(120);
-  expect(ncVisible).toContain("Help you may not be getting");
+  expect(ncVisible).toContain("Help you may qualify for");
   expect(ncVisible).toContain("Includes 1/12 of yearly tax credits");
   expect(ncHtml).toContain("−\u2060$");
   expect(ncHtml).toContain("(entry limit)");
@@ -322,7 +322,7 @@ it("uses only shipped classes and clean copy in all 51 states, disclosures, labe
     const today = renderCalculatorMain(example({ state }).facts);
     const visible = fold(today);
     expect(visible.split(/\s+/).length, state + " " + visible).toBeLessThanOrEqual(120);
-    expect(today).toContain("Help you may not be getting");
+    expect(today).toContain("Help you may qualify for");
     if (state === "NC" || state === "WV") expect(visible).toContain("entry limit");
     const { setup, facts } = example({ state }, { surface: "helper", pick: { kind: "pay", amount: 20.27 } });
     check(renderCalculatorMain(facts) + renderHandout(facts, setup) + renderCompareStrip(facts));

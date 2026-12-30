@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { describe, expect, it } from "vitest";
 import { evaluateCurve } from "./evaluate.js";
-import { flagsFromSearchParams, HOUSEHOLD_FLAGS, rawAnswersFromFlags, searchParamsFromFlags } from "./flags.js";
+import { flagsFromSearchParams, HOUSEHOLD_INPUT_FLAGS, rawAnswersFromFlags, searchParamsFromFlags } from "./flags.js";
 import { point } from "./testing.js";
 import { buildPEPayload } from "./translate.js";
 import { validateAnswers } from "./validate.js";
@@ -28,12 +28,23 @@ describe("rawAnswersFromFlags", () => {
 });
 
 describe("flags ⇄ URL query", () => {
-  it("shares all 40 flags with the CLI and forwards only enrollment to the engine", () => {
-    const names = Object.keys(HOUSEHOLD_FLAGS);
-    expect(names).toHaveLength(40);
+  it("shares spouse pay and hours across the CLI, URLs and API without using the first earner's hours", () => {
+    const args = ["--state", "DC", "--married", "--pay", "17", "--hours", "30", "--spouse-pay", "20",
+      "--spouse-unit", "hour", "--spouse-hours", "24", "--spouse-earnings", "9999"];
+    const { values } = parseArgs({ args, options: HOUSEHOLD_INPUT_FLAGS });
+    const flags = flagsFromSearchParams(searchParamsFromFlags(values));
+    expect(flags).toEqual(values);
+    expect(rawAnswersFromFlags(flags)).toMatchObject({ annualEarnings: 26520, spouseAnnualEarnings: 24960, spouseHoursPerWeek: 24 });
+    expect(rawAnswersFromFlags({ ...flags, "spouse-hours": undefined })).toMatchObject({ spouseAnnualEarnings: 41600, spouseHoursPerWeek: null });
+    expect(rawAnswersFromFlags({ ...flags, "spouse-unit": "month" }).spouseAnnualEarnings).toBe(240);
+    expect(validateAnswers(rawAnswersFromFlags({ ...flags, "spouse-unit": "day" }))).toMatchObject({ ok: false, detail: "spouseAnnualEarnings" });
+  });
+  it("shares all household flags with the CLI and forwards only enrollment and the stop override from page choices", () => {
+    const names = Object.keys(HOUSEHOLD_INPUT_FLAGS);
+    expect(names).toHaveLength(43);
     expect(names.filter(k => ["compare", "pin", "whatif", "household", "anon", "hide-unclaimed", "lang", "json", "help", "offline", "family", "raise", "view", "with"].includes(k))).toEqual([]);
     const args = ["--heavy-hours", "48", "--medicare-stop", "--continue-anyway", "--ccdf-enrolled"];
-    const { values } = parseArgs({ args, options: HOUSEHOLD_FLAGS });
+    const { values } = parseArgs({ args, options: HOUSEHOLD_INPUT_FLAGS });
     const q = searchParamsFromFlags(values);
     expect(q.toString()).toBe("heavy-hours=48&medicare-stop=1&continue-anyway=1&ccdf-enrolled=1");
     expect(flagsFromSearchParams(q)).toEqual(values);
@@ -64,6 +75,6 @@ describe("flags ⇄ URL query", () => {
   });
   it("ignores keys that are not household flags", () => {
     expect(flagsFromSearchParams(new URLSearchParams("state=CA&offline=1&utm_source=x"))).toEqual({ state: "CA" });
-    expect(Object.keys(HOUSEHOLD_FLAGS)).not.toContain("offline");
+    expect(Object.keys(HOUSEHOLD_INPUT_FLAGS)).not.toContain("offline");
   });
 });

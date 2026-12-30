@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answersFor, ARCHETYPES, archetypeById, CASH_PROGRAMS, PROGRAM_IDS, STATE_CODES, type CurvePoint, type TaxBreakdown } from "@hotgap/core";
-import { buildReceipt, evaluatedStateCurve, monthlyDelta, perMonth, type ReceiptModel } from "./index.js";
+import { buildReceipt, evaluatedStateCurve, interpolateReceipt, monthlyDelta, perMonth, type ReceiptModel } from "./index.js";
 
 function check(r: ReceiptModel, expected: number, tolerance: number) {
   const sum = r.lines.reduce((n, row) => n + row.annual, 0);
@@ -140,6 +140,24 @@ function point(r: Recording): CurvePoint {
 }
 
 describe("2.294.0 tax records", () => {
+  it("explains the premium charged at the displayed point and on both sides of a cutoff", () => {
+    const a = answersFor("CA", archetypeById("single-2"));
+    const base = point(recordings.find(r => r.state === "CA")!);
+    const free = buildReceipt({ ...base, medicalOOP: 0 }, a);
+    const adults = buildReceipt({ ...base, childPrograms: { chip: 4000 }, medicalOOP: 6300 }, a);
+    const family = buildReceipt(base, a);
+    const job = buildReceipt(base, { ...a, hasEmployerCoverage: true });
+    expect(free.medicalOopAssumption).toBe("none");
+    expect(adults.lines.find(l => l.id === "medicalOOP")?.monthly).toBe(-525);
+    expect(adults.medicalOopAssumption).toBe("marketplace_adult_only");
+    expect(family.medicalOopAssumption).toBe("marketplace_family");
+    expect(job.medicalOopAssumption).toBe("employer_plan");
+    expect(buildReceipt(base, { ...a, hasEmployerCoverage: true, hoursPerWeek: 18 }).medicalOopAssumption).toBe("marketplace_family");
+    expect(interpolateReceipt(free, adults, 0.2).medicalOopAssumption).toBe("marketplace_adult_only");
+    expect(interpolateReceipt(adults, family, 0.4, "near").medicalOopAssumption).toBe("marketplace_adult_only");
+    expect(interpolateReceipt(adults, family, 0.4, "far").medicalOopAssumption).toBe("marketplace_family");
+  });
+
   it.each(recordings)("reconciles $state including taxes and credits outside the federal return", r => {
     const a = answersFor(r.state, archetypeById("single-2"));
     const p = point(r);

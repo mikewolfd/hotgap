@@ -4,7 +4,6 @@ import { stateCoverage } from "./coverage.js";
 import type { StateCoverage, SummaryJson } from "./data.js";
 import { provideData } from "./data.js";
 import { message, type Coded, type MessageCode } from "./messages.js";
-import en from "./messages/en.json" with { type: "json" };
 import { STATE_CODES, STATE_NAMES } from "./states.js";
 import { validateAnswers } from "./validate.js";
 import { answersFor, archetypeById } from "./archetypes.js";
@@ -14,6 +13,7 @@ import { resolvePlace } from "./zip.js";
 
 const root = new URL("../", import.meta.url);
 const read = (rel: string) => JSON.parse(readFileSync(new URL(rel, root), "utf8"));
+const en = read("src/messages/en.json");
 provideData({ "state-defaults.json": read("data/state-defaults.json"), "smi.json": read("data/smi.json"), "reach.json": read("data/reach.json"), "zip3-state.json": read("data/zip3-state.json"), "county-names.json": read("data/county-names.json") });
 const summary = read("data/summary.json") as SummaryJson;
 

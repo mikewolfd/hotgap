@@ -17,6 +17,21 @@ const ev = evaluateCurve(a, { year: "2026", currentEarnings: 26000, points: pars
 afterEach(() => vi.restoreAllMocks());
 
 describe("CLI correction notices", () => {
+  it("accepts two schedules and tells the reader which pay changes and which belongs to the sample", async () => {
+    const engine = await vi.importActual<typeof import("./evaluate.js")>("./evaluate.js");
+    vi.mocked(evaluateOffline).mockImplementationOnce(engine.evaluateOffline);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(await main(["curve", "--state", "DC", "--married", "--kids", "3,7", "--pay", "17", "--hours", "32",
+      "--spouse-pay", "18.50", "--spouse-unit", "hour", "--spouse-hours", "16", "--offline"])).toBe(0);
+    expect(vi.mocked(evaluateOffline).mock.calls[0][0]).toMatchObject({
+      annualEarnings: 28288, hoursPerWeek: 32, spouseAnnualEarnings: 15392, spouseHoursPerWeek: 16,
+    });
+    const report = log.mock.calls[0][0];
+    expect(report).toContain("your pay $28,288/yr · spouse's pay $15,392/yr · combined pay $43,680/yr");
+    expect(report).toContain("sample household with $15,080/yr in spouse pay");
+    expect(report).not.toMatch(/\u2014|hotgap|\b(eligibility|portal|verify|compliance|case)\b/i);
+  });
+
   it("prints the MA approximation in the curve report and keeps JSON machine-readable", async () => {
     vi.mocked(evaluateOffline).mockReturnValue(ev);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});

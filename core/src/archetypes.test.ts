@@ -162,7 +162,7 @@ describe("answersFor", () => {
         spouseAnnualEarnings: FEDERAL_MIN_WAGE_FULL_TIME_ANNUAL,
         // The subsidy has an activity test as well as an income one, and
         // PolicyEngine reads it off weekly hours worked.
-        hoursPerWeek: 40,
+        spouseHoursPerWeek: 40,
         monthlyChildcare: bill,
         getsChildcareSubsidy: true,
       });
@@ -190,7 +190,8 @@ describe("answersFor", () => {
 
     // Dual-earner couple: care bill scales with the axis earner's hours while the spouse stays full-time (40h).
     const dual = answersFor("CA", archetypeById("married-dual-2"), 17_576);
-    expect(dual.hoursPerWeek).toBe(40);
+    expect(dual.hoursPerWeek).toBeCloseTo(20, 5);
+    expect(dual.spouseHoursPerWeek).toBe(40);
     expect(dual.monthlyChildcare).toBeCloseTo((full.monthlyChildcare ?? 0) / 2, 5);
   });
 });

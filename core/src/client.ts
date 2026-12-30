@@ -223,7 +223,9 @@ export function curveCacheKey(
   version: string | null = null,
   payload = buildPEPayload(answers),
 ): Promise<string> {
-  return sha256Hex(canonical({ host: new URL(peUrl()).host, modelVersion: version, answers, payload, policy, deriveHours, options }));
+  // The payload includes the entire earnings axis. Starting pay only selects a point on it.
+  const { annualEarnings: _start, ...household } = answers;
+  return sha256Hex(canonical({ host: new URL(peUrl()).host, modelVersion: version, answers: household, payload, policy, deriveHours, options }));
 }
 
 /** Household request with HotGap's sourced parameter corrections. */
@@ -543,7 +545,7 @@ export async function fetchCurve(answers: HouseholdAnswers, opts: FetchCurveOpti
   );
   if (key && opts.cache) {
     const hit = await opts.cache.get(key);
-    if (hit) return hit;
+    if (hit) return { ...hit, currentEarnings: answers.annualEarnings };
   }
   const partTime = requestOpts.deriveHours ? partTimePointsFor(answers, axis) : [];
   const fetchFullTime = (): Promise<{ points: CurvePoint[]; modelVersion: string | null }> => answers.ssdiMonthly > 0

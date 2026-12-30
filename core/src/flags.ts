@@ -3,13 +3,9 @@
 // --pay 30000 --unit year` and `/?zip=94110&kids=3,7&pay=30000&unit=year`
 // are the same household by construction. rawAnswersFromFlags turns either
 // into the object validateAnswers judges; nothing here validates.
-import { toAnnual, type PayUnit } from "./income.js";
+import { spouseAnnualFrom, toAnnual, type PayUnit } from "./income.js";
 
-/**
- * Every household flag, with its shape. A boolean flag is present-or-absent;
- * everything else arrives as its raw string. The CLI adds its own
- * (--offline, --json, --help) on top; a page adds none.
- */
+/** Original setup fields, also used to read retired nested `whatif` links. */
 export const HOUSEHOLD_FLAGS = {
   state: { type: "string" }, zip: { type: "string" }, county: { type: "string" },
   age: { type: "string" }, married: { type: "boolean" }, "spouse-age": { type: "string" },
@@ -33,11 +29,17 @@ export const HOUSEHOLD_FLAGS = {
   "ccdf-enrolled": { type: "boolean" },
 } as const;
 
-export type HouseholdFlagName = keyof typeof HOUSEHOLD_FLAGS;
+/** All CLI and calculator URL inputs. Booleans are present or absent, other values are raw strings. */
+export const HOUSEHOLD_INPUT_FLAGS = {
+  ...HOUSEHOLD_FLAGS,
+  "spouse-pay": { type: "string" }, "spouse-unit": { type: "string" }, "spouse-hours": { type: "string" },
+} as const;
+
+export type HouseholdFlagName = keyof typeof HOUSEHOLD_INPUT_FLAGS;
 
 /** A flag set: booleans present-or-absent, everything else its raw string. */
 export type HouseholdFlags = {
-  [K in HouseholdFlagName]?: (typeof HOUSEHOLD_FLAGS)[K]["type"] extends "boolean" ? boolean : string;
+  [K in HouseholdFlagName]?: (typeof HOUSEHOLD_INPUT_FLAGS)[K]["type"] extends "boolean" ? boolean : string;
 };
 
 const num = (v: string | undefined): number | undefined => (v === undefined || v === "" ? undefined : Number(v));
@@ -57,6 +59,10 @@ export function rawAnswersFromFlags(f: HouseholdFlags): Record<string, unknown> 
   const annualEarnings = f.pay !== undefined
     ? toAnnual({ amount: Number(f.pay), unit: (f.unit ?? "hour") as PayUnit, hoursPerWeek: num(f.hours) })
     : num(f.earnings);
+  const spouseHoursPerWeek = num(f["spouse-hours"]) ?? null;
+  const spouseAnnualEarnings = f["spouse-pay"]?.trim()
+    ? spouseAnnualFrom(f["spouse-pay"], (f["spouse-unit"] ?? "hour") as PayUnit, spouseHoursPerWeek)
+    : num(f["spouse-earnings"]) ?? 0;
   return {
     zip: f.zip,
     state: f.state?.toUpperCase(),
@@ -71,7 +77,8 @@ export function rawAnswersFromFlags(f: HouseholdFlags): Record<string, unknown> 
     monthlyRent: num(f.rent) ?? null,
     monthlyChildcare: num(f.childcare) ?? null,
     annualEarnings,
-    spouseAnnualEarnings: num(f["spouse-earnings"]) ?? 0,
+    spouseAnnualEarnings,
+    spouseHoursPerWeek,
     // --hours does double duty: it converts an hourly --pay above, and it is
     // also the household's own weekly hours, which PolicyEngine's
     // Massachusetts dependent-care deduction scales by.
@@ -107,7 +114,7 @@ export function rawAnswersFromFlags(f: HouseholdFlags): Record<string, unknown> 
  */
 export function flagsFromSearchParams(params: URLSearchParams): HouseholdFlags {
   const flags: Record<string, string | boolean> = {};
-  for (const [name, { type }] of Object.entries(HOUSEHOLD_FLAGS)) {
+  for (const [name, { type }] of Object.entries(HOUSEHOLD_INPUT_FLAGS)) {
     const value = params.get(name);
     if (value === null) continue;
     if (type === "boolean") {
@@ -122,7 +129,7 @@ export function flagsFromSearchParams(params: URLSearchParams): HouseholdFlags {
 /** The inverse: a false boolean or an empty string is left out, so the query carries only what was said. */
 export function searchParamsFromFlags(flags: HouseholdFlags): URLSearchParams {
   const params = new URLSearchParams();
-  for (const name of Object.keys(HOUSEHOLD_FLAGS) as HouseholdFlagName[]) {
+  for (const name of Object.keys(HOUSEHOLD_INPUT_FLAGS) as HouseholdFlagName[]) {
     const value = flags[name];
     if (value === true) params.set(name, "1");
     else if (typeof value === "string" && value !== "") params.set(name, value);

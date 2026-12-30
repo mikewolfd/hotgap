@@ -9,7 +9,7 @@ import { axisSpec } from "./translate.js";
 import { ESI_EMPLOYEE_CONTRIBUTION, fpl2025, MEDICARE_PART_B_ANNUAL } from "./policyYear.js";
 import { reachForArchetype } from "./reachLookup.js";
 import { stateDefaults } from "./stateDefaults.js";
-import { answersWith, point as pt, respond, type PointOver } from "./testing.js";
+import { answersWith, peBody, point as pt, respond, type PointOver } from "./testing.js";
 import type { CurvePoint, CurveResponse, HouseholdAnswers } from "./types.js";
 
 const fixture = readFileSync(new URL("../../fixtures/pe-ca-single-1kid-101.json", import.meta.url), "utf8");
@@ -113,6 +113,28 @@ describe("state premium assistance from the model", () => {
 });
 
 describe("unclaimed entitlements", () => {
+  it("starts both requests before either finishes and keeps the baseline when replies arrive out of order", async () => {
+    const a = answersWith({ state: "DC", getsSnap: false });
+    const releases: ((r: Response) => void)[] = [];
+    const pending = evaluateHousehold(a, {
+      fetchImpl: respond(() => new Promise<Response>(resolve => releases.push(resolve))), fallback: false,
+    });
+    expect(releases).toHaveLength(2);
+    releases[1](new Response(peBody(axisSpec(a), 500)));
+    releases[0](new Response(peBody(axisSpec(a))));
+    const result = await pending;
+    expect(result.curve.points[0].netIncome).toBe(20000);
+    expect(result.unclaimed).toEqual([]);
+  });
+
+  it("uses the same fallback policy if only the all-claimed request fails", async () => {
+    const a = answersWith({ state: "DC", getsSnap: false });
+    const fetchImpl: typeof fetch = async (_, init) => String(init?.body).includes("takes_up_snap_if_eligible")
+      ? new Response(peBody(axisSpec(a))) : new Response("offline", { status: 503 });
+    expect((await evaluateHousehold(a, { fetchImpl })).source).toBe("archetype");
+    await expect(evaluateHousehold(a, { fetchImpl, fallback: false })).rejects.toMatchObject({ status: 503 });
+  });
+
   it("asks for a second curve only when something is off, and reports what the off programs would pay at today's pay", async () => {
     let requests = 0;
     const axis = axisSpec(answers);

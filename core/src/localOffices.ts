@@ -9,6 +9,8 @@ interface Source {
 export interface StatePortal extends Source {
   agencyName: string;
   agencySourceUrl?: string;
+  phone?: string;
+  phoneLabel?: string;
   url: string;
 }
 
@@ -45,4 +47,23 @@ export function localOfficeFor(state: string, countyFips?: string | null): Local
   return office
     ? { ...result, countyVerified: true, countyOffice: office }
     : { ...result, countyVerified: false, countyOffice: null };
+}
+
+export type ResolvedLocalOffice = LocalOfficeResult & {
+  phone: string;
+  phoneLabel: string;
+  phoneSource: "county" | "state" | "211";
+};
+
+/** Keep the state website alongside the best available phone, even for a county contact. */
+export function resolveLocalOffice(state: string, countyFips?: string | null): ResolvedLocalOffice {
+  const office = localOfficeFor(state, countyFips);
+  const { countyOffice, statePortal } = office;
+  if (countyOffice?.phone) {
+    return { ...office, phone: countyOffice.phone, phoneLabel: countyOffice.name, phoneSource: "county" };
+  }
+  if (statePortal?.phone) {
+    return { ...office, phone: statePortal.phone, phoneLabel: statePortal.phoneLabel ?? statePortal.agencyName, phoneSource: "state" };
+  }
+  return { ...office, phone: office.fallback.phone, phoneLabel: "211 (free help finding local offices)", phoneSource: "211" };
 }

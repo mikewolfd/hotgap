@@ -1,11 +1,12 @@
-import { expect, it } from "vitest";
-import { bmT } from "../../lib/copy.js";
+import { expect, it, vi } from "vitest";
+import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import {
-  answersFor, ARCHETYPES, archetypeById, evaluateCurve, evaluateOffline, loadStateFile, loadSummary, STATE_CODES,
-  type CurvePoint, type HouseholdEvaluation, type UnclaimedBenefit,
+  answersFor, ARCHETYPES, archetypeById, evaluateCurve, evaluateOffline, loadStateFile, loadSummary, PROGRAM_IDS, STATE_CODES,
+  type CurvePoint, type HouseholdEvaluation, type HouseholdFlags, type UnclaimedBenefit,
 } from "@hotgap/core";
 import {
   buildStateProfileViewModel, buildStoryViewModel, buildVerdictFacts, civicProgramKey, emptySetup, evaluatedStateCurve,
+  canPreviewSpouseShift, formatWeeklyHoursAtWage, isExactSpouseMatch, projectDualEarnerEvaluation, weeklyHoursAtWage,
   parseCalcUrl, renderMessage, setupFromFlags, validateSetup, withChildCount, type BmMessage, type BmTranslator, type VerdictFacts,
 } from "./index.js";
 
@@ -62,6 +63,186 @@ function example(state = "CO", annual = 38000, id = "single-2") {
     "childcare-subsidy": a.getsChildcareSubsidy });
   return { evaluation: evaluateOffline(a)!, setup, surface: "citizen" as const };
 }
+
+// A known child care drop between $35k and $36k of the first earner's pay.
+// Vary tax and health costs too so a preview cannot pass by shifting just net income.
+function couple(flags: HouseholdFlags = {}) {
+  const setup = setupFromFlags({
+    state: "DC", married: true, pay: "17", hours: "32", kids: "3,7", "childcare-subsidy": true,
+    "spouse-pay": "18.50", "spouse-hours": "16", "heavy-hours": "46", ...flags,
+  });
+  const result = validateSetup(setup);
+  if (!result.ok) throw Error(JSON.stringify(result.errors));
+  const { answers } = result;
+  const points = Array.from({ length: 81 }, (_, i): CurvePoint => {
+    const earnings = i * 1000, tax = i * 100, medicalOOP = 6000 + i * 10, childcareBill = 30000 + i;
+    const programs = Object.fromEntries(PROGRAM_IDS.map(id => [id, 0])) as CurvePoint["programs"];
+    programs.childcare = i <= 35 ? 30000 : 0;
+    programs.snap = 1200;
+    programs.chip = 4000;
+    const gross = earnings + answers.spouseAnnualEarnings;
+    return {
+      earnings, marketIncome: gross, netIncome: gross + programs.childcare + 1200 + 2400 - tax - medicalOOP - childcareBill,
+      medicalOOP, childcareBill, programs, childPrograms: { chip: 4000 }, coverageGap: false,
+      otherBenefits: 0, stateCredits: 0, totalCtc: 2400,
+      taxes: { totalTaxBeforeCredits: tax, federalIncomeTax: tax, employeePayrollTax: 0, selfEmploymentTax: 0,
+        stateIncomeTax: 0, localAndOtherTax: 0, repaidAdvancePtc: 0, federalRefundableCredits: 2400,
+        stateRefundableCredits: 0, localRefundableCredits: 0 },
+    };
+  });
+  const evaluation = evaluateCurve(answers, { year: "2026", currentEarnings: answers.annualEarnings, points }, "live");
+  return { setup, evaluation, surface: "citizen" as const, t: bmT };
+}
+
+it("previews combined pay synchronously, shifts cutoffs, and keeps the original grid and each earner separate", () => {
+  const args = couple(), base = args.evaluation;
+  base.unclaimed = [{ program: "wic", annual: 1000 }];
+  const original = structuredClone(base);
+  const originalSpouse = 15392;
+  const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("A preview cannot request a curve"));
+  try {
+    expect(canPreviewSpouseShift(args.setup)).toBe(true);
+    expect(canPreviewSpouseShift({ ...args.setup, married: false })).toBe(false);
+    expect(canPreviewSpouseShift({ ...args.setup, spouseHoursPerWeek: 81 })).toBe(false);
+    expect(canPreviewSpouseShift({ ...args.setup, spouseHoursPerWeek: null })).toBe(false);
+    expect(canPreviewSpouseShift({ ...args.setup, spouseHoursPerWeek: 0, spousePayAmount: "0" })).toBe(true);
+    expect(canPreviewSpouseShift({ ...args.setup, spousePayAmount: "-5" })).toBe(false);
+    expect(isExactSpouseMatch(base, originalSpouse, 16)).toBe(true);
+    expect(isExactSpouseMatch(base, originalSpouse, 17)).toBe(false);
+    expect(isExactSpouseMatch(base, originalSpouse + 1, 16)).toBe(false);
+    expect(isExactSpouseMatch({ ...base, source: "archetype" }, originalSpouse, 16)).toBe(false);
+    expect(projectDualEarnerEvaluation(base, originalSpouse, 16)).toBe(base);
+    const changedHours = projectDualEarnerEvaluation(base, originalSpouse, 20);
+    expect(changedHours.curve.points).toBe(base.curve.points);
+    expect(changedHours.answers.spouseHoursPerWeek).toBe(20);
+    expect(isExactSpouseMatch(changedHours, originalSpouse, 20)).toBe(false);
+    const reset = projectDualEarnerEvaluation(base, 18.5 * 40 * 52, null);
+    expect(buildVerdictFacts({ ...args, evaluation: reset }).hours!.spousePayDisplay).toBe("40 hrs/wk at $18.50/hr (assumed hours)");
+    const higher = projectDualEarnerEvaluation(base, originalSpouse + 2000, 20);
+    expect(higher.answers).toMatchObject({ spouseAnnualEarnings: 17392, spouseHoursPerWeek: 20, hoursPerWeek: 32 });
+    expect(higher.curve.currentEarnings).toBe(base.curve.currentEarnings);
+    expect(higher.curve.points[32]).toEqual({ ...base.curve.points[34], earnings: 32000 });
+    expect(higher.curve.points[79]).toEqual({ ...base.curve.points[80], earnings: 79000 });
+    expect(higher.analysis.nextCliff?.startEarnings).toBe(33000);
+    expect(higher.escape.programEnds.childcare).toBe(33000);
+    expect(higher.unclaimed).toBeNull();
+    expect(isExactSpouseMatch(higher, 17392, 20)).toBe(false);
+    const f = buildVerdictFacts({ ...args, evaluation: higher });
+    expect(f.meta.spousePreview).toBe(true);
+    expect(f.nextDrop).toMatchObject({ fromAnnual: 33000, householdFromAnnual: 50392 });
+    expect(f.now.receipt.reconciliationErrorAnnual).toBeLessThan(0.01);
+    const lower = projectDualEarnerEvaluation(base, originalSpouse - 1500, 15);
+    expect(lower.curve.points[1]).toEqual({ ...base.curve.points[0], earnings: 1000 });
+    const p = lower.curve.points[30];
+    expect(p.netIncome).toBe((base.curve.points[28].netIncome + base.curve.points[29].netIncome) / 2);
+    expect(p).toMatchObject({ medicalOOP: 6285, childcareBill: 30028.5, earnings: 30000,
+      taxes: { totalTaxBeforeCredits: 2850 }, childPrograms: { chip: 4000 }, programs: { childcare: 30000 } });
+    expect(() => projectDualEarnerEvaluation(base, NaN, 21)).toThrow(RangeError);
+    expect(() => projectDualEarnerEvaluation(base, 1000, -1)).toThrow(RangeError);
+    expect(base).toEqual(original);
+    expect(network).not.toHaveBeenCalled();
+  } finally {
+    network.mockRestore();
+  }
+});
+
+it("shows individual hours and combined pay, with a real choice between the highest average and selected cash", async () => {
+  const args = couple();
+  const f = buildVerdictFacts(args);
+  const { hours, levers } = f;
+  expect(hours).toBe(f.weeks);
+  expect(hours).toMatchObject({ spouseHours: 16, spousePayDisplay: "16 hrs/wk at $18.50/hr",
+    spouseAnnual: 15392, householdCombinedAnnual: 43680 });
+  expect(renderMessage(hours!.headline, bmT)).toContain("Your hours (with your spouse at 16 hrs/wk at $18.50/hr)");
+  expect(renderMessage(hours!.headline, bmT)).toContain("combined household pay is $43,680/yr");
+  expect(levers).toMatchObject({ youWage: 17, youHours: 32, youPayUnit: "hour", married: true,
+    spouseWage: 18.5, spouseHours: 16, spousePayUnit: "hour", spouseAnnual: 15392, hasEmployerCoverage: false });
+  expect(levers.selected).toMatchObject({ hours: 32, wage: 17, spouseWage: 18.5, spouseHours: 16, householdAnnualPay: 43680,
+    monthlySpendableCash: f.now.receipt.keptEachMonthMonthly, monthlyCashOnly: f.now.receipt.spendableCashMonthly,
+    monthlyFoodAid: 100, monthlyAllIn: f.now.receipt.keptMonthly, annualTaxCredits: 2400 });
+  expect(levers.selected.monthlyCashOnly + 100 + 200).toBe(levers.selected.monthlyAllIn);
+  const maximum = Math.max(...hours!.points.map(p => p.keepsMonthly));
+  expect(levers.optimal).toMatchObject({ hours: 39, wage: 17, monthlyAllIn: maximum, monthlySpendableCash: maximum - 200,
+    monthlyCashOnly: maximum - 300, avoidsDrop: true, reason: bmT("levers.avoidsDrop"),
+    deltaVsCurrentMonthly: maximum - f.now.receipt.keptMonthly });
+  expect(f.office).toMatchObject({ phoneSource: "state", phone: "202-727-5355" });
+  expect(f.meta.medicalOopAssumption).toBe("marketplace_adult_only");
+  expect(f.now.receipt.medicalOopAssumption).toBe(f.meta.medicalOopAssumption);
+  const picked = buildVerdictFacts({ ...args, pick: { kind: "pay", amount: 21 } });
+  expect(picked.levers.selected).toMatchObject({ wage: 21, householdAnnualPay: 21 * 32 * 52 + 15392,
+    monthlyAllIn: picked.compared!.snapshot.receipt.keptMonthly });
+  expect(picked.levers.optimal!.wage).toBe(21);
+  const heavy = buildVerdictFacts({ ...args, pick: { kind: "heavy" }, overtime: true });
+  expect(heavy.levers.selected).toMatchObject({ hours: 46, householdAnnualPay: 17 * 49 * 52 + 15392 });
+  expect(heavy.hours!.householdCombinedAnnual).toBe(heavy.levers.selected.householdAnnualPay);
+  const legacy = buildVerdictFacts({ ...couple({ "spouse-pay": undefined, "spouse-hours": undefined, "spouse-earnings": "25000" }), surface: "helper" });
+  expect(legacy.hours).toMatchObject({ spouseHours: null, spousePayDisplay: "$25,000/yr" });
+  expect(renderMessage(legacy.hours!.headline, bmT)).toContain("The first earner's hours (with their spouse at $25,000/yr)");
+  const implicit = buildVerdictFacts(couple({ "spouse-hours": undefined }));
+  expect(implicit.hours!.spousePayDisplay).toContain("40 hrs/wk at $18.50/hr (assumed hours)");
+  const es = bind((await loadCatalog("es-US")).bm);
+  const translated = buildVerdictFacts({ ...args, locale: "es-US", t: es });
+  expect(renderMessage(translated.hours!.headline, es)).toContain("tu cónyuge, 16 h/semana a $18.50/h");
+  expect(translated.levers.optimal!.reason).toBe(es("levers.avoidsDrop"));
+});
+
+it("separates a couple's actual pay from the sample spouse used for offline benefit limits", () => {
+  const args = couple();
+  const evaluation = evaluateOffline(args.evaluation.answers)!;
+  const f = buildVerdictFacts({ ...args, evaluation });
+  const text = renderMessage(f.hours!.headline, bmT);
+  expect(text).toContain("combined household pay is $43,680/yr");
+  expect(text).toContain("sample household with $15,080/yr in spouse pay");
+  expect(f.drops[0].householdFromAnnual).toBe(f.drops[0].fromAnnual + 15080);
+  expect(isExactSpouseMatch(evaluation, 15392, 16)).toBe(false);
+});
+
+it("converts both sides of drops and known cutoffs into weekly hours, reversing overtime above 40", () => {
+  const f = buildVerdictFacts(couple());
+  const drop = f.drops[0];
+  expect(f.handout.dropsAhead[0]).toBe(drop);
+  expect(drop).toMatchObject({ fromAnnual: 35000, toAnnual: 36000, householdFromAnnual: 50392, householdToAnnual: 51392 });
+  expect(drop.weeklyHoursAtWage).toBeCloseTo(36000 / (52 * 17));
+  expect(drop.fromWeeklyHoursAtWage).toBeCloseTo(35000 / (52 * 17));
+  expect(formatWeeklyHoursAtWage(drop.fromWeeklyHoursAtWage, 17, bmT)).toBe("about 40 hrs/wk at $17/hr");
+  const care = f.programs.find(p => p.programId === "childcare")!;
+  expect(care.weeklyHoursAtWage).toBe(drop.fromWeeklyHoursAtWage);
+  expect(care.householdUntilAnnual).toBe(50392);
+  expect(f.programs.filter(p => p.lastsPastAxis).every(p => p.weeklyHoursAtWage === null)).toBe(true);
+  expect(weeklyHoursAtWage(17 * 52 * 55, 17, true)).toBe(50);
+  expect(weeklyHoursAtWage(35000, 0)).toBeNull();
+  expect(formatWeeklyHoursAtWage(null, 17)).toBeNull();
+  const salary = buildVerdictFacts(couple({ unit: "year", pay: "30000" }));
+  expect(salary.hours).toBeNull();
+  expect(salary.levers.optimal).toBeNull();
+  expect(salary.drops[0].weeklyHoursAtWage).toBeNull();
+  expect(salary.programs.every(p => p.weeklyHoursAtWage === null)).toBe(true);
+});
+
+it("matches coverage and food headings without giving coverage a dollar value, in both languages", async () => {
+  const args = example("DC", 12000);
+  args.evaluation.answers = { ...args.evaluation.answers, getsMedicaid: false, getsWic: false };
+  args.evaluation.unclaimed = [{ program: "medicaid", annual: 5900 }, { program: "wic", annual: 1200 }];
+  for (const locale of ["en", "es-US"] as const) {
+    const { bm } = await loadCatalog(locale);
+    const t = bind(bm);
+    const forbidden = /\u2014|hotgap|\b(eligibility|portal|verify|compliance|case)\b/i;
+    for (const section of [bm.setup, bm.hours, bm.levers, bm.verdict, bm.receipt, bm.unclaimed, bm.office]) {
+      expect(JSON.stringify(section)).not.toMatch(forbidden);
+    }
+    for (const surface of ["citizen", "helper"] as const) {
+      const f = buildVerdictFacts({ ...args, surface, locale, t });
+      const [coverage, food] = f.unclaimed;
+      const lead = locale === "en" ? (surface === "citizen" ? "Help you may qualify for" : "Help the household may qualify for")
+        : (surface === "citizen" ? "Ayuda para la que podrías calificar" : "Ayuda para la que el hogar podría calificar");
+      expect(renderMessage(coverage.title, t)).toBe(lead + ": " + coverage.displayName);
+      expect(coverage).toMatchObject({ monthlyAmount: 0, annualAmount: 0 });
+      expect(renderMessage(food.title, t)).toBe(lead + ": " + food.displayName + (locale === "en" ? " (about $100/mo)" : " (unos $100/mes)"));
+      expect(t("unclaimed.titleAnon", { program: food.displayName })).not.toContain("$");
+      expect(f.programs.filter(p => p.status === "could").every(p => p.weeklyHoursAtWage === null)).toBe(true);
+    }
+  }
+});
 
 it("prices both sides of a step at the same typed pay and interpolated exact tax, excluding the endpoints", () => {
   const args = example("CO", 54500);
@@ -387,7 +568,7 @@ it("translates whole messages with the exact catalog keys and arguments", () => 
   }
   check(buildVerdictFacts({ ...example("AL", 60000, "single-0"), locale: "es-US", t }));
   for (const key of ["verdict.nowAverage", "verdict.nowAverageSplit", "verdict.compareWithRefund", "verdict.compareEarned",
-    "verdict.nextDropAhead", "verdict.nowBesideDropCaveat", "unclaimed.title", "unclaimed.titleAnon",
+    "verdict.nextDropAhead", "verdict.nowBesideDropCaveat", "unclaimed.title", "unclaimed.titleCoverage",
     "profile.suppressedCell"]) expect(seen.has(key), key).toBe(true);
 });
 
