@@ -40,12 +40,14 @@ it("reports known IRS and USDA figures, isolates Colorado's child care observati
       expect(evidence).toContain("14,517");
       expect(evidence).toContain("20,099");
       expect(evidence).toContain("117,000,000");
-      expect(decisions.callout?.amountText).toBe("$117,000,000");
+      expect(participation.callout?.amountText).toBe("$117,000,000");
+      expect(decisions.callout).toBeUndefined();
       expect(decisions.rows.some(r => r.amountText === "$117,000,000")).toBe(false);
       expect(participation.rows[2].badgeText).toBe("Partly");
     } else {
       expect(evidence).not.toMatch(/14,517|20,099|117,000,000|Colorado|CCCAP|colorado\.gov/);
-      expect(decisions.callout).toBeNull();
+      expect(participation.callout).toBeNull();
+      expect(decisions.callout).toBeUndefined();
       expect(participation.rows[2].badgeText).toBe("Not yet");
     }
     expect(vm.reach).toEqual(data.reach.cells["single-2"]);

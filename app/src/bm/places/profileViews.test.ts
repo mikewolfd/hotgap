@@ -111,8 +111,8 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(participation).not.toContain("bm-chip--known");
   expect(participation).toContain("irs.gov");
   expect(participation).toContain("Child care assistance <span class=\"bm-chip bm-chip--unknown\">No state data yet");
+  expect(participation).toContain("Waitlist funding costs are not yet compiled");
   const cost = renderProfileCard(vm.questions[6]);
-  expect(cost).toContain("Waitlist funding costs are not yet compiled");
   expect(cost).not.toContain("places-missing");
   expect(participation + cost).not.toMatch(/20,099|14,517|117,000,000|117 million|colorado\.gov/i);
   expect(renderProfileMain(profile("AK", "married-3"), opts)).toContain("$230k");

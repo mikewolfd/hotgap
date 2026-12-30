@@ -144,7 +144,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   }
 
   function loading() {
-    main.replaceChildren(h("p", { class: "bm-caption places-loading", role: "status", "aria-live": "polite" }, bmT("errors.loading")));
+    main.replaceChildren(h("p", { class: "bm-caption places-loading", role: "status", "aria-live": "polite" }, bmT("places.loading")));
   }
 
   function failed(error: unknown) {

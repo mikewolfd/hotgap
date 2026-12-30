@@ -502,6 +502,9 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
   const risingToEdge = hi === points.length - 1 && best.hours === lastHours &&
     points[hi].keepsMonthly > points[lo].keepsMonthly &&
     points.slice(lo, hi + 1).every((p, idx, arr) => idx === 0 || p.keepsMonthly >= arr[idx - 1].keepsMonthly);
+  const nowIdx = Math.max(0, points.indexOf(nowPoint));
+  const hasDropAhead = points.slice(nowIdx + 1).some((p, i) => points[nowIdx + i].keepsMonthly - p.keepsMonthly >= 100);
+  const atCap = best.hours > 40 ? (best.hours === lastHours && !hasDropAhead ? "capClear" : "over40") : "normal";
   const params = { wage: rate(wage), best: money(best.keepsMonthly), bestHours: best.hours };
   const headline: BmMessage = avoidsDrop
     ? best.hours <= avoidsDrop.hours ? {
@@ -518,8 +521,12 @@ function weeks(grid: ReturnType<typeof samples>, wage: number, hours: number, ov
       fallback: `At ${params.wage}/hr, working ${avoidsDrop.hours} hours keeps about ${money(avoidsDrop.keepsMonthly)} a month without hitting the drop (reaching ${params.best} takes ${best.hours} hours a week).`,
     }
     : lo === hi || risingToEdge ? {
-    key: "hours.singleBestLead", params: { ...params, first: firstHours, last: lastHours },
-    fallback: `At ${params.wage}/hr, working ${best.hours} hours a week leaves the most from ${firstHours} to ${lastHours} hours: about ${params.best} a month.`,
+    key: "hours.singleBestLead", params: { ...params, first: firstHours, last: lastHours, atCap },
+    fallback: atCap === "capClear"
+      ? `At ${params.wage}/hr, take-home pay rises through ${lastHours} hours with no drop ahead (about ${params.best} a month at ${best.hours} hours).`
+      : atCap === "over40"
+      ? `At ${params.wage}/hr, the highest monthly average from ${firstHours} to ${lastHours} hours is about ${params.best} a month at ${best.hours} hours.`
+      : `At ${params.wage}/hr, working ${best.hours} hours a week leaves the most from ${firstHours} to ${lastHours} hours: about ${params.best} a month.`,
   } : {
     key: "hours.flatRangeLead", params: { ...params, from: fromHours, to: toHours, within: money(withinMonthly) },
     fallback: `At ${params.wage}/hr, working ${fromHours} to ${toHours} hours leaves about the same, within ${money(withinMonthly)} a month. The most is ${params.best}, at ${best.hours} hours.`,
@@ -783,14 +790,30 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       fallback: `With yearly tax credits counted in, ${subject} come out ${gain ? `about ${amount} a month ${gain > 0 ? "ahead" : "behind"}` : "about even"}.` };
     const cashDelta = compared.spendableCashDeltaMonthly, foodDelta = compared.foodAidDeltaMonthly;
     const showCashVsFood = Math.abs(cashDelta) >= 100 && Math.abs(foodDelta) >= 100 && Math.sign(cashDelta) !== Math.sign(foodDelta);
+    const careIdx = now.receipt.lines.findIndex(l => l.id === "childcare");
+    const careDropped = careIdx >= 0 && compared.snapshot.receipt.lines[careIdx].monthly < now.receipt.lines[careIdx].monthly - 50;
+    const change = compared.biggestNonPayChange;
+    const snapIdx = now.receipt.lines.findIndex(l => l.id === "snap");
+    const snapDelta = snapIdx >= 0 ? compared.snapshot.receipt.lines[snapIdx].monthly - now.receipt.lines[snapIdx].monthly : 0;
+    const snapDuplicatesFood = showCashVsFood && change?.params?.name !== undefined &&
+      snapDelta !== 0 && snapDelta === foodDelta && Math.abs(snapDelta) === Math.abs(foodDelta) &&
+      (now.receipt.lines[snapIdx]?.programId === "snap" &&
+        leadingChange(now.receipt, compared.snapshot.receipt, input.evaluation.answers.state, false, input.locale, t)?.id === "snap");
+    if (change && !snapDuplicatesFood && compared.isHeavy) additionalDetails.push({ key: "verdict.compareBiggestChange", params: { change: say(change) },
+      fallback: `The biggest monthly change besides pay: ${change.fallback}.` });
     if (showCashVsFood) {
+      const snapJump = cashDelta < 0 && foodDelta > 0 && careDropped;
       additionalDetails.push({
-        key: "verdict.cashVsFood",
-        params: {
-          cashDir: cashDelta > 0 ? "up" : "down", cash: money(Math.abs(cashDelta)),
-          foodDir: foodDelta > 0 ? "up" : "down", food: money(Math.abs(foodDelta)),
-        },
-        fallback: `Monthly cash for rent and bills goes ${cashDelta > 0 ? "up" : "down"} ${money(Math.abs(cashDelta))} while food aid goes ${foodDelta > 0 ? "up" : "down"} ${money(Math.abs(foodDelta))}.`,
+        key: snapJump ? "verdict.cashVsFoodSnapDeduction" : "verdict.cashVsFood",
+        params: snapJump
+          ? { cash: money(Math.abs(cashDelta)), food: money(Math.abs(foodDelta)) }
+          : {
+            cashDir: cashDelta > 0 ? "up" : "down", cash: money(Math.abs(cashDelta)),
+            foodDir: foodDelta > 0 ? "up" : "down", food: money(Math.abs(foodDelta)),
+          },
+        fallback: snapJump
+          ? `Monthly cash for rent and bills goes down ${money(Math.abs(cashDelta))} while food aid goes up ${money(Math.abs(foodDelta))} (higher out-of-pocket child care counts as a SNAP deduction).`
+          : `Monthly cash for rent and bills goes ${cashDelta > 0 ? "up" : "down"} ${money(Math.abs(cashDelta))} while food aid goes ${foodDelta > 0 ? "up" : "down"} ${money(Math.abs(foodDelta))}.`,
       });
     }
     const earned = compared.payDeltaMonthly;
@@ -810,14 +833,7 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
         fallback: `Assumes ${who === "self" ? "your" : "their"} child care bill stays fixed for extra hours; occasional heavy weeks reduce yearly tax credits less, though one heavy month can still cross a monthly reporting limit.`,
       });
     }
-    const change = compared.biggestNonPayChange;
-    const snapIdx = now.receipt.lines.findIndex(l => l.id === "snap");
-    const snapDelta = snapIdx >= 0 ? compared.snapshot.receipt.lines[snapIdx].monthly - now.receipt.lines[snapIdx].monthly : 0;
-    const snapDuplicatesFood = showCashVsFood && change?.params?.name !== undefined &&
-      snapDelta !== 0 && snapDelta === foodDelta && Math.abs(snapDelta) === Math.abs(foodDelta) &&
-      (now.receipt.lines[snapIdx]?.programId === "snap" &&
-        leadingChange(now.receipt, compared.snapshot.receipt, input.evaluation.answers.state, false, input.locale, t)?.id === "snap");
-    if (change && !snapDuplicatesFood) additionalDetails.push({ key: "verdict.compareBiggestChange", params: { change: say(change) },
+    if (change && !snapDuplicatesFood && !compared.isHeavy) additionalDetails.push({ key: "verdict.compareBiggestChange", params: { change: say(change) },
       fallback: `The biggest monthly change besides pay: ${change.fallback}.` });
   } else {
     detail = { key: "verdict.nowAverage", params: { average }, fallback: `All-in monthly average: ${average}.` };

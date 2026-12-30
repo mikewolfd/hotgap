@@ -350,7 +350,7 @@ it("translates whole messages with the exact catalog keys and arguments", () => 
     expect(vm.raise.title.key).toBe("places.raiseTitle");
     expect(vm.raise.detail.key).toBe("places.raiseDetail");
     expect(vm.provenance.citationText).not.toMatch(/⟦|\(CCDF\)/);
-    if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/child care help covers most of the bill/i);
+    if (!selectedCodes.length) expect(vm.finding.title.fallback).toMatch(/child care help covers over half the bill/i);
   }
   check(buildStateProfileViewModel({ curve: evaluatedStateCurve("DC", "single-3"), familyId: "single-3",
     rulesMeta: { date: "2026", version: null }, monthlyRent: 1800, t }));

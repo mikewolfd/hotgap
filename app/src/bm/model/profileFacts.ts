@@ -132,7 +132,7 @@ const questions = [
   ["how_help_ends", "ends", "How does the help end?"],
   ["who_actually_gets_it", "reach", "Who actually gets it?"],
   ["how_many_families_touched", "affected", "How many families does this touch?"],
-  ["who_can_change_and_cost", "who", "Who can change it, and what would it cost?"],
+  ["who_can_change_and_cost", "who", "Who sets these rules?"],
 ] as const;
 
 function card(index: number, status: EvidenceStatus, rows: ProfileBarRow[], details: Partial<ProfileQuestionCard> = {}): ProfileQuestionCard {
@@ -182,13 +182,20 @@ function participation(code: string, empirical: StateEmpiricalRecord | null, t?:
       ?? `${count(care.childrenServed)} children served out of ${count(care.incomeEligibleChildren)} meeting the income test` : "");
   if (co?.ccdfWaitlist.value != null) rows.push(textRow(t?.("profile.waiting") ?? "Children waiting or affected by a freeze",
     count(co.ccdfWaitlist.value), co.ccdfWaitlist.vintage ?? undefined));
+  const cost = co?.ccdfWaitlistCost;
+  const callout: ProfileCallout | null = cost?.value != null ? {
+    title: { key: "profile.waitlistCostTitle", fallback: "Reported cost to clear existing child care waitlist" },
+    label: t?.("profile.cost") ?? "Estimated cost to serve children waiting or affected by a freeze",
+    amountText: money(cost.value),
+    sublabel: cost.vintage ?? undefined,
+  } : null;
   const notes: BmMessage[] = [];
   if (snap?.value === 100) notes.push({ key: "profile.snapCapNote",
     fallback: "USDA caps SNAP participation estimates at 100%, so 100% does not mean every qualifying person is enrolled." });
   if (care?.value != null && care.status !== "not_yet") notes.push({ key: "profile.ccdfDenomNote",
     fallback: "Child care share divides children served by all children meeting the income limit, including families who do not need paid care." });
   return card(4, rows.some(row => row.status && row.status !== "not_yet") ? "partial" : "not_yet", rows, {
-    notes, missingNotes, citations: sources(empirical?.eitcParticipation, snap, care, co?.ccdfWaitlist),
+    callout, notes, missingNotes, citations: sources(empirical?.eitcParticipation, snap, care, co?.ccdfWaitlist, cost),
   });
 }
 
@@ -281,7 +288,7 @@ function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: B
   };
 }
 
-function decisions(curve: EvaluatedStateCurve, empirical: StateEmpiricalRecord | null, t?: BmTranslator): ProfileQuestionCard {
+function decisions(curve: EvaluatedStateCurve, _empirical: StateEmpiricalRecord | null, t?: BmTranslator): ProfileQuestionCard {
   const { points, code } = curve;
   const rows: ProfileBarRow[] = [];
   function add(label: string, who: string, has: (p: CurvePoint) => boolean) {
@@ -304,14 +311,7 @@ function decisions(curve: EvaluatedStateCurve, empirical: StateEmpiricalRecord |
       : (t?.(isDc ? "profile.dcFederal" : "profile.federal") ?? (isDc ? "District and federal rules" : "State and federal rules"));
     add(label, who, has);
   }
-  const cost = code === "CO" ? empirical?.ccdfWaitlistCost : null;
-  const callout: ProfileCallout | null = cost?.value != null ? {
-    title: { key: "profile.waitlistCostTitle", fallback: "Reported cost to clear existing child care waitlist" },
-    label: t?.("profile.cost") ?? "Estimated cost to serve children waiting or affected by a freeze",
-    amountText: money(cost.value),
-    sublabel: cost.vintage ?? undefined,
-  } : null;
-  return card(6, "partial", rows, { callout, citations: sources(cost),
+  return card(6, "partial", rows, {
     missingNotes: [missing(isDc ? "dcCostGap" : "costGap", isDc
       ? "Estimating the fiscal cost of changing these cutoffs across the District is outside this model."
       : "Estimating the fiscal cost of changing these cutoffs statewide is outside this model.")] });
@@ -369,8 +369,8 @@ export function buildStateProfileViewModel(input: {
   const startingPay = nearPovertyLine ? "Near the poverty line" : `At ${money(lineAnnual)} a year`;
   const start = (nearPovertyLine ? t?.("profile.near") : t?.("profile.at", { pay: money(lineAnnual) })) ?? startingPay;
   const careBillIncrease = monthlyDelta(lo.childcareBill ?? 0, hi.childcareBill ?? 0);
-  const careHelpIncrease = Math.max(0, monthlyDelta(lo.programs.childcare ?? 0, hi.programs.childcare ?? 0));
-  const netCareIncrease = Math.max(0, careBillIncrease - careHelpIncrease);
+  const careHelpDelta = monthlyDelta(lo.programs.childcare ?? 0, hi.programs.childcare ?? 0);
+  const netCareIncrease = Math.max(0, careBillIncrease - Math.max(0, careHelpDelta));
   const lead: StateProfileViewModel["lead"] = {
     kind,
     title: main ? { key: "profile.dropLead", params: { state: name, pay: money(main.toAnnual), loss: money(main.lossMonthly), who },
@@ -384,10 +384,13 @@ export function buildStateProfileViewModel(input: {
     why: main?.causeMessage ?? (share === null ? noComparison : { key: "profile.perDollar",
       params: { dir: share < 0 ? "loss" : "gain", amount: formatOfADollar(Math.abs(share)), who },
       fallback: `For each extra dollar of pay, ${theWhoWord} ${share < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(share))}.` }),
-    careHoursNote: !main && share !== null && netCareIncrease >= 100 ? {
-      key: "profile.heroCareHoursNote", params: { amount: money(netCareIncrease) },
-      fallback: `Includes ${money(netCareIncrease)}/mo more in out-of-pocket child care as modeled hours rise from part-time to full-time.`,
-    } : null,
+    careHoursNote: !main && share !== null && netCareIncrease >= 100
+      ? (careHelpDelta < 0
+        ? { key: "profile.heroCareHoursGrossNote", params: { amount: money(careBillIncrease) },
+          fallback: `Includes ${money(careBillIncrease)}/mo more in child care costs as modeled hours rise from part-time to full-time.` }
+        : { key: "profile.heroCareHoursNote", params: { amount: money(netCareIncrease) },
+          fallback: `Includes ${money(netCareIncrease)}/mo more in out-of-pocket child care as modeled hours rise from part-time to full-time.` })
+      : null,
   };
   const samples = [...new Set([lo, at(Math.max(points[0].earnings, 1.5 * fplAnnual - spousePay)), hi])];
   const high = Math.max(1, monthlyRent, ...samples.map(kept));
@@ -397,12 +400,12 @@ export function buildStateProfileViewModel(input: {
   if (afterRent >= 0 && foodAtLo > 0 && creditsAtLo > 0) {
     enoughNotes.push({
       key: "profile.leftBreakdown", params: { food: money(foodAtLo), credits: money(creditsAtLo) },
-      fallback: `Includes ${money(foodAtLo)} in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.`,
+      fallback: `Includes ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly refundable tax credits.`,
     });
   } else if (afterRent >= 0 && foodAtLo > 0) {
     enoughNotes.push({
       key: "profile.leftBreakdownFood", params: { food: money(foodAtLo) },
-      fallback: `Includes ${money(foodAtLo)} in restricted food aid.`,
+      fallback: `Includes ${money(foodAtLo)}/mo in restricted food aid.`,
     });
   } else if (afterRent >= 0 && creditsAtLo > 0) {
     enoughNotes.push({
@@ -418,9 +421,16 @@ export function buildStateProfileViewModel(input: {
     else if (keptNow < monthlyRent) segments.push([100 * keptNow / high, 100 * monthlyRent / high, "drop"]);
     return { label: money(p.earnings), amountText: money(kept(p) - monthlyRent), segments };
   }), {
-    answer: { key: afterRent >= 0 ? "profile.left" : "profile.short", params: { start, amount: money(Math.abs(afterRent)), who },
-      fallback: afterRent >= 0 ? `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent.`
-      : `${startingPay}, ${theWhoWord} falls ${money(-afterRent)} short of rent each month.` },
+    answer: !hasKids
+      ? { key: afterRent >= 0 ? "profile.left2Br" : "profile.short2Br", params: { start, amount: money(Math.abs(afterRent)) },
+        fallback: afterRent >= 0 ? `${startingPay}, this household has ${money(afterRent)} left each month after typical 2-bedroom rent.`
+        : `${startingPay}, this household falls ${money(-afterRent)} short of typical 2-bedroom rent each month.` }
+      : afterRent >= 0 && (foodAtLo > 0 || creditsAtLo > 0)
+      ? { key: "profile.leftAllIn", params: { start, amount: money(afterRent), who },
+        fallback: `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent (including food aid and 1/12 of yearly tax credits).` }
+      : { key: afterRent >= 0 ? "profile.left" : "profile.short", params: { start, amount: money(Math.abs(afterRent)), who },
+        fallback: afterRent >= 0 ? `${startingPay}, ${theWhoWord} has ${money(afterRent)} left each month after rent.`
+        : `${startingPay}, ${theWhoWord} falls ${money(-afterRent)} short of rent each month.` },
     notes: enoughNotes,
     missingNotes: [missing(hasKids ? "budget" : "budgetNoCare", hasKids
       ? "Includes pay, child care help, food aid, cash help, and 1/12 of annual refundable tax credits, minus taxes, premiums, child care, and rent. Groceries beyond food aid, transit, utilities, and other bills come out of what's left."

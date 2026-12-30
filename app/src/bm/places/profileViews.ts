@@ -10,25 +10,37 @@ import { familyLabel, hasCare, modelGap, payAxis, renderTakeAway, renderViewTabs
 const chips = { known: "bm-chip--known", partial: "bm-chip--partial", not_yet: "bm-chip--unknown" };
 
 // Only surface exception badges (Not yet / Sample too small) so status pills never read as answers to question headlines.
-function chip(status: ProfileQuestionCard["status"], t: BmTranslator, badgeKey?: ProfileQuestionCard["badgeKey"]): string {
+function chip(status: ProfileQuestionCard["status"], t: BmTranslator, badgeKey?: ProfileQuestionCard["badgeKey"], isDc = false): string {
   if (status !== "not_yet") return "";
-  const key = badgeKey ?? "notYet";
+  const key = badgeKey ?? (isDc ? "notYetDc" : "notYet");
   return `<span class="bm-chip ${chips[status]}">${esc(t("profile.badges." + key))}</span>`;
 }
 
 const formatVintage = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) ? dayWords(text) : reachWord(text);
 
-function bars(rows: readonly ProfileBarRow[], t: BmTranslator): string {
+function bars(rows: readonly ProfileBarRow[], t: BmTranslator, isDc = false): string {
   if (!rows.length) return "";
   return `<div class="places-bars">${each(rows, row => {
     const segments = each(row.segments, ([start, end, tone]) =>
       `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--places-tone-${tone})"></span>`);
-    const badge = row.status ? chip(row.status, t) : "";
+    const badge = row.status ? chip(row.status, t, undefined, isDc) : "";
     const sublabel = row.sublabel ? formatVintage(row.sublabel) : "";
     return `<div class="places-bar-row${when(row.strong, " places-bar-row--strong")}">
       <span>${esc(row.label)} ${badge}${when(sublabel, `<small>${esc(sublabel)}</small>`)}</span>
       <span aria-hidden="true"${when(segments, ' class="places-bar-track"')}>${segments}</span>
       <span class="places-bar-amount">${row.status === "not_yet" ? "" : esc(row.amountText)}</span></div>`;
+  })}</div>`;
+}
+
+function coverageBars(rows: readonly ProfileBarRow[]): string {
+  if (!rows.length) return "";
+  return `<div class="places-coverage-bars">${each(rows, row => {
+    const segments = each(row.segments, ([start, end, tone]) =>
+      `<span class="places-bar-seg" style="left:${start}%;width:${end - start}%;background:var(--places-tone-${tone})"></span>`);
+    return `<div class="places-coverage-row">
+      <div class="places-coverage-head"><span>${esc(row.label)}${when(row.sublabel, ` <small>${esc(row.sublabel ?? "")}</small>`)}</span>
+        <span class="places-bar-amount">${esc(row.amountText)}</span></div>
+      <span aria-hidden="true" class="places-bar-track">${segments}</span></div>`;
   })}</div>`;
 }
 
@@ -38,7 +50,10 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
   const kept = moneyScale(keptSeries.map(p => p.monthly));
   const path = linePath(keptSeries.map(p => [x(p.annualPay), kept.yOf(p.monthly)]));
   const band = `<rect x="${x(lineAnnual)}%" y="0" width="${+(x(twiceAnnual) - x(lineAnnual)).toFixed(2)}%" height="300" fill="var(--bm-warn-fill)"></rect>`;
-  const items = each(marks, mark => `<li><span class="places-mark">${mark.index}</span> ${esc(money(mark.toAnnual))} · ${esc(mark.causeText)} · ${esc(t("drops.netMonthly", { amount: signedMoney(-mark.lossMonthly) }))}</li>`);
+  const items = each(marks, mark => {
+    const cause = mark.causeText.replace(/ a month$/i, "/mo").replace(/ al mes$/i, "/mes");
+    return `<li><span class="places-mark">${mark.index}</span> ${esc(money(mark.toAnnual))} · ${esc(cause)} <span class="places-mark-net">· ${esc(t("drops.netMonthly", { amount: signedMoney(-mark.lossMonthly) }))}</span></li>`;
+  });
   const tierX = [-Infinity, -Infinity, -Infinity];
   const pins = each(marks, mark => {
     const mx = x(mark.toAnnual);
@@ -81,8 +96,8 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
       ${plotSvg(t("profile.stackAt", { pay: money(lineAnnual), amounts: listOf(amounts) }), stack)}</div>
     ${payAxis(axisTop, t)}
     <h3 class="bm-card__title">${esc(t("profile.health"))}</h3>
-    ${coverage.length ? bars(coverage, t) : `<p>${esc(t("programs.notCovered"))}</p>`}
-    <p class="bm-caption">${esc(t("profile.coverageNote"))} ${esc(rulesLine(vm.provenance, t))}</p>
+    ${coverage.length ? coverageBars(coverage) : `<p>${esc(t("programs.notCovered"))}</p>`}
+    <p class="bm-caption">${esc(t(vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids"))} ${esc(rulesLine(vm.provenance, t))}</p>
   </figure>`;
 }
 
@@ -104,7 +119,7 @@ function sources(card: ProfileQuestionCard): string {
     grouped.set(key, existing);
   }
   const items = [...grouped.values()].map(({ label, href, vintages }) => {
-    const suffix = vintages.length ? ` (${esc(vintages.join(", "))})` : "";
+    const suffix = vintages.length ? ` (${esc(vintages.join("; "))})` : "";
     const link = href ? `<a href="${esc(href)}" rel="noreferrer">${esc(label)}${suffix}</a>` : esc(label) + suffix;
     return `<li>${link}</li>`;
   });
@@ -126,11 +141,11 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   const citations = sources(card);
   const stamp = vm && !empiricalOnly ? `${vm.stateName} · ${familyLabel(vm.familyId, t)} · ${rulesLine(vm.provenance, t)}` : "";
   const notes = each(card.notes, n => `<p class="bm-caption">${esc(renderMessage(n, t))}</p>`);
+  const isDc = vm?.code === "DC";
   const missing = card.missingNotes.map(n => renderMessage(n, t))
     .filter(note => !rows.some(r => r.status === "not_yet" && r.label === note));
-  // The only observed cost in this card carries its own source. Program limits alone do not establish a cost.
-  if (isDecisions && !card.citations.length) missing.push(t("profile.waitCost"));
-  const missingText = card.id === "who_actually_gets_it" ? listOf(missing) : missing.join(" ");
+  const waitMissing = card.id === "who_actually_gets_it" && !card.callout && card.status !== "not_yet" ? t("profile.waitCost") : "";
+  const missingText = [card.id === "who_actually_gets_it" ? listOf(missing) : missing.join(" "), waitMissing].filter(Boolean).join(" ");
   const gaps = missingText ? `<p class="bm-caption">${esc(missingText)}</p>` : "";
   const callout = card.callout ? `<div class="places-callout"><p class="places-callout__title">${esc(renderMessage(card.callout.title, t))}</p>
     <p class="places-callout__figure">${esc(card.callout.amountText)}</p>
@@ -142,11 +157,11 @@ export function renderProfileCard(card: ProfileQuestionCard, t: BmTranslator = b
   const rent = vm && card.id === "enough_to_live_on"
     ? `<p class="bm-caption">${esc(t(rentKey, { rent: money(vm.monthlyRent) }))}</p>` : "";
   const figure = isReach && rows.length ? `<p class="bm-profile-card__figure">${esc(rows[0].amountText)}</p><p>${esc(rows[0].label)}</p>` : "";
-  const title = isDecisions && !card.callout ? t("profile.questions.whoNoCost") : renderMessage(card.question, t);
-  const body = isDecisions && !unknown ? decisions(card, title, t) : bars(isReach ? rows.slice(1) : rows, t);
+  const title = renderMessage(card.question, t);
+  const body = isDecisions && !unknown ? decisions(card, title, t) : bars(isReach ? rows.slice(1) : rows, t, isDc);
   const footContent = `${citations}${stamp ? `<p>${esc(stamp)}</p>` : citations || empiricalOnly ? "" : "PolicyEngine US"}`;
   return `<section class="bm-card bm-profile-card${when(card.wide, " places-profile-card--wide")}${when(unknown, " places-profile-card--unknown")}" data-question="${esc(card.id)}">
-    <header class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>${chip(card.status, t, card.badgeKey)}</header>
+    <header class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>${chip(card.status, t, card.badgeKey, isDc)}</header>
     <div class="bm-card__body">${figure}${card.answer ? `<p class="places-profile-answer">${esc(renderMessage(card.answer, t))}</p>` : ""}
       ${body}${callout}${rent}${notes}${gaps}${card.whyNamed ? `<p class="places-why">${esc(renderMessage(card.whyNamed, t))}</p>` : ""}</div>
     ${when(footContent, `<footer class="bm-card__footnote bm-caption">${footContent}</footer>`)}

@@ -238,7 +238,7 @@
         "windowStarts": "change",
         "triggerSummary": "During the 12-month CCCAP eligibility period, report and verify income changes in writing within 10 calendar days if household income exceeds 85% of state median income.",
         "stateNote": "Ask your county about separate reporting rules if you stop working or attending training.",
-        "verbatimQuestion": "What is my family’s income limit in dollars, and where do I send written proof within 10 days?",
+        "verbatimQuestion": "What is my family's 85% state median income limit in dollars, and do I need to report this raise before my 12-month renewal?",
         "citation": "8 CCR 1403-1, §§ 3.111(H), 3.112(C) and 3.113",
         "sourceUrl": "https://www.coloradosos.gov/CCR/GenerateRulePdf.do?fileName=8+CCR+1403-1&ruleVersionId=12658#page=55",
         "verifiedOn": "2026-12-29"

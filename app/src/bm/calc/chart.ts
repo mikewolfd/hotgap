@@ -49,9 +49,18 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
       ? `${thousands(next.fromAnnual)}–${thousands(next.toAnnual)}/${t("setup.units.year")}`
       : `${thousands(next.toAnnual)}/${t("setup.units.year")}`;
     const line1 = cause ? `${atPay}: ${cause}` : atPay;
+    const followCandidates = !compact
+      ? drops.filter(d => d.fromAnnual >= next.toAnnual && d.toAnnual > next.toAnnual && d.toAnnual <= next.toAnnual + 5000 && d.lossPerMonth >= 200)
+      : [];
+    const follow = followCandidates.length
+      ? followCandidates.reduce((a, b) => b.lossPerMonth > a.lossPerMonth ? b : a)
+      : undefined;
+    const followText = follow
+      ? " " + t("drops.followOn", { name: follow.primaryLabel, pay: thousands(follow.toAnnual), loss: signedMoney(-follow.lossPerMonth) })
+      : "";
     label = `<div class="bm-chart__drop-labels" aria-hidden="true">
       <p class="bm-chart__drop-label${when(at > 58, " bm-chart__drop-label--before")}" style="--x:${at}">
-        ${esc(line1)}${when(showNet, "<br> ")}${when(showNet, esc(t("drops.netMonthly", { amount: signedMoney(-next.lossPerMonth) })))}
+        ${esc(line1)}${when(showNet, "<br> ")}${when(showNet, esc(t("drops.netMonthly", { amount: signedMoney(-next.lossPerMonth) }) + followText))}
       </p></div>`;
   }
 

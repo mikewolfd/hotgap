@@ -185,17 +185,23 @@ export function renderStateMap(vm: StoryViewModel, opts: { activeTileCode?: stri
   const active = series.has(activeTileCode) ? activeTileCode : vm.allStates[0].code;
   const title = t("places.findStateTitle");
   const care = hasCare(vm.familyId);
+  const gapCodes = care
+    ? new Set(vm.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code))
+    : new Set<string>();
   const tiles = each(vm.allStates, s => {
     const [row, col] = TILES[s.code], { shares, value, scaleTop } = series.get(s.code)!;
     const label = care ? t("places.tileCare", { state: s.name, ending: ending(s, t) })
       : t("places.tileMonthly", { state: s.name, amount: value, pay: money(STORY_COMPARE_PAY) });
-    return `<button class="bm-map__tile" type="button" data-state="${esc(s.code)}" aria-label="${esc(s.code)} ${esc(value)}, ${esc(label)}" tabindex="${s.code === active ? 0 : -1}" style="--row:${row};--column:${col}">${esc(s.code)}${helpShape(s, shares, scaleTop)}<span class="bm-map__value">${esc(value)}</span></button>`;
+    const displayCode = gapCodes.has(s.code) ? s.code + "*" : s.code;
+    return `<button class="bm-map__tile" type="button" data-state="${esc(s.code)}" aria-label="${esc(s.code)} ${esc(value)}, ${esc(label)}" tabindex="${s.code === active ? 0 : -1}" style="--row:${row};--column:${col}">${esc(displayCode)}${helpShape(s, shares, scaleTop)}<span class="bm-map__value">${esc(value)}</span></button>`;
   });
+  const howToRead = t("places.howToRead") + (vm.nationalCounts.cutOffSoonerCount > 0 ? " " + t("places.howToReadNewLimit") : "");
+  const gapNote = gapCodes.size ? " " + t("places.entryGapFootnote") : "";
   return `<figure class="bm-card"><figcaption class="bm-card__header"><h2 class="bm-card__title">${esc(title)}</h2>
     <p class="bm-card__note">${esc(mapNote(vm, t))}</p></figcaption>
-    <div class="bm-card__body">${when(care, `<p class="places-map-key">${esc(t("places.howToRead"))}</p>`)}
+    <div class="bm-card__body">${when(care, `<p class="places-map-key">${esc(howToRead)}</p>`)}
     <div class="bm-frame"><div class="bm-map" id="map" role="group" aria-label="${esc(title)}">${tiles}</div></div>
-    <p class="bm-caption">${esc(t("places.mapCaption"))} ${esc(rulesLine(vm.provenance, t))}</p></div></figure>`;
+    <p class="bm-caption">${esc(t("places.mapCaption"))}${esc(gapNote)} ${esc(rulesLine(vm.provenance, t))}</p></div></figure>`;
 }
 
 export function renderAnchorWays(vm: StoryViewModel, t: BmTranslator = bmT): string {
@@ -213,9 +219,10 @@ export function renderAnchorWays(vm: StoryViewModel, t: BmTranslator = bmT): str
 
 export function renderWhatToKnow(vm: StoryViewModel, t: BmTranslator = bmT): string {
   const n = vm.nationalCounts;
+  const denom = n.entryGapCount > 0 ? n.modeledJurisdictions : n.totalJurisdictions;
   return card(t("places.whatToKnowTitle"), `<div class="bm-card__body">
-    <p><strong>${esc(t("places.bigDrop"))}</strong> ${esc(t("places.dropCount", { count: n.over1000DropCount, total: n.totalJurisdictions }))}</p>
-    ${when(hasCare(vm.familyId), `<p>${esc(t("places.careCount", { count: n.biggestDropFromCare }))}</p>`)}
+    <p><strong>${esc(t("places.bigDrop"))}</strong> ${esc(t("places.dropCount", { count: n.over1000DropCount, total: denom }))}</p>
+    ${when(hasCare(vm.familyId), `<p>${esc(t("places.careCount", { count: n.biggestDropFromCare, total: denom }))}</p>`)}
     <p>${esc(assumptions(vm.familyId, undefined, t))}</p>${when(hasCare(vm.familyId), modelGap(vm.allStates, t))}
   </div>`);
 }

@@ -39,16 +39,20 @@ function publicAddress(vm: StoryViewModel, site = vm.provenance.canonicalHref): 
 
 function mapPicture(vm: StoryViewModel, top: number) {
   const series = mapSeries(vm);
+  const gapCodes = hasCare(vm.familyId)
+    ? new Set(vm.allStates.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code))
+    : new Set<string>();
   const shapes = each(vm.allStates, s => {
     const [row, col] = TILES[s.code];
     const x = 74 + (col - 1) * 88, y = top + (row - 1) * 112;
     const { value, shares, scaleTop } = series.get(s.code)!;
     const limit = s.help.cutOffSoonerAnnual;
     const mark = limit === null || limit > scaleTop ? "" : `<rect x="${x + 5 + onScale(limit, scaleTop) * 0.72}" y="${y + 34}" width="2" height="40" fill="var(--bm-card)"/>`;
+    const codeLabel = gapCodes.has(s.code) ? s.code + "*" : s.code;
     return `<rect x="${x}" y="${y}" width="84" height="108" rx="6" fill="var(--bm-card)" stroke="var(--bm-line)" stroke-width="2"/>
       <rect x="${x + 6}" y="${y + 34}" width="72" height="40" fill="var(--bm-fill)"/>
       <path d="${helpPath(shares, x + 6, y + 34, 72, 40)}" fill="var(--bm-bar)"/>${mark}
-      ${text(x + 42, y + 27, 25, s.code, "middle", "ink", 700)}${text(x + 42, y + 99, 21, value, "middle")}`;
+      ${text(x + 42, y + 27, 25, codeLabel, "middle", "ink", 700)}${text(x + 42, y + 99, 21, value, "middle")}`;
   });
   return { shapes, bottom: top + 8 * 112 };
 }
@@ -116,9 +120,10 @@ export function buildShareSvg(vm: StoryViewModel, opts: BuildShareSvgOptions = {
   const rules = rulesLine(vm.provenance, t);
   const about = [family, country ? t("places.counties") : listOf(states.map(s => s.where)),
     map ? mapNote(vm, t) : vm.mode === "pair" ? t("places.lines", { first: states[0].name, second: states[1].name }) : ""].filter(Boolean).join(" · ");
-  const notes = [map && hasCare(vm.familyId) ? t("places.howToRead") : t("method.kept"),
+  const howToRead = t("places.howToRead") + (vm.nationalCounts.cutOffSoonerCount > 0 ? " " + t("places.howToReadNewLimit") : "");
+  const notes = [map && hasCare(vm.familyId) ? howToRead : t("method.kept"),
     assumptions(vm.familyId, country || states.length > 1 ? undefined : states[0].ccdfModelStatus, t),
-    hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && (raise ? "*" : "") + t(gaps.length > 1 ? "programs.ccdfModelGapMulti" : "programs.ccdfModelGap", { state: listOf(gaps) }),
+    hasCare(vm.familyId) && t("method.careLimit"), gaps.length > 0 && hasCare(vm.familyId) && (map || raise ? "*" : "") + t(gaps.length > 1 ? "programs.ccdfModelGapMulti" : "programs.ccdfModelGap", { state: listOf(gaps) }),
     raise && centsExample(vm.raise, t), t("places.imageEstimate"), rules].filter(Boolean).join(" ");
   const titles = wrap(title, 40), context = wrap(about, 64), footnotes = wrap(notes, 74);
   const aboutY = 132 + titles.length * 56;

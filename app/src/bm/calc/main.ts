@@ -49,7 +49,7 @@ function needsHeavyEvaluation(s: SetupState): boolean {
     (s.state === "MA" || s.hasEmployerCoverage && usual < 30 && s.heavyHours >= 30);
 }
 
-function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectElement): SetupState {
+function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectElement, autoOvertime = true): SetupState {
   const { name, value, id } = control;
   const checked = control instanceof HTMLInputElement && control.checked;
   const n = value.trim() ? Number(value) : null;
@@ -75,13 +75,19 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     case "payAmount": s.payAmount = value; break;
     case "payUnit": return { ...s, payUnit: value as PayUnit, heavyHours: value === "hour" ? s.heavyHours : null, overtime: value === "hour" ? s.overtime : false };
     case "hoursPerWeek": {
+      const had = (s.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (s.heavyHours !== null && s.heavyHours > 40);
       const next = { ...s, hoursPerWeek: n, userEnteredHours: n !== null };
-      if ((next.hoursPerWeek ?? DEFAULT_HOURS) <= 40 && !(next.heavyHours !== null && next.heavyHours > 40)) next.overtime = false;
+      const has = (next.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (next.heavyHours !== null && next.heavyHours > 40);
+      if (!has) next.overtime = false;
+      else if (autoOvertime && s.payUnit === "hour" && !had) next.overtime = true;
       return next;
     }
     case "heavyHours": {
+      const had = (s.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (s.heavyHours !== null && s.heavyHours > 40);
       const next = { ...s, heavyHours: n };
-      if ((next.hoursPerWeek ?? DEFAULT_HOURS) <= 40 && !(next.heavyHours !== null && next.heavyHours > 40)) next.overtime = false;
+      const has = (next.hoursPerWeek ?? DEFAULT_HOURS) > 40 || (next.heavyHours !== null && next.heavyHours > 40);
+      if (!has) next.overtime = false;
+      else if (autoOvertime && s.payUnit === "hour" && !had) next.overtime = true;
       return next;
     }
     case "monthlyRent": return { ...s, monthlyRent: n, userEnteredRent: n !== null };
@@ -130,7 +136,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   const byId = (id: string) => root.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   const summaryP = loadSummary();
   const footer = mountBmFooter(null, page, helper ? "caseworker" : "citizen");
-  let setup = emptySetup(), editing = false, ready = false, evaluated = false, userTouched = false, pendingSubmit = false;
+  let setup = emptySetup(), editing = false, ready = false, evaluated = false, userTouched = false, pendingSubmit = false, overtimeManual = false;
   let summary: SummaryJson | null = null;
   let evaluation: HouseholdEvaluation | null = null, heavyEvaluation: HouseholdEvaluation | null = null;
   let facts: VerdictFacts | null = null;
@@ -402,14 +408,17 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       return;
     }
     if ((el.id === "hours-overtime" || el.dataset.overtimeToggle === "1") && el instanceof HTMLInputElement) {
+      overtimeManual = true;
       url.overtime = setup.overtime = el.checked;
       draw(el.id === "verdict-overtime");
       return;
     }
     if (!editing || !formHost.contains(el)) return;
     userTouched = true;
+    if (el.name === "overtime") overtimeManual = true;
+    else if (el.name === "payUnit" && el.value !== "hour") overtimeManual = false;
     const previous = setup;
-    setup = changeAnswer(setup, el);
+    setup = changeAnswer(setup, el, !overtimeManual);
     const typing = el instanceof HTMLInputElement && el.type === "text";
     if (typing && !["zip", "payAmount"].includes(el.name)) el.dataset.typed = "";
     // Keep the focused field and the phone keyboard in place while typing.
@@ -493,6 +502,10 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       typedValue = typedError = "";
       url.compare = facts.compareOptions[Number(el.dataset.option)].pick;
       draw();
+    } else if (el.id === "enable-ccdf-enrolled") {
+      setup = { ...setup, ccdfEnrolled: true };
+      url.flags["ccdf-enrolled"] = true;
+      void runEvaluate(true);
     } else if (el.id === "jump-hours") {
       const hoursDrawer = byId("hours");
       if (hoursDrawer instanceof HTMLDetailsElement) {

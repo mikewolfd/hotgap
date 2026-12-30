@@ -95,13 +95,13 @@ test("seven sourced questions print with the profile and distinguish uncollected
     else await expect(footer).toContainText("PolicyEngine");
   }
   await expect(cards.nth(4)).toContainText("20,099");
-  await expect(cards.nth(6)).toContainText("$117,000,000");
+  await expect(cards.nth(4)).toContainText("$117,000,000");
   await page.emulateMedia({ media: "print" });
   await expect(cards.locator("footer:visible")).toHaveCount(7);
   await page.emulateMedia({ media: "screen" });
   await page.locator("#first-state").selectOption("TX");
   await expect(cards.nth(4)).toContainText(/Child care assistance\s*No state data yet/);
-  await expect(cards.nth(6)).toContainText("Waitlist funding costs");
+  await expect(cards.nth(4)).toContainText("Waitlist funding costs");
   await expect(page.locator("main")).not.toContainText(/20,099|14,517|\$117(,000,000| million)/);
   await visit(page, "/places?state=DC&family=single-3&view=profile");
   await expect(cards.nth(5)).toContainText(/Sample too small.*Small sample/s);

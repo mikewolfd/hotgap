@@ -95,6 +95,8 @@ export interface StoryViewModel {
   anchors: readonly AnchorStateExample[];
   nationalCounts: {
     totalJurisdictions: number;
+    modeledJurisdictions: number;
+    entryGapCount: number;
     mostlyCoveredAtComparePay: number;
     partlyCoveredAtComparePay: number;
     endedByComparePay: number;
@@ -280,11 +282,18 @@ function raisePlot(states: StoryStateRecord[], range: PlacesRaiseRange): StoryVi
     r.afterMonthly - rentOf(r.code) > steepest.afterMonthly - steepRent)
     .sort((a, b) => a.shareOfExtraDollar - b.shareOfExtraDollar)[0];
   const lessCount = rows.filter(r => r.isLoss).length;
+  const noCare = states.every(s => s.help.endsAnnual === 0);
+  const gapCodes = noCare ? new Set<string>() : new Set(states.filter(s => s.ccdfModelStatus === "entry_only_model_gap").map(s => s.code));
+  const modeledCount = rows.length - gapCodes.size;
+  const modeledLessCount = rows.filter(r => r.isLoss && !gapCodes.has(r.code)).length;
+  const gapLessCount = rows.filter(r => r.isLoss && gapCodes.has(r.code)).length;
   return { rows, range, typicalShare, lessCount, moreOnFewerCents: better ? { better, steepest } : null,
     title: { key: "places.raiseTitle", params: { from: money(from), to: money(to), dir: typicalShare < 0 ? "loss" : "gain", share: formatOfADollar(Math.abs(typicalShare)) },
       fallback: `Pay rises from ${money(from)} to ${money(to)} a year. In the typical state, the family ${typicalShare < 0 ? "loses" : "keeps"} ${formatOfADollar(Math.abs(typicalShare))} per extra dollar.` },
-    detail: { key: "places.raiseDetail", params: { count: lessCount, total: rows.length },
-      fallback: `In ${lessCount} of ${rows.length} places, the family has less money each month after the raise.` } };
+    detail: { key: "places.raiseDetail", params: { count: gapCodes.size ? modeledLessCount : lessCount, total: gapCodes.size ? modeledCount : rows.length, gapLoss: gapLessCount, gaps: gapCodes.size },
+      fallback: gapCodes.size > 0
+        ? `Before rent, in ${modeledLessCount} of ${modeledCount} modeled places the family has less money each month after the raise${gapLessCount ? ` (plus ${gapLessCount} shown at entry limits)` : ""}.`
+        : `Before rent, in ${lessCount} of ${rows.length} places the family has less money each month after the raise.` } };
 }
 
 function endingWords(s: StoryStateRecord): BmMessage {
@@ -347,14 +356,19 @@ export function buildStoryViewModel(input: {
   const shown = [...new Set(selectedCodes)].flatMap(code => allStates.filter(s => s.code === code)).slice(0, 2);
   const mode = shown.length === 2 ? "pair" : shown.length === 1 ? "single" : "country";
   const chartAxisTop = Math.min(...(shown.length ? shown : allStates).map(s => s.axisTop));
-  const count = (test: (s: StoryStateRecord) => boolean) => allStates.filter(test).length;
+  const noCare = allStates.every(s => s.help.endsAnnual === 0);
+  const modeledStates = noCare ? allStates : allStates.filter(s => s.ccdfModelStatus !== "entry_only_model_gap");
+  const entryGapCount = allStates.length - modeledStates.length;
+  const count = (test: (s: StoryStateRecord) => boolean) => modeledStates.filter(test).length;
   const nationalCounts = {
     totalJurisdictions: allStates.length,
+    modeledJurisdictions: modeledStates.length,
+    entryGapCount,
     mostlyCoveredAtComparePay: count(s => s.help.coveredAtComparePay > 0.5),
     partlyCoveredAtComparePay: count(s => s.help.coveredAtComparePay > 0 && s.help.coveredAtComparePay <= 0.5),
     endedByComparePay: count(s => s.help.endsAnnual !== null && s.help.endsAnnual > 0 && s.help.endsAnnual <= STORY_COMPARE_PAY),
     stopsAllAtOnce: count(s => s.help.ending === "stops"),
-    biggestDropFromCare: count(s => s.biggestDrop.isChildcare), cutOffSoonerCount: count(s => s.help.cutOffSoonerAnnual !== null),
+    biggestDropFromCare: count(s => s.biggestDrop.isChildcare), cutOffSoonerCount: allStates.filter(s => s.help.cutOffSoonerAnnual !== null).length,
     over1000DropCount: count(s => s.biggestDrop.lossMonthly > 1000),
   };
   const raise = raisePlot(allStates, input.raise && validRaise(input.raise) && allStates.every(s => s.axisTop >= input.raise!.to)
@@ -366,17 +380,16 @@ export function buildStoryViewModel(input: {
   });
   const pair = mode === "pair" ? pairFacts(shown, chartAxisTop, t) : null;
   const s = shown[0], pay = money(STORY_COMPARE_PAY);
-  const noCare = allStates.every(s => s.help.endsAnnual === 0);
   const finding: StoryViewModel["finding"] = pair?.finding ?? {
     leadMonthly: 0, aheadCode: null, behindCode: null,
     title: noCare ? raise.title : s ? { key: "places.singleTitle", params: { state: s.name, ending: renderMessage(endingWords(s), t) },
       fallback: `In ${s.name}, child care help ${endingWords(s).fallback}.` }
-      : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, partly: nationalCounts.partlyCoveredAtComparePay, total: allStates.length, pay, ended: nationalCounts.endedByComparePay },
-      fallback: `At ${pay} a year, child care help covers most of the bill in ${nationalCounts.mostlyCoveredAtComparePay} of ${allStates.length} places${nationalCounts.partlyCoveredAtComparePay ? `, part in ${nationalCounts.partlyCoveredAtComparePay}` : ""}, and none in ${nationalCounts.endedByComparePay}.` },
+      : { key: "places.countryTitle", params: { count: nationalCounts.mostlyCoveredAtComparePay, partly: nationalCounts.partlyCoveredAtComparePay, total: nationalCounts.modeledJurisdictions, pay, ended: nationalCounts.endedByComparePay, gaps: entryGapCount },
+      fallback: `At ${pay} a year, child care help covers over half the bill in ${nationalCounts.mostlyCoveredAtComparePay} of ${nationalCounts.modeledJurisdictions} ${entryGapCount ? "modeled " : ""}places${nationalCounts.partlyCoveredAtComparePay ? `, part in ${nationalCounts.partlyCoveredAtComparePay}` : ""}, and none in ${nationalCounts.endedByComparePay}${entryGapCount ? ` (${entryGapCount} shown at entry limits)` : ""}.` },
     detail: s ? { key: "places.singleDetail", params: { pay, amount: money(monthly(s, STORY_COMPARE_PAY)), place: s.where },
       fallback: `At ${pay} a year, this family keeps ${money(monthly(s, STORY_COMPARE_PAY))} a month in ${s.where}.` }
-      : noCare ? raise.detail : { key: "places.countryDetail", params: { count: nationalCounts.stopsAllAtOnce, total: allStates.length },
-      fallback: `Child care help stops all at once in ${nationalCounts.stopsAllAtOnce} of ${allStates.length} places.` },
+      : noCare ? raise.detail : { key: "places.countryDetail", params: { count: nationalCounts.stopsAllAtOnce, total: nationalCounts.modeledJurisdictions, gaps: entryGapCount },
+      fallback: `For enrolled families, child care help stops all at once in ${nationalCounts.stopsAllAtOnce} of ${nationalCounts.modeledJurisdictions} ${entryGapCount ? "modeled " : ""}places.` },
   };
   const rulesDate = summaryMeta.generated.slice(0, 10), modelVersion = summaryMeta.model?.version ?? null;
   const supplied = new URL(input.canonicalHref, "https://example.invalid");

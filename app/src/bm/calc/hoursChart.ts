@@ -36,10 +36,15 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
   const extraPoint = extraDotHours && extraDotHours !== now.hours ? points.find(p => p.hours === extraDotHours) : null;
   const extraDot = extraPoint
     ? `<span class="bm-chart__dot bm-chart__dot--compared" style="${chartPosition(x(extraPoint.hours), scale.yOf(extraPoint.keepsMonthly))}"></span>` : "";
-  const rowSuffix = (h: number) => h === now.hours ? ", " + t(comparingWage ? "hours.usualHours" : "compare.now").toLocaleLowerCase(intlLocale())
-    : h === avoidsDropHours ? ", " + t("hours.avoidsDrop")
-    : h === bestFullTimeSafeHours ? ", " + t("hours.avoidsDropFullTime")
-    : h === heavyHours ? ", " + t("compare.heavyWeeks").toLocaleLowerCase(intlLocale()) : "";
+  const rowSuffix = (p: WeeksPoint) => {
+    const h = p.hours;
+    const base = h === now.hours ? ", " + t(comparingWage ? "hours.usualHours" : "compare.now").toLocaleLowerCase(intlLocale())
+      : h === avoidsDropHours ? ", " + t("hours.avoidsDrop")
+      : h === bestFullTimeSafeHours ? ", " + t("hours.avoidsDropFullTime")
+      : h === heavyHours ? ", " + t("compare.heavyWeeks").toLocaleLowerCase(intlLocale()) : "";
+    return p.nearSideMonthly !== null ? base + ", " + t("hours.atCutoff") : base;
+  };
+  const hasCutoffRow = rows.some(p => p.nearSideMonthly !== null);
   return `<p>${esc(lead)}</p>${toggle}<p class="bm-caption">${esc(caveat)}</p><figure class="bm-chart bm-chart--scaled">
     <div class="bm-chart__plot">${gridlines(scale, money)}
       ${plotSvg(lead + " " + tag, `<path class="bm-chart__line" d="${path}"></path>`)}
@@ -55,6 +60,6 @@ export function renderHoursCurve(facts: VerdictFacts, t = bmT): string {
     <div class="bm-table-scroll"${scrollRegion(caption)}><table class="bm-table">
       <caption class="bm-sr-only">${esc(caption)}</caption>
       <thead><tr><th scope="col">${esc(hoursLabel)}</th><th scope="col">${esc(kept)}</th></tr></thead>
-      <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${esc(rowSuffix(p.hours))}</th><td>${esc(figures(p))}</td></tr>`)}</tbody>
-    </table></div>`;
+      <tbody>${each(rows, p => `<tr><th scope="row">${esc(p.hours)}${esc(rowSuffix(p))}</th><td>${esc(figures(p))}</td></tr>`)}</tbody>
+    </table></div>${when(hasCutoffRow, `<p class="bm-caption">${esc(t("hours.cutoffNote"))}</p>`)}`;
 }
