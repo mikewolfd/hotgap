@@ -46,3 +46,10 @@ enabled = true
 
 [observability.traces]
 enabled = true
+
+# Privacy-safe operational metrics for POST /api/evaluate (zero PII or user
+# answers — only outcome, state, cache status, Cloudflare colo, surface, HTTP
+# status, latency, upstream fetch count, and isolate concurrency).
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "hotgap_evaluate"

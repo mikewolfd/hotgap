@@ -187,7 +187,7 @@
     "footer": {
       "label": "Acerca de El Medidor de Beneficios",
       "scope": "Para familias que trabajan: alimentos, efectivo, salud y cuidado infantil. No cubre Medicare, SSI, SSDI ni la jubilación del Seguro Social.",
-      "privacy": "No guardamos lo que escribes. No necesitas registrarte y no rastreamos tu actividad.",
+      "privacy": "No guardamos lo que escribes. Sin cuenta, sin cookies y sin rastreo entre sitios.",
       "estimate": "Estas cifras son estimaciones basadas en reglas públicas. No representan una decisión de ninguna agencia.",
       "rules": "Reglas vigentes al {date}, según PolicyEngine US {version}.",
       "rulesUnversioned": "Reglas vigentes al {date}, según PolicyEngine US.",

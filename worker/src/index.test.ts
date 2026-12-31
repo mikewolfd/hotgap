@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyEmployerCoverageToEvaluation, axisSpec, configurePolicyEngine, loadStateFile, validateAnswers, type ApiErrorBody, type CurveCache, type CurveResponse, type HouseholdEvaluation } from "@hotgap/core";
 import { CA_SINGLE_ONE_KID as raw, peBody, respond } from "../../core/src/testing.js";
-import { curveCache, handleRequest, localRateLimiter, rateLimiterFor, type Deps } from "./index.js";
+import { analyticsRecorderFor, curveCache, handleRequest, localRateLimiter, rateLimiterFor, type Deps } from "./index.js";
 
 const v = validateAnswers(raw);
 if (!v.ok) throw new Error(v.detail);
@@ -252,5 +252,130 @@ describe("curveCache over the Cache API", () => {
     expect(store.get("https://cache.hotgap.invalid/curve/k")?.headers.get("cache-control")).toBe("public, max-age=604800");
     expect(await cache.get("k")).toEqual(curve);
     expect(await cache.get("other-key")).toBeUndefined();
+  });
+});
+
+describe("Workers Analytics Engine metrics", () => {
+  it("records privacy-safe metrics across hits, partial hits, misses, fallbacks, errors, and never leaks inputs or breaks on sink failure", async () => {
+    const points: AnalyticsEngineDataPoint[] = [];
+    let clock = 1000;
+    const cache = memoryCache();
+    const record = (point: AnalyticsEngineDataPoint) => points.push(point);
+    const timedFetch: typeof fetch = async (_, init) => {
+      if (!init?.body) return Response.json({ version: "2.299.4" });
+      clock += 250;
+      return new Response(body, { status: 200 });
+    };
+    const baseDeps = (over: Partial<Deps> = {}) => deps({
+      cache,
+      record,
+      now: () => clock,
+      fetchImpl: timedFetch,
+      ...over,
+    });
+
+    // 1. Live miss from /caseworker with ZIP in JSON body (resolves to CA, never leaks ZIP/county/IP/query) and cf.colo.
+    const { state: _s, ...noState } = raw;
+    const req1 = post({ ...noState, zip: "94110" }, { referer: "https://hotgap.example/caseworker?state=CA&zip=94110&pay=18.27", "cf-connecting-ip": "203.0.113.42" });
+    Object.defineProperty(req1, "cf", { value: { colo: "IAD" } });
+    expect((await handleRequest(req1, baseDeps())).status).toBe(200);
+    expect(points[0]).toEqual({
+      indexes: ["CA"],
+      blobs: ["live", "CA", "miss", "IAD", "helper"],
+      doubles: [200, 250, expect.any(Number), 1],
+    });
+    expect(points[0].doubles![2]).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(points[0])).not.toMatch(/94110|06075|18\.27|203\.0\.113\.42/);
+
+    // 2. Cache hit from / (0 upstream fetches once version probe is warm, same ZIP body).
+    const req2 = post({ ...noState, zip: "94110" }, { referer: "https://hotgap.example/?state=CA&pay=18.27" });
+    expect((await handleRequest(req2, baseDeps())).status).toBe(200);
+    expect(points[1]).toEqual({
+      indexes: ["CA"],
+      blobs: ["live", "CA", "hit", "", "citizen"],
+      doubles: [200, 0, 0, 1],
+    });
+
+    // 3. Partial cache hit (unclaimed second curve misses while base curve hits, using raw with getsSnap: false -> 2 cache gets).
+    const partialCache = memoryCache();
+    expect((await handleRequest(post({ ...raw, getsSnap: false }), baseDeps({ cache: partialCache }))).status).toBe(200);
+    expect(partialCache.store.size).toBe(2);
+    const [firstKey] = [...partialCache.store.keys()];
+    partialCache.store.delete(firstKey);
+    expect((await handleRequest(post({ ...raw, getsSnap: false }), baseDeps({ cache: partialCache }))).status).toBe(200);
+    expect(points.at(-1)).toEqual({
+      indexes: ["CA"],
+      blobs: ["live", "CA", "partial", "", ""],
+      doubles: [200, 250, 1, 1],
+    });
+
+    // 4. Referer edge cases (trailing slash, .html paths, non-calculator path, cross-origin, malformed) & non-string cf.colo.
+    for (const [referer, expectedSurface] of [
+      ["https://hotgap.example/caseworker/", "helper"],
+      ["https://hotgap.example/caseworker.html", "helper"],
+      ["https://hotgap.example/index.html", "citizen"],
+      ["https://hotgap.example/places", ""],
+      ["https://evil.example/caseworker", ""],
+      [":::not-a-valid-url", ""],
+    ] as const) {
+      const r = post({ ...noState, zip: "94110" }, { referer });
+      Object.defineProperty(r, "cf", { value: { colo: 123 } });
+      expect((await handleRequest(r, baseDeps())).status).toBe(200);
+      expect(points.at(-1)?.blobs).toEqual(["live", "CA", "hit", "", expectedSurface]);
+    }
+
+    // 5. Archetype fallback records outcome="archetype".
+    expect((await handleRequest(post(raw), baseDeps({ cache: memoryCache(), fetchImpl: down }))).status).toBe(200);
+    expect(points.at(-1)).toEqual({
+      indexes: ["CA"],
+      blobs: ["archetype", "CA", "miss", "", ""],
+      doubles: [200, 0, expect.any(Number), 1],
+    });
+
+    // 6. Error paths: 413 (header fast-path + body size), 400 (bad JSON + bad state never logged), 429, 503 busy, 504, 502, 500 internal.
+    expect((await handleRequest(post(raw, { "content-length": "20000" }), baseDeps())).status).toBe(413);
+    expect(points.at(-1)).toEqual({ indexes: ["unknown"], blobs: ["payload_too_large", "", "none", "", ""], doubles: [413, 0, 0, 0] });
+
+    expect((await handleRequest(post({ ...raw, note: "x".repeat(20_000) }), baseDeps())).status).toBe(413);
+    expect(points.at(-1)).toEqual({ indexes: ["unknown"], blobs: ["payload_too_large", "", "none", "", ""], doubles: [413, 0, 0, 0] });
+
+    expect((await handleRequest(post("{bad"), baseDeps())).status).toBe(400);
+    expect(points.at(-1)).toEqual({ indexes: ["unknown"], blobs: ["bad_input", "", "none", "", ""], doubles: [400, 0, 0, 0] });
+
+    expect((await handleRequest(post({ ...raw, state: "ZZ_SECRET_PII" }), baseDeps())).status).toBe(400);
+    expect(points.at(-1)).toEqual({ indexes: ["unknown"], blobs: ["bad_input", "", "none", "", ""], doubles: [400, 0, 0, 0] });
+    expect(JSON.stringify(points.at(-1))).not.toContain("ZZ_SECRET_PII");
+
+    expect((await handleRequest(post(raw), baseDeps({ allow: async () => false }))).status).toBe(429);
+    expect(points.at(-1)).toEqual({ indexes: ["CA"], blobs: ["rate_limited", "CA", "none", "", ""], doubles: [429, 0, 0, 0] });
+
+    // 503 busy: saturate all 4 in-flight slots and verify the 5th emits busy with active=4.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const blocked = respond(async () => { await gate; return new Response(body, { status: 200 }); });
+    const blockedDeps = baseDeps({ cache: memoryCache(), fetchImpl: blocked });
+    const pending = Array.from({ length: 4 }, () => handleRequest(post(raw), blockedDeps));
+    await new Promise((r) => setTimeout(r, 0));
+    expect((await handleRequest(post(raw), blockedDeps)).status).toBe(503);
+    expect(points.at(-1)).toEqual({ indexes: ["CA"], blobs: ["busy", "CA", "none", "", ""], doubles: [503, 0, 0, 4] });
+    release();
+    await Promise.all(pending);
+
+    expect((await handleRequest(post(raw), baseDeps({ cache: memoryCache(), fetchImpl: slow, loadStateFile: async () => null }))).status).toBe(504);
+    expect(points.at(-1)).toMatchObject({ indexes: ["CA"], blobs: ["upstream_timeout", "CA", "miss", "", ""], doubles: [504, 0, expect.any(Number), 1] });
+
+    expect((await handleRequest(post(raw), baseDeps({ cache: memoryCache(), fetchImpl: down, loadStateFile: async () => null }))).status).toBe(502);
+    expect(points.at(-1)).toMatchObject({ indexes: ["CA"], blobs: ["upstream_error", "CA", "miss", "", ""], doubles: [502, 0, expect.any(Number), 1] });
+
+    const brokenCache: CurveCache = { get: async () => { throw new Error("cache boom"); }, set: async () => {} };
+    expect((await handleRequest(post(raw), baseDeps({ cache: brokenCache }))).status).toBe(500);
+    expect(points.at(-1)).toEqual({ indexes: ["CA"], blobs: ["internal", "CA", "none", "", ""], doubles: [500, 0, 0, 1] });
+
+    // 7. Throwing sinks (both via analyticsRecorderFor and directly on deps.record) never fail the HTTP response.
+    const brokenBinding = analyticsRecorderFor({ ANALYTICS: { writeDataPoint() { throw new Error("ae down"); } } });
+    expect(brokenBinding).toBeTypeOf("function");
+    expect(analyticsRecorderFor({})).toBeUndefined();
+    expect((await handleRequest(post(raw), baseDeps({ record: brokenBinding }))).status).toBe(200);
+    expect((await handleRequest(post(raw), baseDeps({ record: () => { throw new Error("direct throw"); } }))).status).toBe(200);
   });
 });

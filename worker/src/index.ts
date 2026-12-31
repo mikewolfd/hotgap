@@ -48,6 +48,21 @@ const RESAMPLE_CONCURRENCY = 2;
 /** A household is a few hundred bytes of JSON; anything near this is not one. */
 const MAX_BODY_BYTES = 16 * 1024;
 
+/** Coarse operational outcome recorded to Workers Analytics Engine (never user inputs or PII). */
+export type EvaluateOutcome =
+  | "live"
+  | "archetype"
+  | "bad_input"
+  | "payload_too_large"
+  | "rate_limited"
+  | "busy"
+  | "upstream_timeout"
+  | "upstream_error"
+  | "internal";
+
+export type CacheStatus = "hit" | "partial" | "miss" | "none";
+export type EvaluateSurface = "" | "citizen" | "helper";
+
 /** What the handler needs from its environment, so a test can hand it fakes. */
 export interface Deps {
   fetchImpl: typeof fetch;
@@ -57,6 +72,10 @@ export interface Deps {
   loadStateFile: (state: string) => Promise<StateFileJson | null>;
   /** Whether this client may evaluate now (the rate-limit binding; true when there is none). */
   allow: (clientKey: string) => Promise<boolean>;
+  /** Privacy-safe operational metric sink (Workers Analytics Engine in production; omitted when unbound). */
+  record?: (point: AnalyticsEngineDataPoint) => void;
+  /** Clock for latency measurement (defaults to Date.now). */
+  now?: () => number;
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
@@ -73,44 +92,135 @@ const error = (status: number, code: ApiErrorCode, detail?: string, headers?: Re
 // can throw at the engine; the rate-limit binding is the per-client brake.
 let inFlight = 0;
 
+/** Derive coarse page surface from a same-origin Referer path only (never stores query strings or URLs). */
+function surfaceFromReferer(req: Request): EvaluateSurface {
+  const ref = req.headers.get("referer");
+  if (!ref) return "";
+  try {
+    const refUrl = new URL(ref);
+    const reqUrl = new URL(req.url);
+    if (refUrl.origin !== reqUrl.origin) return "";
+    const pathname = refUrl.pathname.replace(/\/+$/, "") || "/";
+    if (pathname === "/" || pathname === "/index.html") return "citizen";
+    if (pathname === "/caseworker" || pathname === "/caseworker.html") return "helper";
+  } catch { /* ignore malformed referer */ }
+  return "";
+}
+
 async function evaluate(req: Request, deps: Deps): Promise<Response> {
+  const now = deps.now ?? Date.now;
+  const started = now();
+  const surface = surfaceFromReferer(req);
+  const cfColo = (req as Request & { cf?: { colo?: unknown } }).cf?.colo;
+  const colo = typeof cfColo === "string" ? cfColo : "";
+  let cacheHits = 0;
+  let cacheMisses = 0;
+  let upstreamFetches = 0;
+  let active: number | undefined;
+
+  const cacheStatus = (): CacheStatus =>
+    cacheHits > 0 && cacheMisses === 0 ? "hit"
+    : cacheHits > 0 && cacheMisses > 0 ? "partial"
+    : cacheMisses > 0 ? "miss"
+    : "none";
+
+  // Fixed positional schema for dataset `hotgap_evaluate`:
+  //   index1  = validated 2-letter USPS state code (or "unknown")
+  //   blob1   = outcome ("live" | "archetype" | ApiErrorCode)
+  //   blob2   = validated 2-letter USPS state code (or "")
+  //   blob3   = cacheStatus ("hit" | "partial" | "miss" | "none")
+  //   blob4   = Cloudflare PoP IATA code (request.cf.colo, or "")
+  //   blob5   = surface ("citizen" | "helper" | "")
+  //   double1 = HTTP status code
+  //   double2 = end-to-end duration in ms
+  //   double3 = PolicyEngine upstream HTTP fetch count
+  //   double4 = isolate in-flight evaluation count
+  const emit = (status: number, outcome: EvaluateOutcome, state = "") => {
+    if (!deps.record) return;
+    try {
+      deps.record({
+        indexes: [state || "unknown"],
+        blobs: [outcome, state, cacheStatus(), colo, surface],
+        doubles: [status, Math.max(0, now() - started), upstreamFetches, active ?? inFlight],
+      });
+    } catch {
+      // Analytics must never break an evaluation response.
+    }
+  };
+
   const length = Number(req.headers.get("content-length") ?? 0);
-  if (length > MAX_BODY_BYTES) return error(413, "payload_too_large");
+  if (length > MAX_BODY_BYTES) {
+    emit(413, "payload_too_large");
+    return error(413, "payload_too_large");
+  }
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) return error(413, "payload_too_large");
+  if (text.length > MAX_BODY_BYTES) {
+    emit(413, "payload_too_large");
+    return error(413, "payload_too_large");
+  }
   let input: unknown;
   try {
     input = JSON.parse(text);
   } catch {
     const { message: m, text } = coded("api.invalidJson");
+    emit(400, "bad_input");
     return error(400, "bad_input", text, undefined, m);
   }
   const v = validateAnswers(input);
-  if (!v.ok) return error(400, "bad_input", v.detail, undefined, v.message);
+  if (!v.ok) {
+    emit(400, "bad_input");
+    return error(400, "bad_input", v.detail, undefined, v.message);
+  }
 
+  const state = v.value.state;
   const client = req.headers.get("cf-connecting-ip") ?? "anonymous";
-  if (!(await deps.allow(client))) return error(429, "rate_limited", undefined, { "Retry-After": "60" });
-  if (inFlight >= MAX_IN_FLIGHT) return error(503, "busy", undefined, { "Retry-After": "5" });
+  if (!(await deps.allow(client))) {
+    emit(429, "rate_limited", state);
+    return error(429, "rate_limited", undefined, { "Retry-After": "60" });
+  }
+  if (inFlight >= MAX_IN_FLIGHT) {
+    emit(503, "busy", state);
+    return error(503, "busy", undefined, { "Retry-After": "5" });
+  }
 
   inFlight++;
+  active = inFlight;
+  const countedCache: CurveCache = {
+    async get(key) {
+      const hit = await deps.cache.get(key);
+      if (hit) cacheHits++;
+      else cacheMisses++;
+      return hit;
+    },
+    set: (key, curve) => deps.cache.set(key, curve),
+  };
+  const countedFetch: typeof fetch = (...args) => {
+    upstreamFetches++;
+    return deps.fetchImpl(...args);
+  };
   try {
     const evaluation: HouseholdEvaluation = await evaluateHousehold(v.value, {
-      fetchImpl: deps.fetchImpl,
-      cache: deps.cache,
+      fetchImpl: countedFetch,
+      cache: countedCache,
       loadStateFile: deps.loadStateFile,
       timeoutMs: UPSTREAM_TIMEOUT_MS,
       resampleConcurrency: RESAMPLE_CONCURRENCY,
     });
-    return json(200, evaluation);
+    const res = json(200, evaluation);
+    emit(200, evaluation.source, state);
+    return res;
   } catch (e) {
     // Only reached when the archetype fallback could not answer either (no
     // swept curve for this household's shape, or no state file). The answers
     // are never logged.
     if (e instanceof PolicyEngineError) {
       console.error(JSON.stringify({ event: "upstream_failed", kind: e.kind, status: e.status ?? null, message: e.message }));
-      return e.kind === "timeout" ? error(504, "upstream_timeout", e.message) : error(502, "upstream_error", e.message);
+      const timeout = e.kind === "timeout";
+      emit(timeout ? 504 : 502, timeout ? "upstream_timeout" : "upstream_error", state);
+      return timeout ? error(504, "upstream_timeout", e.message) : error(502, "upstream_error", e.message);
     }
     console.error(JSON.stringify({ event: "evaluate_failed", message: e instanceof Error ? e.message : String(e) }));
+    emit(500, "internal", state);
     return error(500, "internal");
   } finally {
     inFlight--;
@@ -187,6 +297,19 @@ export function rateLimiterFor(env: { RATE_LIMIT?: Pick<RateLimit, "limit">; HOT
   return binding ? async (key) => (await binding.limit({ key })).success : fallback;
 }
 
+/** Non-blocking Analytics Engine sink that swallows binding errors so metrics never fail a request. */
+export function analyticsRecorderFor(env: { ANALYTICS?: Pick<AnalyticsEngineDataset, "writeDataPoint"> }): ((point: AnalyticsEngineDataPoint) => void) | undefined {
+  const binding = env.ANALYTICS;
+  if (!binding) return undefined;
+  return (point) => {
+    try {
+      binding.writeDataPoint(point);
+    } catch {
+      // Analytics must never break an evaluation response.
+    }
+  };
+}
+
 export default {
   async fetch(req: Request, env: Env & Secrets & { HOTGAP_RATE_LIMIT_OFF?: string }, ctx: ExecutionContext): Promise<Response> {
     // Secrets are bindings, not config; an unset pair leaves core on the public API.
@@ -202,6 +325,7 @@ export default {
         return res.ok ? ((await res.json()) as StateFileJson) : null;
       },
       allow: rateLimiterFor(env),
+      record: analyticsRecorderFor(env),
     });
   },
 } satisfies ExportedHandler<Env>;

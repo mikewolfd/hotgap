@@ -187,7 +187,7 @@
     "footer": {
       "label": "About The Benefits Meter",
       "scope": "For working families: food, cash, health, child care. Doesn't cover Medicare, SSI, SSDI, or Social Security retirement.",
-      "privacy": "We don't save what you type. No account, no tracking.",
+      "privacy": "We don't save what you type. No account, no cookies, no cross-site tracking.",
       "estimate": "These are estimates from public rules, not a decision from any agency.",
       "rules": "Rules as of {date}, from PolicyEngine US {version}.",
       "rulesUnversioned": "Rules as of {date}, from PolicyEngine US.",
