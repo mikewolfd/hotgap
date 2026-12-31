@@ -533,11 +533,12 @@ export function buildStateProfileViewModel(input: {
   const nearPovertyLine = Math.abs(lineAnnual + spousePay - fplAnnual) <= step / 2;
   const startingPay = nearPovertyLine ? "Near the poverty line" : `At ${money(lineAnnual)} a year`;
   const start = (nearPovertyLine ? t?.("profile.near") : t?.("profile.at", { pay: money(lineAnnual) })) ?? startingPay;
-  // Hours determine private tuition. The provider's allowed bill can still
-  // change as pay rises even after the family reaches full-time care.
-  const careBillIncrease = monthlyDelta(marketTuition(lo), marketTuition(hi));
-  const careSavings = (p: CurvePoint) => (p.programs.childcare ?? 0) + (p.balanceBillingSaved ?? 0);
-  const careHelpDelta = monthlyDelta(careSavings(lo), careSavings(hi));
+  // Use the two displayed rows. The provider's bill already excludes any
+  // amount it cannot charge, so the subsidy is the only help to subtract.
+  const careBillIncrease = monthlyDelta(lo.childcareBill ?? 0, hi.childcareBill ?? 0);
+  const careHelpDelta = monthlyDelta(help(lo, "care"), help(hi, "care"));
+  // A different cap at the same hours is not a change in care hours.
+  const moreCare = careBillIncrease > 0 && monthlyDelta(marketTuition(lo), marketTuition(hi)) > 0;
   const netCareIncrease = Math.max(0, careBillIncrease - Math.max(0, careHelpDelta));
   const minWage = minWageFor(code);
   const rampFromHours = minWage && lineAnnual > 0 && lineAnnual < fullTimeEarningsAt(minWage)
@@ -563,7 +564,7 @@ export function buildStateProfileViewModel(input: {
         fallback: `Modeled for ${countyName}. The 2026 federal poverty line for a household of ${familySize} is ${money(fplAnnual)} a year (twice that is ${money(2 * fplAnnual)}).` },
     why: main?.causeMessage ?? (share === null ? noComparison : null),
     whySecondary: main?.secondaryCauseMessage ?? null,
-    careHoursNote: !main && share !== null && netCareIncrease >= 100
+    careHoursNote: !main && share !== null && moreCare && netCareIncrease >= 100
       ? (careHelpDelta < 0
         ? (rampFromHours !== null
           ? { key: "profile.heroCareHoursGrossNoteWage", params: { amount: money(careBillIncrease), fromHours: rampFromHours, state: name, wage: wageLabel, fullTimePay: money(fullTimeAnnual), topWage: topWageLabel, risesAboveMin },
@@ -720,17 +721,17 @@ export function buildStateProfileViewModel(input: {
 
   const changes = kinds.map(k => ({ label: helpLabel(k, t), change: monthlyDelta(help(lo, k), help(hi, k)) }));
   changes.push({ label: t?.("receipt.rows.medicalOOP") ?? "Health premiums", change: monthlyDelta(hi.medicalOOP, lo.medicalOOP) },
-    { label: t?.("receipt.rows.childcareBill") ?? "Child care bill", change: monthlyDelta(hi.childcareBill ?? 0, lo.childcareBill ?? 0) });
+    { label: t?.("receipt.rows.childcareBill") ?? "Child care bill", change: -careBillIncrease });
   changes.push({ label: t?.("profile.rounding") ?? "Taxes and other", change: gain - extra - changes.reduce((sum, m) => sum + m.change, 0) });
   const climbRows = [{ label: t?.("profile.extra") ?? "Extra pay", change: extra }, ...changes.filter(m => m.change).sort((a, b) => a.change - b.change),
     { label: t?.("profile.netChange") ?? "Change in money kept", change: gain }];
-  const fullTimePoint = rampFromHours !== null && careBillIncrease > 0
+  const fullTimePoint = rampFromHours !== null && moreCare
     ? points.find(p => p.earnings > lineAnnual && p.earnings < twiceAnnual && marketTuition(p) >= marketTuition(hi) - 12) ?? null
     : null;
   const fullTimeGain = fullTimePoint ? monthlyDelta(fullTimePoint.netIncome, hi.netIncome) : null;
   const fullDir = fullTimeGain === null || fullTimeGain === 0 ? "even" : fullTimeGain > 0 ? "up" : "down";
   const fullSignedEn = fullTimeGain === null ? "$0" : fullTimeGain === 0 ? "$0" : `${fullTimeGain > 0 ? "+" : "−"}${money(Math.abs(fullTimeGain))}`;
-  const climbCareNote: BmMessage | null = careBillIncrease > 0
+  const climbCareNote: BmMessage | null = moreCare
     ? (rampFromHours !== null
       ? {
         key: "profile.careHoursClimbNote",

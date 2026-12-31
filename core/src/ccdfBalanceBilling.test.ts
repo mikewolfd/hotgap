@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CCDF_BALANCE_BILLING_BARRED_STATES, ccdfBalanceBillingRule, ccdfBarsBalanceBilling,
-  ccdfCopayVariable, type CcdfBalanceBillingFile,
+  ccdfBillingVariables, ccdfCopayVariable, type CcdfBalanceBillingFile,
 } from "./ccdfBalanceBilling.js";
 import { provideData, readData } from "./data.js";
 import { STATE_CODES } from "./states.js";
@@ -27,6 +27,14 @@ describe("Urban Institute CCDF balance billing", () => {
       expect(rule.policy).toBe(["prohibited", "permitted_conditional", "family_pays_difference"][rule.urbanCode - 1]);
       expect(ccdfBarsBalanceBilling(state)).toBe(rule.policy === "prohibited");
       expect(ccdfCopayVariable(state)).toBe(rule.peCopayVariable ?? null);
+      const variables = ccdfBillingVariables(state.toLowerCase());
+      if (rule.policy === "prohibited") {
+        expect(variables).toEqual({
+          peSubsidyVariable: rule.peSubsidyVariable, peCopayVariable: rule.peCopayVariable,
+          ...(state === "CO" && { peAbsorbsAboveRate: true }),
+        });
+        expect(!!rule.peAbsorbsAboveRate).toBe(state === "CO");
+      } else expect(variables).toBeNull();
     }
     expect(() => ccdfBalanceBillingRule("XX")).toThrow(RangeError);
   });

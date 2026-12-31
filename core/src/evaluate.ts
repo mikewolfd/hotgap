@@ -96,9 +96,9 @@ export interface EsiSummary {
   isUserQuote: boolean;
   affordable: boolean;
   affordabilityRate: number;
-  /** First whole dollar of household MAGI at which this contribution is affordable. */
+  /** First whole dollar of household MAGI at which the displayed monthly price is affordable. */
   affordabilityThresholdAnnual: number;
-  /** Fraction of household MAGI, or null at nonpositive income. */
+  /** Share of household MAGI used for the affordability test, or null at nonpositive income. */
   pctOfIncome: number | null;
   usedMarketplaceBecauseUnaffordable: boolean;
 }
@@ -314,13 +314,24 @@ export function esiTierAt(a: HouseholdAnswers, p: CurvePoint): EsiTier | null {
  */
 function employerOffer(a: HouseholdAnswers, p: CurvePoint, earnings = p.earnings) {
   const tier = esiTierAt(a, earnings === p.earnings ? p : { ...p, earnings });
-  const annualContribution = tier === null ? 0 : a.employerPlanMonthly != null
-    ? Math.round(a.employerPlanMonthly * 12) : ESI_EMPLOYEE_CONTRIBUTION[tier];
+  // Test the price shown to the family, including cents on a quote. Keep
+  // the published annual survey amount for the estimated annual expense.
+  const monthly = tier === null ? 0 : a.employerPlanMonthly ?? Math.round(ESI_EMPLOYEE_CONTRIBUTION[tier] / 12);
+  // Divide cents by basis points so an exact boundary (e.g. $250.66/mo
+  // at $30,200) cannot round up to the next dollar.
+  const annualCents = Math.round(monthly * 100) * 12;
+  const minimumIncome = annualCents * 100 / Math.round(ACA_AFFORDABILITY_RATE_2026 * 10000);
+  const annualPrice = annualCents / 100;
+  const annualContribution = tier !== null && a.employerPlanMonthly == null ? ESI_EMPLOYEE_CONTRIBUTION[tier] : annualPrice;
   const magi = earnings + magiBesidesEarnings(a);
-  const affordable = tier !== null && annualContribution <= magi * ACA_AFFORDABILITY_RATE_2026;
+  const affordable = tier !== null && magi >= minimumIncome;
   const marketplaceCost = p.esiReplaced?.medicalOOP ?? p.medicalOOP;
   const usedMarketplaceBecauseUnaffordable = tier !== null && !affordable && marketplaceCost <= annualContribution;
-  return { tier, annualContribution, magi, affordable, usedMarketplaceBecauseUnaffordable };
+  return {
+    tier, annualContribution, affordable, usedMarketplaceBecauseUnaffordable,
+    affordabilityThresholdAnnual: Math.ceil(minimumIncome),
+    pctOfIncome: magi > 0 ? annualPrice / magi : null,
+  };
 }
 
 /** Last correction. Evaluate the offer against the cost after all other help.
@@ -592,13 +603,10 @@ function headStartSummary(raw: CurvePoint[], a: HouseholdAnswers): HeadStartSumm
 /** The employer-plan charge at this household's own pay, for the report. */
 export function esiSummaryAt(a: HouseholdAnswers, points: CurvePoint[], currentEarnings: number): EsiSummary | null {
   if (!a.hasEmployerCoverage) return null;
-  const { magi, ...offer } = employerOffer(a, pointAtOrBelow(points, currentEarnings), currentEarnings);
   return {
-    ...offer,
+    ...employerOffer(a, pointAtOrBelow(points, currentEarnings), currentEarnings),
     isUserQuote: a.employerPlanMonthly != null,
     affordabilityRate: ACA_AFFORDABILITY_RATE_2026,
-    affordabilityThresholdAnnual: Math.ceil(offer.annualContribution / ACA_AFFORDABILITY_RATE_2026),
-    pctOfIncome: magi > 0 ? offer.annualContribution / magi : null,
   };
 }
 

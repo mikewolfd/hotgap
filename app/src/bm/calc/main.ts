@@ -359,6 +359,13 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
         const valid = validEmployerPlanMonthly(quote);
         field.setCustomValidity(valid ? "" : t("setup.errors.planCost"));
         if (!field.reportValidity()) return;
+        // A quote for a plan reported in setup corrects today's price. A
+        // newly offered plan belongs only to the comparison.
+        if (original.hasEmployerCoverage && baselineEvaluation) {
+          original = { ...original, employerPlanMonthly: quote };
+          baselineEvaluation = reapplyEmployerCoverage(baselineEvaluation, original);
+          url.flags = flagsFromSetup(original);
+        }
         return refreshHousehold({ ...setup, employerPlanMonthly: quote });
       }
       case "lever-spouse-pay":

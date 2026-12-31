@@ -7,6 +7,7 @@ import { bmCopy, bmT, catalog, fill, loadCatalog, parts, resolveLocale, supporte
 import { pseudo } from "./pseudo.js";
 
 type Nest = { [k: string]: string | string[] | Nest };
+const englishMessages = { shared: en.shared, bm: en.bm };
 const leaves = (o: Nest | string | string[], path = ""): [string, string][] =>
   typeof o === "string" ? [[path, o]] : Array.isArray(o) ? o.map((s, i) => [`${path}[${i}]`, s] as [string, string]) : Object.entries(o).flatMap(([k, v]) => leaves(v, path ? `${path}.${k}` : k));
 
@@ -79,8 +80,7 @@ describe("the locale", () => {
   test("a translation is laid over English, so a message it lacks still renders", async () => {
     const es = await loadCatalog("es-US");
     expect(es.bm.errors.tryAgain).not.toBe("");
-    for (const [path] of leaves(en as unknown as Nest)) {
-      if (path.startsWith("_")) continue;
+    for (const [path] of leaves(englishMessages)) {
       const v = path.split(/[.[\]]+/).filter(Boolean).reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], es);
       expect(typeof v, path).toBe("string");
     }
@@ -91,7 +91,7 @@ describe("the locale", () => {
       return { args, selectors };
     };
     const es = await loadCatalog("es-US");
-    const enAll = leaves({ ...(en as unknown as Nest), core: coreEn as unknown as Nest }).filter(([p]) => !p.startsWith("_") && !p.startsWith("core._"));
+    const enAll = leaves({ ...englishMessages, core: coreEn as unknown as Nest }).filter(([p]) => !p.startsWith("core._"));
     let translated = 0;
     for (const [path, m] of enAll) {
       const v = path.split(/[.[\]]+/).filter(Boolean).reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], es) as string;
@@ -105,7 +105,7 @@ describe("the locale", () => {
 
 describe("the pseudo-locale", () => {
   test("accents, brackets and lengthens every English message and keeps its arguments", () => {
-    const messages = leaves(en as unknown as Nest).filter(([p]) => !p.startsWith("_"));
+    const messages = leaves(englishMessages);
     expect(messages.length).toBeGreaterThan(350);
     for (const [path, m] of messages) {
       const p = pseudo(m);
@@ -148,12 +148,14 @@ describe("The Benefits Meter catalog", () => {
     expect(translated / english.size).toBeGreaterThan(0.85);
   });
 
-  test("neither language uses em dashes in bm", () => {
-    for (const [path, text] of leaves({ en: en.bm, es: esUS.bm })) expect(text, path).not.toContain("\u2014");
-  });
-
-  test("English uses plain words and both languages use only the new brand", () => {
-    for (const [path, text] of leaves(en.bm)) expect(text, path).not.toMatch(/\b(eligibility|portal|verify|compliance|case)\b/i);
-    for (const [path, text] of leaves({ en: en.bm, es: esUS.bm })) expect(text, path).not.toMatch(/HotGap/i);
+  test("both catalogs have the same keys and use plain public copy", () => {
+    expect(Object.keys(esUS._).sort()).toEqual(Object.keys(en._).sort());
+    const keys = (n: Nest) => leaves(n).map(([key]) => key).sort();
+    expect(keys(esUS.shared)).toEqual(keys(en.shared));
+    for (const catalog of [en, esUS]) {
+      for (const [path, text] of leaves({ shared: catalog.shared, bm: catalog.bm })) {
+        expect(text, path).not.toMatch(/HotGap|\u2014|\b(eligibility|portal|verify|compliance|case)\b/i);
+      }
+    }
   });
 });

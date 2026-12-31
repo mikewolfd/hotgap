@@ -351,7 +351,7 @@ test("all six maps show a complete first row at 375×667 and the family menu inc
     await expect(page.locator(".places-finding")).not.toContainText(/1 adult, 2 children|NC\*|WV\*/);
     await noOverflow(page);
     if (benefit === "all" || benefit === "childcare") {
-      await expect(page.locator(".places-columns")).toContainText("In 11 places, including DC, participating child care providers can't charge above the payment cap.");
+      await expect(page.locator(".places-columns")).toContainText("In 11 places (CO, DC, MA, ME, NE, NM, OH, OK, RI, WA, WV), participating child care providers can't charge above the payment cap.");
       await expect(page.locator(".places-columns")).toContainText("In the other 40 states, we include any difference between the local market rate and the state's payment cap.");
       await expect(page.locator("main")).not.toContainText(/balance-billing|this model charges any gap/i);
     }
@@ -435,4 +435,35 @@ test("the calculator bridge carries just the selected state, preset family and l
   await page.locator('[data-run-state="TX"]').click();
   await expect(page.locator("#setup")).toBeVisible();
   await expect(page).not.toHaveURL(/pay=|hours=|rent=/);
+});
+
+test("the DC brief and state comparisons explain the actual child care bill on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await visit(page, "/places?state=DC&view=profile");
+  const climb = page.locator(".bm-profile-grid .bm-profile-card").nth(2);
+  await expect(climb).toContainText("−$552");
+  await expect(climb).toContainText("$420");
+  await expect(climb).toContainText("adding $552/mo in prorated child care costs ($132/mo net");
+  await expect(climb).not.toContainText("$904");
+  await noOverflow(page);
+  await visit(page, "/places?state=CO&benefit=childcare");
+  const notes = page.locator(".bm-card").filter({ has: page.getByRole("heading", { name: "What to know" }) });
+  await expect(notes).toContainText("Colorado bars participating child care providers");
+  await expect(page.locator("main")).toContainText("When help ends at $104,000, the full market rate ($2,773/mo) applies.");
+  await expect(page.locator("main")).not.toContainText(/Each line shows|unless marked otherwise|no health plan through work/);
+  await expect(page.locator(".bm-chart__key")).toContainText("Shows how much of the child care bill");
+  await noOverflow(page);
+  for (const [selection, statement] of [
+    ["TX", "Texas allows child care providers to charge families"],
+    ["CO&with=DC", "Both Colorado and Washington, DC bar participating child care providers"],
+    ["TX&with=CO", "Texas allows providers to charge above the payment cap"],
+    ["TX&with=VA", "Both Texas and Virginia allow child care providers"],
+  ]) {
+    await visit(page, "/places?state=" + selection);
+    await expect(notes).toContainText(statement);
+    await expect(page.locator(".places-finding")).not.toContainText("Pay, benefits (including food aid)");
+    await expect(page.locator(".bm-chart__key")).toContainText("Pay, benefits (including food aid)");
+    await noOverflow(page);
+    await assertZeroForbiddenCopy(page);
+  }
 });

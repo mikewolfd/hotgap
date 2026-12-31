@@ -1,4 +1,4 @@
-import { ccdfCopayVariable } from "./ccdfBalanceBilling.js";
+import { CCDF_MONTHS, ccdfBillingVariables } from "./ccdfBalanceBilling.js";
 import { DEFAULT_HOURS } from "./income.js";
 import { liheapUpstreamVariable } from "./liheap.js";
 import { derivedHoursPerWeek } from "./minWage.js";
@@ -196,9 +196,7 @@ export function ccdfContinuingSupport(state: string): {
     : { status: "dual_threshold", variables: [rule.enrolled] };
 }
 
-const monthly = (value: boolean) => Object.fromEntries(
-  Array.from({ length: 12 }, (_, i) => [`${YEAR}-${String(i + 1).padStart(2, "0")}`, value]),
-);
+const monthly = (value: boolean | null) => Object.fromEntries(CCDF_MONTHS.map(month => [month, value]));
 
 function applyCcdfEnrollment(a: HouseholdAnswers, spm: Vars, people: Record<string, Vars>, adults: ReadonlySet<string>): void {
   const rule = CCDF_RULES[a.state];
@@ -271,8 +269,13 @@ function applyChildcareSubsidy(
   spmVars.childcare_expenses = y(null);
   // The aggregate is annual even for states with monthly program variables.
   spmVars.child_care_subsidies = y(null);
-  const copayVar = ccdfCopayVariable(a.state);
-  if (copayVar) spmVars[copayVar] = y(null);
+  // The income limit can change in October. Match each copay to the
+  // month the state paid for, except where the engine already does so.
+  const billing = ccdfBillingVariables(a.state);
+  if (billing && !billing.peAbsorbsAboveRate) {
+    spmVars[billing.peSubsidyVariable] = monthly(null);
+    spmVars[billing.peCopayVariable] = monthly(null);
+  }
   // Upstream's own switch for "the parents are in an approved activity"
   // (its docstring: use it for activities not individually modeled). Sent at
   // full time (`childcareFraction >= 1`) so older models where Nevada reads

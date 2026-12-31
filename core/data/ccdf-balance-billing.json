@@ -37,6 +37,8 @@
       "urbanCode": 1,
       "effectiveFrom": "2007-05-01",
       "peCopayVariable": "co_ccap_capped_parent_fee",
+      "peSubsidyVariable": "co_ccap_subsidy",
+      "peAbsorbsAboveRate": true,
       "sourceNote": "Parents cannot be asked to pay more than the amount the county pays unless the parent chooses to have the child participate in optional activities, owes late fees, fails to give adequate notice of withdrawal from services to the provider, or has absences beyond the maximum number allowed by the county."
     },
     "CT": {
@@ -49,7 +51,8 @@
       "policy": "prohibited",
       "urbanCode": 1,
       "effectiveFrom": "2024-10-01",
-      "peCopayVariable": "dc_ccsp_copay"
+      "peCopayVariable": "dc_ccsp_copay",
+      "peSubsidyVariable": "dc_ccsp"
     },
     "DE": {
       "policy": "permitted_conditional",
@@ -117,6 +120,7 @@
       "urbanCode": 1,
       "effectiveFrom": "2022-02-01",
       "peCopayVariable": "ma_ccfa_total_copay",
+      "peSubsidyVariable": "ma_ccfa",
       "sourceNote": "Families cannot be asked to pay the difference from the provider rate. The family may be required to pay the difference for optional services the family chooses to use or fees for late pick-ups."
     },
     "MD": {
@@ -128,7 +132,8 @@
       "policy": "prohibited",
       "urbanCode": 1,
       "effectiveFrom": "2024-07-01",
-      "peCopayVariable": "me_ccap_parent_fee"
+      "peCopayVariable": "me_ccap_parent_fee",
+      "peSubsidyVariable": "me_ccap"
     },
     "MI": {
       "policy": "family_pays_difference",
@@ -173,6 +178,7 @@
       "urbanCode": 1,
       "effectiveFrom": "2020-09-15",
       "peCopayVariable": "ne_child_care_subsidy_family_fee",
+      "peSubsidyVariable": "ne_child_care_subsidy",
       "sourceNote": "Providers are not allowed to charge the parent the difference between what the agency pays and the provider's private pay rate, except late fees for parents who fail to pick their child up on time and care provided to children in foster care and children receiving guardianship or adoption subsidies."
     },
     "NH": {
@@ -190,7 +196,8 @@
       "policy": "prohibited",
       "urbanCode": 1,
       "effectiveFrom": "2023-08-01",
-      "peCopayVariable": "nm_ccap_copay"
+      "peCopayVariable": "nm_ccap_copay",
+      "peSubsidyVariable": "nm_ccap"
     },
     "NV": {
       "policy": "family_pays_difference",
@@ -206,13 +213,15 @@
       "policy": "prohibited",
       "urbanCode": 1,
       "effectiveFrom": "2018-12-16",
-      "peCopayVariable": "oh_ccap_copay"
+      "peCopayVariable": "oh_ccap_copay",
+      "peSubsidyVariable": "oh_ccap"
     },
     "OK": {
       "policy": "prohibited",
       "urbanCode": 1,
       "effectiveFrom": "2008-06-01",
       "peCopayVariable": "ok_ccs_copay",
+      "peSubsidyVariable": "ok_ccs",
       "sourceNote": "Allowable extra charges by the provider are limited to registration fees, transportation fees, late fees, and charges for time not approved by the agency. The family may be asked to pay additional costs if the family failed to correctly use the electronic benefit transfer (EBT) card to document service. The family cannot be charged for time covered by the agency if the EBT card was correctly used, even if the time exceeds the usual amount for full-time care."
     },
     "OR": {
@@ -231,7 +240,8 @@
       "policy": "prohibited",
       "urbanCode": 1,
       "effectiveFrom": "2023-02-09",
-      "peCopayVariable": "ri_ccap_copay"
+      "peCopayVariable": "ri_ccap_copay",
+      "peSubsidyVariable": "ri_ccap"
     },
     "SC": {
       "policy": "family_pays_difference",
@@ -276,7 +286,8 @@
       "policy": "prohibited",
       "urbanCode": 1,
       "effectiveFrom": "2008-04-18",
-      "peCopayVariable": "wa_wccc_copay"
+      "peCopayVariable": "wa_wccc_copay",
+      "peSubsidyVariable": "wa_wccc"
     },
     "WI": {
       "policy": "family_pays_difference",
@@ -289,6 +300,7 @@
       "urbanCode": 1,
       "effectiveFrom": "2006-01-01",
       "peCopayVariable": "wv_ccap_copay",
+      "peSubsidyVariable": "wv_ccap",
       "sourceNote": "Allowable extra charges by the provider are limited to registration fees, transportation fees, late fees, and charges for time not approved by the agency."
     },
     "WY": {

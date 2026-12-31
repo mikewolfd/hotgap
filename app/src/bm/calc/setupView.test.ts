@@ -84,7 +84,10 @@ it("shows the national price for everyone in the household until a quote is ente
     const s = withChildCount({ ...emptySetup(), married, hasEmployerCoverage: true }, children);
     const html = render(s);
     expect(html).toMatch(new RegExp(`id="setup-employer-plan-cost"[^>]*placeholder="${estimate}"[^>]*value=""`));
-    expect(html).toContain(`Our estimate</span> The national average for a household this size is $${estimate}/mo`);
+    const family = married || children > 0;
+    expect(html).toContain(`Our estimate</span> The national average for ${family ? "a household this size" : "one adult"} is $${estimate}/mo`);
+    expect(html.includes("everyone who needs coverage")).toBe(family);
+    expect(html.includes("Federal rules test employee-only and family quotes separately")).toBe(family);
     expect(render({ ...s, employerPlanMonthly: 0 })).toMatch(/id="basis-plan"[^>]*><span class="bm-chip bm-chip--entered">Your number/);
   }
 });
@@ -161,4 +164,13 @@ it("associates submitted errors with invalid controls and escapes raw answers an
   }
   expect(html).not.toContain("<img");
   expect(html).toContain("&quot;&gt;&lt;img");
+});
+
+it("scopes the entry-only warning to an unknown state or the two states with missing continuing limits", () => {
+  expect(render(emptySetup())).toContain("except in NC and WV");
+  for (const state of STATE_CODES) {
+    const html = render(setupFromFlags({ state }));
+    expect(html).not.toContain("except in NC and WV");
+    expect(html.includes("only the entry limit for new applicants"), state).toBe(state === "NC" || state === "WV");
+  }
 });

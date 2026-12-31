@@ -198,20 +198,32 @@ describe("buildPEPayload", () => {
     expect(buildMultiPointPayload(offer, batch)).toEqual(buildMultiPointPayload(a, batch));
   });
 
-  it.each(CCDF_BALANCE_BILLING_BARRED_STATES)("requests the %s copay on the axis and each batch household only when claiming care", state => {
+  it.each(CCDF_BALANCE_BILLING_BARRED_STATES)("requests monthly %s amounts in the same axis and batch payloads only when needed", state => {
     const a = { ...base, state, getsChildcareSubsidy: true, monthlyChildcare: 2000 };
-    const variable = ccdfBalanceBillingRule(state).peCopayVariable!;
+    const rule = ccdfBalanceBillingRule(state);
+    if (rule.policy !== "prohibited") throw Error(state);
     const spm = (answers: HouseholdAnswers) => (buildPEPayload(answers).household as any).spm_units.spm_unit;
-    expect(spm(a)[variable]).toEqual({ "2026": null });
-    expect(spm({ ...a, getsChildcareSubsidy: false })).not.toHaveProperty(variable);
     const batch = buildMultiPointPayload(a, [{ earnings: 10000, childcareFraction: 0.5 }, { earnings: 20000 }]);
-    for (const unit of Object.values(batch.household.spm_units)) expect(unit[variable]).toEqual({ "2026": null });
+    const months = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`2026-${String(i + 1).padStart(2, "0")}`, null]));
+    for (const variable of [rule.peSubsidyVariable, rule.peCopayVariable]) {
+      expect(spm({ ...a, getsChildcareSubsidy: false })).not.toHaveProperty(variable);
+      for (const unit of [spm(a), ...Object.values(batch.household.spm_units)]) {
+        expect(unit.child_care_subsidies).toEqual({ "2026": null });
+        if (state === "CO") expect(unit).not.toHaveProperty(variable);
+        else expect(unit[variable]).toEqual(months);
+      }
+    }
   });
 
-  it.each(["VA", "CA", "TX"])("omits the ban-specific copay for %s", state => {
+  it.each(["VA", "CA", "TX"])("omits monthly subsidy and copay variables for %s", state => {
     const request = buildPEPayload({ ...base, state, getsChildcareSubsidy: true });
     const spm = (request.household as any).spm_units.spm_unit;
-    for (const st of CCDF_BALANCE_BILLING_BARRED_STATES) expect(spm).not.toHaveProperty(ccdfBalanceBillingRule(st).peCopayVariable!);
+    for (const st of CCDF_BALANCE_BILLING_BARRED_STATES) {
+      const rule = ccdfBalanceBillingRule(st);
+      if (rule.policy !== "prohibited") throw Error(st);
+      expect(spm).not.toHaveProperty(rule.peCopayVariable);
+      expect(spm).not.toHaveProperty(rule.peSubsidyVariable);
+    }
   });
 
   it("drops only is_ssi_disabled when the SSI pathway is closed", () => {

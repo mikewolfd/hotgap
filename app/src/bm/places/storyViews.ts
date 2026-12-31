@@ -1,4 +1,4 @@
-import { archetypeById, archetypeSpousePay } from "@hotgap/core";
+import { archetypeById, archetypeSpousePay, ccdfBarsBalanceBilling } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
 import { dateWords, dayWords, listOf, listOfItems, money, signedMoney, tickMoney } from "../../lib/format.js";
 import {
@@ -266,11 +266,24 @@ export function renderAnchorWays(vm: StoryViewModel, t: BmTranslator = bmT): str
   })}</ul></div>`);
 }
 
+function billingNote({ shown, mode }: StoryViewModel, t: BmTranslator) {
+  if (mode === "country") return t("places.careModel");
+  const [a, b] = shown;
+  const firstBarred = ccdfBarsBalanceBilling(a.code);
+  if (mode === "single") return t(firstBarred ? "places.careBarred" : "places.careAllowed", { state: a.name });
+  if (firstBarred === ccdfBarsBalanceBilling(b.code)) {
+    return t(firstBarred ? "places.careBothBarred" : "places.careBothAllowed", { first: a.name, second: b.name });
+  }
+  return t("places.careMixed", { barred: firstBarred ? a.name : b.name, other: firstBarred ? b.name : a.name });
+}
+
 export function renderWhatToKnow(vm: StoryViewModel, t: BmTranslator = bmT): string {
   if (vm.mode !== "country") {
     if (!vm.countsCare) return "";
-    const dc = vm.mode === "single" && vm.shown[0].code === "DC";
-    const notes = dc ? [t("method.assumesDc")] : [t("places.careModel"), t("places.careAccess")];
+    const notes = [billingNote(vm, t), t("places.careAccess", {
+      health: vm.benefit === "all" ? "yes" : "no",
+      entryGap: vm.shown.some(s => s.ccdfModelStatus === "entry_only_model_gap") ? "yes" : "no",
+    })];
     return card(t("places.whatToKnowTitle"), `<div class="bm-card__body">${each(notes, note => `<p>${esc(note)}</p>`)}</div>`);
   }
   const n = vm.nationalCounts;
@@ -282,7 +295,7 @@ export function renderWhatToKnow(vm: StoryViewModel, t: BmTranslator = bmT): str
     : programNote(vm, t);
   return card(t("places.whatToKnowTitle"), `<div class="bm-card__body">
     <p>${esc(firstNote)}</p>
-    ${when(vm.countsCare, `<p>${esc(t("places.careModel"))}</p>`)}
+    ${when(vm.countsCare, `<p>${esc(billingNote(vm, t))}</p>`)}
     ${when(vm.benefit === "all", `<p>${esc(t(keptMethodKey(vm.familyId)))}</p>`)}
     <p>${when(vm.benefit === "all" && !vm.countsCare, esc(scopeAssumptions(vm, t)) + " ")}${esc(t("places.largestCountyNote"))}</p>
   </div>`);
@@ -543,7 +556,7 @@ export function renderStateChart(vm: StoryViewModel, t: BmTranslator = bmT): str
   const pin = lead ? `${behindPin}<span class="bm-chart__dot ${lineColor(lead.position)}" style="--x:${lead.x};--y:${lead.y}"></span>
     <span class="bm-chart__tag${when(lead.below, " bm-chart__tag--below")}" style="--x:${lead.x};--y:${lead.at}">${esc(lead.said)}</span>` : "";
   const key = vm.benefit === "all" ? t(keptMethodKey(vm.familyId))
-    : vm.benefit === "childcare" ? t("places.careChartKey") : t(`places.${vm.benefit}Detail`);
+    : vm.benefit === "childcare" ? t(shown.length === 1 ? "places.careChartSingle" : "places.careChartKey") : t(`places.${vm.benefit}Detail`);
   return `<figure class="bm-card bm-chart bm-chart--scaled bm-chart--tall">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2>
     <p class="bm-chart__key">${esc(key)} ${pair ? esc(t("places.lines", { first: shown[0].name, second: shown[1].name })) : ""}</p></figcaption>
@@ -581,6 +594,13 @@ function stateDetails(vm: StoryViewModel, href: string, t: BmTranslator) {
     const details = each(vm.shown, s => {
       const facts = programFacts(vm, s, t);
       if (vm.benefit === "childcare") {
+        const last = s.help.lastAnnual;
+        const firstPrivate = last === null ? undefined : s.points.find(p => p.earnings > last);
+        if (vm.mode === "single" && ccdfBarsBalanceBilling(s.code) && firstPrivate?.childcareBill) {
+          facts.splice(1, 0, t("places.careFullRate", {
+            pay: money(firstPrivate.earnings), market: money(perMonth(firstPrivate.childcareBill)),
+          }));
+        }
         facts.unshift(t("places.careEnds", { ending: ending(s, t) }));
         if (s.help.cutOffSoonerAnnual !== null) facts.push(t("drops.newFamilyNote", { limit: money(s.help.cutOffSoonerAnnual) }));
       }
@@ -644,15 +664,14 @@ export function renderStoryMain(vm: StoryViewModel, opts: StoryRenderOptions): s
     ${when(country && vm.benefit === "all", `<button class="bm-button" type="button" id="download-sweep">${esc(t("places.sweep"))}</button>`)}`);
   const lag = versionLagNote ? `<p class="bm-caption places-lag-note" role="note">${esc(versionLagNote)}</p>` : "";
   const titleText = renderMessage(vm.finding.title, t);
-  const detailText = vm.benefit === "all" && vm.mode === "pair" ? t(keptKey) : renderMessage(vm.finding.detail, t);
+  const detailText = vm.benefit === "all" && vm.mode === "pair" ? "" : renderMessage(vm.finding.detail, t);
   const secondPay = archetypeSpousePay(archetypeById(vm.familyId));
   const showSingleCounty = vm.mode === "single" && !!vm.shown[0]?.where &&
     !titleText.includes(vm.shown[0].where) && !detailText.includes(vm.shown[0].where);
   return `<div class="bm-page__main">
     ${vm.mode === "single" ? renderViewTabs(opts.activeView ?? "overview", t) : ""}
     <div class="places-finding${when(country, " places-national")}"><h1 class="bm-page-title">${esc(titleText)}</h1>
-      <p class="places-summary">${esc(detailText)}</p>
-      ${when(vm.benefit === "all" && vm.mode === "single", `<p>${esc(t(keptKey))}</p>`)}
+      ${when(detailText, `<p class="places-summary">${esc(detailText)}</p>`)}
       ${when(secondPay || showSingleCounty, `<p class="bm-caption">${esc([
         secondPay && t("places.secondPay", { pay: money(secondPay) }),
         showSingleCounty && t("places.singleCounty", { where: vm.shown[0]?.where ?? "" }),

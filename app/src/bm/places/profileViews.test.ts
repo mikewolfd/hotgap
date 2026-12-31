@@ -219,7 +219,7 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(coProfile).toContain("(2× poverty line)");
   expect(coProfile).toContain("Conservative survey-margin bound (from Census percentiles):");
   expect(coProfile).toContain("Statewide participation across all qualifying households");
-  expect(coProfile).toContain("34 to 40 hours/week here, adding $399/mo in prorated child care costs");
+  expect(coProfile).toContain("34 to 40 hours/week here, adding $225/mo in prorated child care costs");
   expect(coProfile).not.toContain("from part-time to full-time");
   expect(coProfile).not.toContain("adds one $1,000 step");
   // TX Card 7 uses "Federal law (Congress)" for Refundable tax credits and surfaces the non-expansion coverage gap ($5k–$26k) on BOTH Adults' Medicaid and APTC.

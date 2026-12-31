@@ -24,6 +24,25 @@ it("distinguishes capped tuition, a modeled gap and no help in the family budget
   }
 });
 
+it("reconciles the capped DC bill, help, and out-of-pocket increase with the brief's waterfall", () => {
+  const vm = profile("DC");
+  const climb = vm.questions[2];
+  const bill = climb.rows.find(r => r.label === "Child care bill")!.amountText;
+  expect(bill).toBe("−$552");
+  expect(climb.rows.find(r => r.label === "Child care help")!.amountText).toBe("$420");
+  expect(climb.notes.find(n => n.key === "profile.careHoursClimbNote")?.params)
+    .toMatchObject({ bill: bill.slice(1), hasNet: "yes", net: "$132" });
+  expect(vm.lead.careHoursNote?.params?.amount).toBe("$132");
+});
+
+it("uses the displayed child care bill in every state's proration note", () => {
+  for (const code of STATE_CODES) {
+    const climb = profile(code).questions[2];
+    const note = climb.notes.find(n => n.key === "profile.careHoursClimbNote");
+    if (note) expect(climb.rows.find(r => r.label === "Child care bill")?.amountText, code).toBe("−" + note.params!.bill);
+  }
+});
+
 it("uses the 2026 guideline and family-earnings road for each household, including dual earners and Alaska/Hawaii", () => {
   for (const [code, exact] of [["AK", 34150], ["HI", 31420], ["CO", 27320]] as const) {
     const vm = profile(code);

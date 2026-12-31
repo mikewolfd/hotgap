@@ -1,6 +1,7 @@
+import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { point } from "../../core/src/testing.js";
-import { analyzeCurve, evaluateCurve, type HouseholdEvaluation, type CurvePoint } from "@hotgap/core";
+import { peBody, point } from "../../core/src/testing.js";
+import { analyzeCurve, CCDF_MONTHS, evaluateCurve, parsePEResponse, type HouseholdEvaluation, type CurvePoint } from "@hotgap/core";
 import { test, expect, visit, citizen, noOverflow, assertTargets44px, assertZeroForbiddenCopy, assertZeroPlacesLinks } from "./support.js";
 
 // Recompute this household's paycheck and refund from the two surrounding API samples.
@@ -69,7 +70,9 @@ test("setup names both health programs and updates the national price without en
   await visit(page, "/");
   const health = page.locator("#setup-gets-medicaid"), state = page.locator("#setup-state");
   await expect(health).toHaveAccessibleName("Health coverage (Medicaid)");
+  await expect(page.locator("main")).toContainText("except in NC and WV");
   await state.selectOption("DC");
+  await expect(page.locator("main")).not.toContainText("except in NC and WV");
   await expect(health).toHaveAccessibleName("Health coverage (DC Medicaid or Healthy DC Plan)");
   await state.selectOption("NY");
   await expect(health).toHaveAccessibleName("Health coverage (New York Medicaid or Essential Plan)");
@@ -82,8 +85,11 @@ test("setup names both health programs and updates the national price without en
     await expect(basis).toContainText("$" + price + "/mo");
   };
   await estimate("149");
+  await expect(basis).toContainText("for one adult is $149/mo. Enter the quote from your job");
   await page.locator("#setup-married").selectOption("true");
   await estimate("392");
+  await expect(basis).toContainText("everyone who needs coverage");
+  await expect(basis).toContainText("Federal rules test employee-only and family quotes separately.");
   await page.locator("#setup-kids-count").selectOption("1");
   await estimate("601");
   await cost.fill("0");
@@ -279,6 +285,92 @@ test("mobile receipt headers stay sticky below compare, custom pay shows left sc
 });
 
 const dcCouple = "/?zip=20011&married=1&kids=2,6&pay=17&hours=32&spouse-pay=17&spouse-hours=25&no-medicaid=1&no-wic=1&no-tanf=1&no-snap=1";
+
+// A DC couple at $50,388. The offline Worker has no second curve for benefits
+// the family didn't select. Supply that curve and keep the real plan controls.
+async function dcCoverage(page: Page) {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.route("**/api/evaluate", async route => {
+    const response = await route.fetch();
+    const { answers, curve }: HouseholdEvaluation = await response.json();
+    const points = curve.points.map(({ earnings }) => {
+      const premium = earnings >= 44000 ? 4500 : 0;
+      return point(earnings, earnings + answers.spouseAnnualEarnings - premium,
+        { medicalOOP: premium, programs: { aca: premium ? 6000 : 0 }, childcareBill: 0 });
+    });
+    const ev = evaluateCurve(answers, { ...curve, points, currentEarnings: answers.annualEarnings }, "live");
+    ev.unclaimed = [{ program: "medicaid", annual: 6000 }, { program: "snap", annual: 3276 }];
+    ev.unclaimedCurve = points.map(({ earnings }) => ({
+      earnings, adultMedicaid: earnings <= 23000 ? 20000 : 0, childMedicaid: earnings <= 90000 ? 6000 : 0, chip: 0,
+      snap: earnings <= 28000 ? 3276 : earnings <= 29000 ? 2892 : 0,
+    }));
+    await route.fulfill({ response, json: ev });
+  });
+  await visit(page, dcCouple);
+}
+
+test("DC food and health offers match the bars when testing a new job plan at the same pay", async ({ page }) => {
+  await dcCoverage(page);
+  const offers = page.locator("#reports .bm-band--offer");
+  const health = offers.filter({ hasText: "DC Medicaid" });
+  await expect(offers.filter({ hasText: "SNAP" })).toContainText("$264");
+  await expect(page.locator("#programs [data-program=snap]")).toContainText("+$264");
+  await expect(offers.filter({ hasText: "SNAP" })).not.toContainText("$273");
+  await expect(health).toContainText("DC Medicaid (children) and Healthy DC Plan (adults)");
+  const child = page.locator("#programs [data-program=medicaid]").filter({ hasText: "children" });
+  await expect(child).toContainText("child covered if enrolled");
+  await expect(page.locator("#programs [data-program=bhp]")).toContainText("covered if enrolled");
+  await page.locator("#lever-coverage").check();
+  await expect(page.locator("#lever-plan-note")).toContainText("$72,410/yr");
+  await page.locator("#money > summary").click();
+  await expect(page.locator("#money")).toContainText("The job plan ($601/mo) exceeds 9.96% of household pay. Healthy DC Plan costs $0 if enrolled.");
+  await page.locator("#lever-plan-cost").fill("150");
+  await expect(page).toHaveURL(/compare-plan-cost=150/);
+  await expect(page).not.toHaveURL(/employer-coverage/);
+  await expect(page.locator("#result-top")).toContainText("$150/mo less all-in");
+  await expect(page.locator("#result-top")).toContainText("same gross pay");
+  await expect(page.locator("#result-top")).not.toContainText(/behind|\$0\/mo gross pay/);
+  await expect(health).toContainText("DC Medicaid (children)");
+  await expect(health).not.toContainText("Healthy DC Plan");
+  await expect(child).toContainText("child covered if enrolled");
+  await expect(page.locator("#programs [data-program=bhp]")).toHaveCount(0);
+  await noOverflow(page);
+  await page.locator("#pay-option-0").click();
+  await expect(page.locator("#lever-coverage")).not.toBeChecked();
+  await expect(health).toContainText("Healthy DC Plan (adults)");
+});
+
+test("editing the Step 1 estimate updates Now immediately and isolates the raise", async ({ page }) => {
+  await dcCoverage(page);
+  await page.locator("#edit").click();
+  await page.locator("#setup-employer-coverage").check();
+  await expect(page.locator("#setup-employer-plan-cost")).toHaveValue("");
+  await expect(page.locator("#basis-plan")).toContainText("everyone who needs coverage");
+  await page.locator("#setup-submit").click();
+  const quote = page.locator("#lever-plan-cost");
+  await expect(quote).toHaveAttribute("placeholder", "601");
+  await expect(page.locator("#money")).toContainText("Healthy DC Plan costs $0 if enrolled.");
+  for (const digit of "150") {
+    await quote.pressSequentially(digit);
+    await expect(page.locator("#pay-option-0")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#result-top")).not.toContainText(/less all-in|behind|same gross pay/);
+    await expect(page.locator("#result-top .bm-band--bad")).toHaveCount(0);
+  }
+  await expect(page).toHaveURL(/employer-plan-cost=150/);
+  await expect(page).not.toHaveURL(/compare-plan/);
+  const premium = page.locator("#money tr").filter({ hasText: "Health premiums" });
+  await expect(premium.locator("td")).toHaveText(["−$150"]);
+  await page.locator("#pay-option-1").click();
+  await expect(premium.locator("td")).toHaveText(["−$150", /−\$150.*no change/i]);
+  await page.locator("#pay-option-0").click();
+  await page.reload();
+  await expect(quote).toHaveValue("150");
+  await expect(page.locator("#pay-option-0")).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const plot = (await page.locator("#chart .bm-chart__plot").boundingBox())!;
+  expect(plot.y + plot.height).toBeLessThanOrEqual(667);
+  await noOverflow(page);
+});
 
 test("married setup validates hours and the DC Medicaid and WIC offers each have direct contacts", async ({ page }) => {
   // The offline Worker omits the all-take-up observation. Supply only the two
@@ -529,7 +621,7 @@ test("job plan quotes and both switch directions use the original curve without 
   await expect(cash).toHaveText(original);
   await expect(quote).toHaveAttribute("placeholder", "601");
   await expect(quote).toHaveAttribute("aria-describedby", "lever-plan-note");
-  await expect(note).toContainText("Estimated cost of $601/mo exceeds 9.96% of household income below $72,450/yr.");
+  await expect(note).toContainText("Estimated cost of $601/mo exceeds 9.96% of household income below $72,410/yr.");
   await expect(note).toContainText("Federal rules test employee-only and family coverage separately. Ask HR for both quotes.");
   const editPlan = page.locator("#money #update-plan");
   await expect(editPlan).toHaveText("Edit job plan");
@@ -561,12 +653,12 @@ test("job plan quotes and both switch directions use the original curve without 
   await noOverflow(page);
   await quote.fill("601");
   await expect(note).toContainText("Quoted cost of $601/mo exceeds 9.96% of household income below $72,410/yr.");
-  await expect(note).toContainText("Marketplace or Basic Health Program help may still be available");
+  await expect(note).toContainText("Marketplace or Basic Health Program coverage costs the same or less, so we use that instead.");
   await expect(page.locator("#money")).not.toContainText("Quoted job health plan premium.");
   const pay = page.locator("#other-pay");
   await pay.fill("72409");
   await pay.press("Enter");
-  await expect(note).toContainText("other coverage");
+  await expect(note).toContainText("coverage costs the same or less");
   await pay.fill("72410");
   await pay.press("Enter");
   await expect(note).toContainText("We use the job plan.");
@@ -574,7 +666,7 @@ test("job plan quotes and both switch directions use the original curve without 
   await pay.press("Enter");
   await quote.fill("800");
   await expect(cash).toHaveText(original);
-  await expect(note).toContainText("other coverage");
+  await expect(note).toContainText("coverage costs the same or less");
   await toggle.uncheck();
   await expect(cash).toHaveText(original);
   await expect(page).not.toHaveURL(/employer-coverage|compare-plan/);
@@ -606,7 +698,7 @@ test("job plan quotes and both switch directions use the original curve without 
   await expect(cash).toHaveText(original);
   await toggle.check();
   await quote.fill("");
-  await expect(page).toHaveURL(/compare-plan-cost=estimate/);
+  await expect(page).not.toHaveURL(/(?:compare-plan-cost|employer-plan-cost)=/);
   await expect(cash).toHaveText(original);
   expect(requests).toBe(2);
   await page.reload();
@@ -616,7 +708,7 @@ test("job plan quotes and both switch directions use the original curve without 
   await page.locator("#edit").click();
   await page.locator("#setup-pay").fill("60000");
   await page.locator("#setup-submit").click();
-  await expect(quote).toHaveValue("0");
+  await expect(quote).toHaveValue("");
   expect(requests).toBe(4);
 });
 
@@ -767,7 +859,7 @@ test("the DC household keeps the submitted baseline through preview, refresh, sh
   await expect(page.locator("#levers .calc-updating")).toHaveCount(0);
   const checkAnswer = async () => {
     await expect(answer.locator(".bm-band--good")).toContainText("You 32h + spouse 35h: about $2,508 a month, plus $3,203");
-    await expect(answer).toContainText("+$53/mo ahead all-in · +$105/mo cash · +$147/mo gross pay");
+    await expect(answer).toContainText("$53/mo more all-in · +$105/mo cash · +$147/mo gross pay");
     await expect(page.locator("#lever-all-in")).toHaveText("$2,775");
     await expect(page.locator("#levers")).toContainText("$59,228/yr");
     await expect(page.locator("#money")).toContainText("$2,722");
@@ -879,4 +971,72 @@ test("Colorado food and child coverage follow the compared pay in both the verdi
   await expect(bars.locator(".calc-coverage-change")).toHaveCount(2);
   await expect(bars.locator('[data-program="chip"]')).toContainText("child covered");
   await expect(page.locator("#lever-best")).toHaveCount(0);
+});
+
+test("the Colorado receipt explains the copay and keeps private months in both states at the partial-year step", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  // Parse two compact responses with the observed subsidy and expense totals
+  // around the October change. Other pay levels use simple illustrative costs.
+  await page.route("**/api/evaluate", async route => {
+    const response = await route.fetch();
+    const { answers, curve }: HouseholdEvaluation = await response.json();
+    const co = answers.state === "CO", count = 151;
+    const raw = JSON.parse(peBody({ count, max: 150000, step: 1000 }));
+    const h = raw.result.households.h, spm = raw.result.spm_units.s;
+    const series = (value: (i: number) => number) => Array.from({ length: count }, (_, i) => value(i));
+    const aid = co
+      ? series(i => i < 50 ? 16632 : i < 99 ? 14532 : i === 99 ? 7485.80 : i < 104 ? 1850.45 : 0)
+      : series(i => i < 77 ? 28002 : i < 80 ? 6816 : 0);
+    h.state_name = { "2026": answers.state };
+    h.household_net_income = { "2026": series(i => 1000 * i + aid[i]) };
+    h.household_benefits = spm.child_care_subsidies = { "2026": aid };
+    spm.spm_unit_pre_subsidy_childcare_expenses = { "2026": co ? 33276 : 30828 };
+    spm.childcare_expenses = { "2026": co
+      ? series(i => i < 50 ? 2124 : i < 99 ? 4224 : i === 99 ? 11268 : i < 104 ? 27795 : 33276)
+      : series(i => 30828 - aid[i]) };
+    if (!co) {
+      spm.wa_wccc = {};
+      spm.wa_wccc_copay = {};
+      CCDF_MONTHS.forEach((month, m) => {
+        spm.wa_wccc[month] = series(i => m < 9 ? (i < 77 ? 2354 : 0) : (i < 80 ? 2272 : 0));
+        spm.wa_wccc_copay[month] = m < 9 ? 215 : 297;
+      });
+    }
+    const points = parsePEResponse(raw, count);
+    await route.fulfill({ response, json: evaluateCurve(answers, { ...curve, points, currentEarnings: answers.annualEarnings }, "live") });
+  });
+  const show = async (state: string, pay: number, price: number) => {
+    await visit(page, `/?state=${state}&kids=3,7&pay=${pay}&unit=year&hours=40&childcare-subsidy=1&ccdf-enrolled=1&childcare=${price}`);
+    await page.locator("#money > summary").click();
+  };
+  const compare = async (pay: number) => {
+    await page.locator("#other-pay").fill(String(pay));
+    await page.locator("#other-pay").press("Enter");
+  };
+  const bill = page.locator("#money tr").filter({ hasText: "Child care bill" }).first();
+  await show("CO", 40000, 2773);
+  await expect(bill.locator("td")).toHaveText("−$1,563");
+  await expect(bill).toContainText("Your copay is $177/mo. If help ends, the full market rate ($2,773/mo) applies.");
+  await expect(page.locator("#lever-care-details")).toContainText("Edit child care · $2,773/mo market rate");
+  await expect(page.locator("#chart")).toContainText("Market child care rate held steady. The bill is capped while help lasts.");
+  await compare(60000);
+  await expect(bill).toContainText("Your copay is $177/mo → $352/mo.");
+  await noOverflow(page);
+  for (const [state, start, rate, after] of [["CO", 99000, 2773, "−$2,470"], ["WA", 76000, 2569, "−$2,569"]] as const) {
+    await show(state, start, rate);
+    const kept = async () => Number((await page.locator("#lever-all-in").innerText()).replace(/[$,]/g, ""));
+    const before = await kept();
+    await compare(start + 1000);
+    await expect(bill.locator("td").nth(1)).toContainText(after);
+    expect(await kept()).toBeLessThan(before);
+    await noOverflow(page);
+  }
+});
+
+test("each Marketplace cutoff has its own hours on the Colorado program bar", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await visit(page, citizen.replace("18.27", "27") + "&ccdf-enrolled=1");
+  await expect(page.locator("#programs [data-program=aca] .bm-programs__note"))
+    .toHaveText(/\$66,000 \(adult\) · about 47 hrs\/wk at \$27\/hr, then .*\$106,000 \(family\)$/);
+  await noOverflow(page);
 });

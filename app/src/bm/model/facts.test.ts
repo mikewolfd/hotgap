@@ -369,6 +369,18 @@ it("filters adult coverage gaps and keeps a genuine offer separate from the rece
   expect(f.programs.find(p => p.programId === "medicaid")?.note.key).toBe("programs.notCovered");
 });
 
+it("keeps a child's measured coverage when the adult falls in the Texas coverage gap", () => {
+  const input = example("TX", 27000);
+  const ev = input.evaluation;
+  ev.answers = { ...ev.answers, getsMedicaid: false };
+  ev.unclaimed = [];
+  ev.unclaimedCurve = ev.curve.points.map(({ earnings }) => ({
+    earnings, adultMedicaid: 0, childMedicaid: earnings < 40000 ? 6000 : 0,
+  }));
+  const f = buildVerdictFacts(input);
+  expect(f.unclaimed).toMatchObject([{ program: "medicaid", displayName: "Texas Medicaid (children)" }]);
+});
+
 it("uses state-specific names, timing and the Medicare stop and bypass on both surfaces", () => {
   expect(civicProgramKey("schoolMeals")).toBe("schoolmeals");
   expect(civicProgramKey("headStart")).toBe("headstart");
@@ -677,7 +689,7 @@ it("supports 1.5x overtime, splits cash vs food aid when divergent, and reconcil
   expect(overtime.heavyWeek!.detail).toBe("50h (1.5×)");
   expect(ncEnrolled.nextDrop?.secondaryCauseText).toBeTruthy();
   expect(ncEnrolled.headline.additionalDetails.some(m => m.key === "verdict.gapStillDropsBoth")).toBe(true);
-  expect(raise.programs.find(p => p.programId === "aca")?.note.key).toBe("programs.splitRangePayAca");
+  expect(raise.programs.find(p => p.programId === "aca")?.note.fallback).toMatch(/\(adult\).*?, then .*\(family\)/);
   expect(raise.reportingRules.find(r => r.program === "aca")?.acaAssumedOverMedicaid).toBe(true);
   // Non-program primary drops (e.g., NY/VT health premiums) never duplicate themselves in secondaryCauseText.
   for (const code of STATE_CODES) {
@@ -822,5 +834,23 @@ it("keeps 60 as a chart endpoint without suggesting it, and only offers a better
       expect(f.levers.shortcut!.delta).toBeGreaterThan(0);
       expect(f.headline.additionalDetails[0].key).toBe("verdict.nearby");
     } else expect(f.levers.shortcut).toBeNull();
+  }
+});
+
+it("prices each unclaimed benefit at exact pay on the offer, program bar and handout", () => {
+  const input = example("DC", 50388);
+  const ev = input.evaluation;
+  ev.answers = { ...ev.answers, getsSnap: false, getsWic: false, getsTanf: false };
+  ev.unclaimed = [{ program: "snap", annual: 3276 }, { program: "wic", annual: 1200 }, { program: "tanf", annual: 1800 }];
+  ev.unclaimedCurve = ev.curve.points.map(({ earnings }) => earnings <= 50000
+    ? { earnings, snap: 3276, wic: 1200, tanf: 1800 } : { earnings, snap: 3000, wic: 600, tanf: 1200 });
+  for (const surface of ["citizen", "helper"] as const) {
+    const f = buildVerdictFacts({ ...input, surface, t: bmT });
+    expect(f.unclaimed.map(u => u.monthlyAmount)).toEqual([264, 81, 131]);
+    expect(f.handout.unclaimedIncluded).toEqual(f.unclaimed);
+    for (const u of f.unclaimed) {
+      expect(f.programs.find(p => p.programId === u.program)?.monthlyNow).toBe(u.monthlyAmount);
+      expect(renderMessage(u.title, bmT)).toContain("$" + u.monthlyAmount + "/mo");
+    }
   }
 });

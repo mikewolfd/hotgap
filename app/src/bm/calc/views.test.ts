@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { expect, it } from "vitest";
-import { evaluateOffline, readData, STATE_CODES, type HouseholdFlags, type ReportingRule } from "@hotgap/core";
+import { reapplyEmployerCoverage, evaluateOffline, readData, STATE_CODES, type HouseholdFlags, type ReportingRule } from "@hotgap/core";
 import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
 import { buildVerdictFacts, renderMessage, setupFromFlags, validateSetup,
@@ -51,8 +51,11 @@ it.each(["CO", "DC"])("explains the capped provider bill in %s and restores priv
       curve: { ...evaluation.curve, points } },
   });
   const on = facts(true), off = facts(false);
-  const cap = bmT(state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped");
+  const cap = bmT(state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped",
+    { cost: "$100/mo", market: "$2,000/mo", copay: "yes" });
   expect(renderMoneyTable(on)).toContain(cap);
+  expect(renderMoneyCurve(on)).toContain(bmT("receipt.cappedCare"));
+  expect(renderMoneyCurve(off)).toContain(bmT("receipt.fixedCare"));
   expect(renderMoneyTable(on)).not.toContain(bmT("receipt.ccdfCapGapNote"));
   expect(renderMoneyTable(off)).not.toContain(cap);
   expect(off.now.receipt.lines.find(l => l.id === "childcareBill")!.annual).toBe(-24000);
@@ -495,4 +498,86 @@ it("limits browser APIs, styles and imports to their owners and uses token color
   for (const [, token] of style.matchAll(/var\((--[\w-]+)/g)) expect(css).toContain(token + ":");
   for (const selector of ["[data-bm-no-print]", ".calc-no-print", "button", ".bm-skip-link", ".calc-toast",
     ".calc-household", ".calc-setup", ".calc-strip"]) expect(style.split("@media print")[1]).toContain(selector);
+});
+
+it("labels the market price separately and puts each family's own monthly cost in column order", () => {
+  const { setup, evaluation } = example({ pay: "40000", unit: "year" });
+  evaluation.source = "live";
+  evaluation.answers.monthlyChildcare = 2773;
+  evaluation.curve.points = evaluation.curve.points.map(p => {
+    const help = p.earnings < 50000 ? 16632 : p.earnings < 80000 ? 14532 : 0;
+    const bill = help ? 18756 : 33276;
+    return { ...p, netIncome: p.earnings - bill + help, childcareBill: bill, balanceBillingSaved: 33276 - bill,
+      programs: { ...p.programs, childcare: help } };
+  });
+  const at = (amount: number) => buildVerdictFacts({ setup, evaluation, t: bmT, surface: "citizen", pick: { kind: "pay", amount } });
+  const compared = at(60000);
+  expect(renderMoneyTable(compared)).toContain("Your copay is $177/mo → $352/mo. If help ends, the full market rate ($2,773/mo) applies.");
+  expect(renderCalculatorMain(compared)).toContain("Edit child care · $2,773/mo market rate");
+  expect(renderMoneyTable(at(90000))).toContain("You pay $177/mo → $2,773/mo.");
+  expect(renderMoneyCurve(at(90000))).toContain(bmT("receipt.cappedCare"));
+});
+
+it("keeps each Marketplace range next to its own hours, even if the other endpoint is above 60 hours", () => {
+  const { facts } = example({ pay: "27", hours: "40" });
+  const aca = facts.programs.find(p => p.programId === "aca")!;
+  expect(aca.segments).toHaveLength(2);
+  const bars = text(renderProgramBars(facts));
+  expect(bars).toMatch(/\$66,000 \(adult\) · about 47 hrs\/wk at \$27\/hr, then .*\$106,000 \(family\)/);
+  expect(bars).not.toContain("$106,000 (family) · about 47");
+  const both = example({ pay: "40", hours: "40" }).facts;
+  expect(text(renderProgramBars(both))).toMatch(/\$66,000 \(adult\) · about 32 hrs\/wk at \$40\/hr, then .*\$106,000 \(family\) · about 51 hrs\/wk at \$40\/hr/);
+});
+
+it("names adult and child offers at today's pay, including a basic plan without a Medicaid offer", async () => {
+  const input = healthExample();
+  const ev = input.evaluation;
+  ev.curve.currentEarnings = 28288;
+  ev.answers.annualEarnings = 28288;
+  ev.unclaimed = [{ program: "medicaid", annual: 6000 }];
+  const offer = (facts: VerdictFacts) => facts.unclaimed.find(u => u.program === "medicaid")?.displayName;
+  const english = buildVerdictFacts(input);
+  expect(offer(english)).toBe("DC Medicaid (children) and Healthy DC Plan (adults)");
+  expect(renderProgramBars(english)).toContain("child covered if enrolled");
+  const es = bind((await loadCatalog("es-US")).bm);
+  const spanish = buildVerdictFacts({ ...input, t: es, locale: "es-US" });
+  expect(offer(spanish)).toBe("DC Medicaid (menores) y Healthy DC Plan (adultos)");
+  expect(renderProgramBars(spanish, es)).toContain("menor con cobertura si se inscribe");
+  const at = (pay: number) => buildVerdictFacts({ ...input, evaluation: { ...ev, curve: { ...ev.curve, currentEarnings: pay } } });
+  expect(offer(at(15000))).toBe("DC Medicaid");
+  const transition = at(15001);
+  expect(offer(transition)).toBe("DC Medicaid (children) and Healthy DC Plan (adults)");
+  expect(transition.programs.find(p => p.programId === "medicaid" && p.holder === "adult")?.available).toBe(false);
+  expect(transition.programs.find(p => p.programId === "bhp")?.available).toBe(true);
+  expect(offer(at(36000))).toBe("DC Medicaid (children)");
+  ev.unclaimed = [];
+  ev.unclaimedCurve = ev.unclaimedCurve!.map(p => ({ ...p, childMedicaid: 0 }));
+  expect(offer(at(28288))).toBe("Healthy DC Plan");
+  expect(offer(at(36000))).toBeUndefined();
+  ev.unclaimedCurve = ev.unclaimedCurve.map(p => ({ ...p, chip: 6000 }));
+  const chip = at(28288);
+  const name = chip.programs.find(p => p.programId === "chip")!.displayName;
+  expect(offer(chip)).toBe(name + " (children) and Healthy DC Plan (adults)");
+  expect(offer(at(36000))).toBe(name + " (children)");
+});
+
+it("explains a zero premium and removes the basic plan from the card when a new offer blocks it", () => {
+  const base = healthExample();
+  base.evaluation.answers.annualEarnings = base.evaluation.curve.currentEarnings = 28288;
+  base.evaluation.unclaimed = [{ program: "medicaid", annual: 6000 }];
+  const compare = (employerPlanMonthly: number | null) => {
+    const setup = { ...base.setup, hasEmployerCoverage: true, employerPlanMonthly };
+    return buildVerdictFacts({ ...base, baseline: base, setup, evaluation: reapplyEmployerCoverage(base.evaluation, setup) });
+  };
+  const high = compare(null);
+  expect(renderMoneyTable(high)).toContain("The job plan ($601/mo) exceeds 9.96% of household pay. Healthy DC Plan costs $0 if enrolled.");
+  expect(renderUnclaimedBands(high)).toContain("DC Medicaid (children) and Healthy DC Plan (adults)");
+  const low = compare(150);
+  expect(renderUnclaimedBands(low)).toContain("DC Medicaid (children)");
+  expect(renderUnclaimedBands(low)).not.toContain("Healthy DC Plan");
+  expect(renderMoneyTable(low)).not.toContain("costs $0 if enrolled");
+  expect(renderVerdictBand(low)).toContain("$150/mo less all-in · −$150/mo cash · same gross pay");
+  expect(renderVerdictBand(low)).not.toMatch(/behind|\$0\/mo gross pay/);
+  base.evaluation.curve.points = base.evaluation.curve.points.map(p => ({ ...p, programs: { ...p.programs, aca: 3000 } }));
+  expect(renderMoneyTable(compare(null))).toContain("Marketplace help lowers the benchmark premium to $0.");
 });

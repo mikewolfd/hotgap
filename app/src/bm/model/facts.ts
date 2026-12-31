@@ -12,6 +12,7 @@ import { estimatedPlanMonthly, setupCounty, setupProvenance } from "./setup.js";
 import type {
   Deferral,
   HouseholdEvaluation,
+  UnclaimedPoint,
   ResolvedLocalOffice,
   ProgramId,
   ReportingRule,
@@ -44,6 +45,8 @@ export interface PointSnapshot {
   inCoverageGap: boolean;
   jobPlan: "quote" | "estimate" | null;
   careCapMode: CareCapMode;
+  careMarketMonthly: number;
+  careCostMonthly: number;
 }
 
 export interface DropItem {
@@ -293,6 +296,7 @@ export interface VerdictFacts {
     overtime: boolean;
     hasEmployerCoverage: boolean;
     spousePreview: boolean;
+    hasCappedCare: boolean;
     medicalOopAssumption: ReceiptModel["medicalOopAssumption"];
     snap130Monthly: number;
     smi85Monthly: number | null;
@@ -635,6 +639,7 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
       kidsCovered: childCoverageAt(point) > PROGRAM_END_MIN, inCoverageGap: !!point.coverageGap,
       jobPlan: point.esiReplaced ? (ev.esi?.isUserQuote ? "quote" : "estimate") : null,
       careCapMode: careCapMode(income.state, annualPay + income.spouseAnnualEarnings, bill, help, saved),
+      careMarketMonthly: perMonth(bill + saved), careCostMonthly: perMonth(bill - help),
     };
   }
   return { axisTop, step, points, sample, at, priced, modeled: income, coverage: adultCoverage(ev) };
@@ -1027,28 +1032,68 @@ function screenContext(a: HouseholdAnswers, pay: number) {
   };
 }
 
-function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
+type UnclaimedKey = Exclude<keyof UnclaimedPoint, "earnings">;
+
+/** Interpolate dollars at actual pay. Coverage switches on whole samples. */
+function unclaimedAt(curve: readonly UnclaimedPoint[], key: UnclaimedKey, pay: number): number {
+  const i = lastIndexMatching(curve, p => p.earnings <= pay);
+  const a = curve[i], b = curve[i + 1];
+  const value = a?.[key] ?? 0;
+  if (!a || !b || key === "adultMedicaid" || key === "childMedicaid" || key === "chip") return value;
+  return value + ((b[key] ?? 0) - value) * (pay - a.earnings) / (b.earnings - a.earnings);
+}
+
+function healthOffer(input: BuildVerdictFactsInput, now: PointSnapshot, grid: ReturnType<typeof samples>,
+  suppressAdult: boolean, reported: number) {
+  const { evaluation: ev, locale, t } = input;
+  const { answers: a, unclaimedCurve: curve = [] } = ev;
+  const name = programDisplayName(a.state, "medicaid", locale);
+  const pay = now.annualPay;
+  const { medicaid, basic } = grid.coverage;
+  // Older replies carry only the household total, without ages or a second curve.
+  if (!curve.length) return !suppressAdult && Number.isFinite(reported) && reported > PROGRAM_END_MIN ? { name } : null;
+  if (!suppressAdult && inBand(medicaid, pay)) return { name };
+  const plan = !suppressAdult && basic?.covers(pay) && !now.jobPlan ? basicHealthPlanName(a.state, t) : null;
+  const childMedicaid = unclaimedAt(curve, "childMedicaid", pay) > PROGRAM_END_MIN;
+  const children = a.childAges.length > 0 && (childMedicaid || unclaimedAt(curve, "chip", pay) > PROGRAM_END_MIN);
+  if (!children) return plan ? { name: plan, basicOnly: basic } : null;
+  const childName = childMedicaid ? name : programDisplayName(a.state, "chip", locale);
+  const kids = t?.("programs.childrenSuffix", { name: childName }) ?? `${childName} (children)`;
+  return { name: plan
+    ? t?.("unclaimed.childrenAndAdults", { kids, plan }) ?? `${kids} and ${plan} (adults)`
+    : kids };
+}
+
+function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot, healthGrid: ReturnType<typeof samples>) {
   const { evaluation: ev, locale, surface, excludedHandoutUnclaimed: excluded } = input;
   const a = ev.answers, state = a.state;
   const context = screenContext(a, now.annualPay);
   const who = surface === "citizen" ? "self" : "other";
   const unclaimed: UnclaimedOffer[] = [];
-  for (const { program, annual } of ev.unclaimed ?? []) {
+  const curve = ev.unclaimedCurve ?? [];
+  const candidates = new Map(ev.unclaimed?.map(item => [item.program, item.annual]));
+  // The all-take-up response can omit Medicaid when only the basic plan or CHIP applies.
+  if (curve.length && !a.getsMedicaid && !candidates.has("medicaid")) candidates.set("medicaid", 0);
+  for (const [program, reported] of candidates) {
     const rule = evaluateUnclaimedSuppression(state, program, context);
     const entitlement = ENTITLEMENT_TAKE_UP.find(item => item.program === program);
-    if (!entitlement || a[entitlement.flag] || rule.suppress || rule.rationedWaitlist ||
-        !Number.isFinite(annual) || annual <= PROGRAM_END_MIN || unclaimed.some(item => item.program === program)) continue;
-    if (program === "wic" && !context.hasYoungChild || program === "tanf" && !context.hasChildren) continue;
-    const pair = programRegisterPair(state, program, locale);
-    const name = pair.official;
-    const curve = ev.unclaimedCurve ?? [];
-    const last = lastIndexMatching(curve, p => (program === "medicaid"
-      ? (p.adultMedicaid ?? 0) + (p.childMedicaid ?? 0) + (p.chip ?? 0) : p[program] ?? 0) > PROGRAM_END_MIN);
     const coverage = program === "medicaid";
-    const monthlyAmount = coverage ? 0 : perMonth(annual);
+    if (!entitlement || a[entitlement.flag] || rule.rationedWaitlist || (!coverage && rule.suppress)) continue;
+    if (program === "wic" && !context.hasYoungChild || program === "tanf" && !context.hasChildren) continue;
+    // A screen for an adult coverage gap must not hide a child's measured coverage.
+    const health = coverage ? healthOffer(input, now, healthGrid, rule.suppress, reported) : null;
+    const annual = coverage ? 0 : curve.length ? unclaimedAt(curve, program, now.annualPay) : reported;
+    if (coverage ? !health : !Number.isFinite(annual) || annual <= PROGRAM_END_MIN) continue;
+    const pair = programRegisterPair(state, program, locale);
+    const name = health?.name ?? pair.official;
+    const last = lastIndexMatching(curve, p => (coverage
+      ? (p.adultMedicaid ?? 0) + (p.childMedicaid ?? 0) + (p.chip ?? 0) : p[program] ?? 0) > PROGRAM_END_MIN);
+    const basicOnly = health?.basicOnly;
+    const monthlyAmount = perMonth(annual);
     unclaimed.push({
-      program, displayName: name, plainName: pair.plain, monthlyAmount, annualAmount: coverage ? 0 : annual,
-      untilAnnual: curve[last]?.earnings ?? now.annualPay, untilKnown: last >= 0 && last < curve.length - 1, onHandout: !excluded?.includes(program),
+      program, displayName: name, plainName: pair.plain, monthlyAmount, annualAmount: annual,
+      untilAnnual: basicOnly ? basicOnly.until : curve[last]?.earnings ?? now.annualPay,
+      untilKnown: !!basicOnly || last >= 0 && last < curve.length - 1, onHandout: !excluded?.includes(program),
       title: coverage ? { key: "unclaimed.titleCoverage", params: { who, program: name },
           fallback: `Help ${who === "self" ? "you" : "the household"} may qualify for: ${name}` }
         : { key: "unclaimed.title", params: { who, program: name, amount: money(monthlyAmount) },
@@ -1074,6 +1119,21 @@ function offersFor(input: BuildVerdictFactsInput, now: PointSnapshot) {
   if (!a.getsHeadStart && context.hasYoungChild) notice("headstart", { key: "unclaimed.waitlistHeadStart",
     fallback: "Head Start slots are limited locally. Count one only if your child is enrolled." });
   return { unclaimed, waitlistedNotices };
+}
+
+function splitRangeNote(segments: NonNullable<ProgramLadderItem["segments"]>, adultThenFamily: boolean,
+  payLabel: (annual: number) => string, wage: number, t?: BmTranslator): BmMessage {
+  const descriptions = (translate?: BmTranslator) => segments.map((segment, i) => {
+    const from = payLabel(segment.fromAnnual), to = payLabel(segment.untilAnnual);
+    const range = translate?.("programs.rangePay", { from, to }) ?? `${from} to ${to}`;
+    const label = !adultThenFamily ? range : i === 0
+      ? translate?.("programs.adultRange", { range }) ?? `${range} (adult)`
+      : translate?.("programs.familyRange", { range }) ?? `${range} (family)`;
+    return [label, formatWeeklyHoursAtWage(segment.weeklyHoursAtWage, wage, translate)].filter(Boolean).join(" · ");
+  });
+  const [first, ...rest] = descriptions(t);
+  const second = rest.reduce((a, b) => t?.("programs.splitRangePay", { first: a, second: b }) ?? `${a}, then ${b}`);
+  return { key: "programs.splitRangePay", params: { first, second }, fallback: descriptions().join(", then ") };
 }
 
 function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, drops: DropItem[], offers: UnclaimedOffer[],
@@ -1116,7 +1176,7 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
     };
     const curve = ev.unclaimedCurve;
     if (curve?.length && (offer || isCoverage && !ev.answers.getsMedicaid || programId === "wic" && !ev.answers.getsWic)) {
-      const add = (key: "adultMedicaid" | "childMedicaid" | "chip" | "wic" | "snap" | "tanf", holder?: "adult" | "child") => {
+      const add = (key: UnclaimedKey, holder?: "adult" | "child") => {
         const first = curve.findIndex(p => isOn(p[key] ?? 0));
         const last = lastIndexMatching(curve, p => isOn(p[key] ?? 0));
         if (first < 0) return;
@@ -1125,12 +1185,10 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
         const label = holder && programId === "medicaid"
           ? t?.(holder === "adult" ? "programs.adultsSuffix" : "programs.childrenSuffix", { name: pair.official })
             ?? `${pair.official} (${holder === "adult" ? "adults" : "children"})` : pair.official;
-        const j = lastIndexMatching(curve, p => p.earnings <= pay);
-        const a = curve[j], b = curve[j + 1] ?? a;
-        const annual = isCoverage || b === a ? a?.[key] ?? 0
-          : (a[key] ?? 0) + ((b[key] ?? 0) - (a[key] ?? 0)) * (pay - a.earnings) / (b.earnings - a.earnings);
+        const annual = unclaimedAt(curve, key, now.annualPay);
+        const available = key === "adultMedicaid" ? inBand(grid.coverage.medicaid, now.annualPay) : isOn(annual);
         programs.push({ programId, holder, displayName: label, plainName: pair.plain, statutoryRegister: pair.statutory,
-          status: "could", available: isOn(annual), isCoverage, monthlyNow: isCoverage ? null : perMonth(annual),
+          status: "could", available, isCoverage, monthlyNow: isCoverage ? null : perMonth(annual),
           fromAnnual, untilAnnual, untilKnown: true, lastsPastAxis, ...cutoff(untilAnnual, !lastsPastAxis),
           endsInDrop: false, note: noteFor(fromAnnual, untilAnnual, lastsPastAxis, false, false) });
       };
@@ -1200,18 +1258,7 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
       const pSecond = points.find(p => p.earnings === segments[segments.length - 1].fromAnnual);
       return !!pFirst && !!pSecond && childCoverageAt(pFirst) > PROGRAM_END_MIN && childCoverageAt(pSecond) <= PROGRAM_END_MIN;
     })();
-    const multiNote: BmMessage | null = segments.length > 1 && !lastsPastAxis
-      ? {
-        key: acaAdultThenFamily ? "programs.splitRangePayAca" : "programs.splitRangePay",
-        params: {
-          first: t?.("programs.rangePay", { from: payLabel(segments[0].fromAnnual), to: payLabel(segments[0].untilAnnual) }) ?? `${payLabel(segments[0].fromAnnual)} to ${payLabel(segments[0].untilAnnual)}`,
-          second: t?.("programs.rangePay", { from: payLabel(segments[segments.length - 1].fromAnnual), to: payLabel(segments[segments.length - 1].untilAnnual) }) ?? `${payLabel(segments[segments.length - 1].fromAnnual)} to ${payLabel(segments[segments.length - 1].untilAnnual)}`,
-        },
-        fallback: acaAdultThenFamily
-          ? `${payLabel(segments[0].fromAnnual)} to ${payLabel(segments[0].untilAnnual)} (adult), then ${payLabel(segments[segments.length - 1].fromAnnual)} to ${payLabel(segments[segments.length - 1].untilAnnual)} (family)`
-          : `${payLabel(segments[0].fromAnnual)} to ${payLabel(segments[0].untilAnnual)}, then ${payLabel(segments[segments.length - 1].fromAnnual)} to ${payLabel(segments[segments.length - 1].untilAnnual)}`,
-      }
-      : null;
+    const multiNote = segments.length > 1 ? splitRangeNote(segments, acaAdultThenFamily, payLabel, wage, t) : null;
     const ctcContinuesNote: BmMessage | null = programId === "ctc" && !lastsPastAxis && !offer && (points[points.length - 1].totalCtc ?? 0) > 0
       ? (() => {
         const phaseout = ev.answers.married ? "$400k" : "$200k";
@@ -1236,7 +1283,7 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
   const basic = grid.coverage.basic;
   if (basic) {
     const name = t?.("profile.bhp." + state) ?? basic.plan;
-    const available = basic.covers(pay);
+    const available = basic.covers(now.annualPay) && !now.jobPlan;
     const from = payLabel(basic.from), to = payLabel(basic.until);
     const adults = programs.findIndex(p => p.programId === "medicaid" && p.holder !== "child");
     programs.splice(adults + 1, 0, {
@@ -1481,10 +1528,11 @@ function verdict(input: BuildVerdictFactsInput, now: PointSnapshot, compared: Co
       const signed = (n: number) => (n > 0 ? "+" : "") + money(n);
       const cash = signed(compared.spendableCashDeltaMonthly), gross = signed(earned);
       const direction = gain > 0 ? "ahead" : gain < 0 ? "behind" : "even";
+      const total = gain ? `${amount}/mo ${gain > 0 ? "more" : "less"} all-in` : "No change all-in";
       detail = !changed && target.annualPay === now.annualPay
         ? { key: "levers.same", fallback: "This schedule gives the same yearly pay as the original answers." }
-        : { key: "verdict.householdDelta", params: { amount: signed(gain), dir: direction, cash, gross },
-          fallback: `${signed(gain)}/mo ${direction} all-in · ${cash}/mo cash · ${gross}/mo gross pay.` };
+        : { key: "verdict.householdDelta", params: { amount, dir: direction, cash, gross, samePay: earned ? "no" : "yes" },
+          fallback: `${total} · ${cash}/mo cash · ${earned ? gross + "/mo gross pay" : "same gross pay"}.` };
     } else if (unchangedRefund) {
       detail = { key: "verdict.compareNoRefundChange", fallback: "Yearly tax credits don't change here." };
     } else if (lowKeepRaise) {
@@ -1790,7 +1838,11 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
   // Contact cards explicitly describe today's pay. Keep their screening
   // and amounts tied to the submission, even during a provisional refresh.
   const submitted = { ...input, setup: input.baseline?.setup ?? setup, evaluation: base, overtime: baseOvertime };
-  const { unclaimed, waitlistedNotices } = offersFor(submitted, now);
+  // A new job offer can rule out a basic plan even at unchanged pay.
+  const planChanged = a.hasEmployerCoverage !== base.answers.hasEmployerCoverage ||
+    a.employerPlanMonthly !== base.answers.employerPlanMonthly;
+  const { unclaimed, waitlistedNotices } = offersFor(submitted,
+    planChanged ? grid.sample(now.annualPay, hours) : now, planChanged ? grid : baselineGrid);
   const selected = columns.compared?.snapshot ?? now;
   const programs = programLadder(input, grid, selected, drops, unclaimed, waitlistedNotices);
   let submittedPrograms = programs;
@@ -1847,6 +1899,7 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
       ccdfMode: !a.getsChildcareSubsidy || !modeled.getsChildcareSubsidy ? "off"
         : (ev.source === "archetype" || modeled.ccdfEnrolled) ? "continuing" : "new_applicant",
       overtime, hasEmployerCoverage: a.hasEmployerCoverage, snap130Monthly, smi85Monthly, smi85Annual,
+      hasCappedCare: points.some(p => (p.balanceBillingSaved ?? 0) > 0),
       spousePreview: !!ev.spousePreview, medicalOopAssumption: now.receipt.medicalOopAssumption,
       receiptMode: now.receipt.mode,
     },

@@ -126,7 +126,7 @@ export function renderMoneyCurve(facts: VerdictFacts, { showPins = true, compact
   const hasFixedCare = (pinned.receipt.lines.find(l => l.id === "childcareBill")?.annual ?? 0) !== 0;
   const note = !showPins ? t("receipt.eachMonthSubtitle")
     : [facts.levers.married ? t("levers.axis", { amount: money(floor) }) : "",
-      hasFixedCare ? t("receipt.fixedCare") : ""].filter(Boolean).join(" · ");
+      facts.meta.hasCappedCare ? t("receipt.cappedCare") : hasFixedCare ? t("receipt.fixedCare") : ""].filter(Boolean).join(" · ");
   const context = showPins ? householdContext(facts, t) : "";
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(title)}</h2>

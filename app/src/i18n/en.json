@@ -2,7 +2,10 @@
   "_": {
     "language": "en",
     "status": "source",
-    "note": "The English every other locale is a translation of; app/src/lib/copy.ts says the shape and app/README.md § Languages the rules."
+    "note": "The English every other locale is a translation of; app/src/lib/copy.ts says the shape and app/README.md § Languages the rules.",
+    "drafted": null,
+    "reviewed": null,
+    "redrafted": null
   },
   "shared": {
     "program": {
@@ -62,7 +65,17 @@
         "ninety"
       ],
       "compound": "{tens}-{ones}",
-      "exact": {}
+      "exact": {
+        "21": "twenty-one",
+        "22": "twenty-two",
+        "23": "twenty-three",
+        "24": "twenty-four",
+        "25": "twenty-five",
+        "26": "twenty-six",
+        "27": "twenty-seven",
+        "28": "twenty-eight",
+        "29": "twenty-nine"
+      }
     },
     "reachVintage": {
       "one": "ACS {year} {n}-year PUMS",
@@ -256,6 +269,7 @@
       "q5Hint": "Check what you already get today.",
       "q5HintHelper": "Check what the household already gets today.",
       "q5ChildcareHint": "Checking child care help uses the higher continuing-enrollment limit for families already receiving assistance (except in NC and WV, where only entry limits are modeled).",
+      "q5ChildcareContinuing": "Checking child care help uses the higher continuing-enrollment limit for families already receiving assistance.",
       "q5ChildcareGapHint": "In {state}, only the entry limit for new applicants is modeled here; families already receiving child care help can often earn more.",
       "helpSnap": "Food help ({name})",
       "helpSnapGeneric": "Food help (SNAP)",
@@ -289,7 +303,8 @@
         "selfEmployed": "Self-employed",
         "planCost": "Employee share of the monthly premium ($)",
         "planCostHint": "Use the quote for everyone who needs the plan. Enter 0 for free coverage or leave blank for a national estimate.",
-        "planEstimate": "The national average for a household this size is {amount}/mo. Enter the quote from your job, or 0 if coverage is free.",
+        "planEstimate": "The national average for one adult is {amount}/mo. Enter the quote from your job, or 0 if coverage is free.",
+        "planEstimateFamily": "The national average for a household this size is {amount}/mo. Enter your job's family quote for everyone who needs coverage, or 0 if free. Federal rules test employee-only and family quotes separately.",
         "planEntered": "Your number",
         "planEnteredHint": "Use the quote for everyone who needs the plan. Clear the box to use the national estimate.",
         "employerCoverage": "Job health plan",
@@ -417,7 +432,7 @@
       "atPay": "at {pay}",
       "delta": "{amount} a month {dir, select, up {more} other {less}}",
       "coupleSchedule": "{who, select, self {You} other {First earner}} {worker} + spouse {spouse}: about {monthly} a month{hasRefund, select, yes {, plus {refund} in yearly tax credits} other {}}",
-      "householdDelta": "{amount}/mo {dir, select, ahead {ahead} behind {behind} other {change}} all-in · {cash}/mo cash · {gross}/mo gross pay.",
+      "householdDelta": "{dir, select, ahead {{amount}/mo more all-in} behind {{amount}/mo less all-in} other {No change all-in}} · {cash}/mo cash · {samePay, select, yes {same gross pay} other {{gross}/mo gross pay}}.",
       "nearby": "At {hours} hrs/wk, avoiding a drop adds {amount}/mo all-in.",
       "enroll": "Health premiums drop to $0 if you enroll in {name}",
       "checkPlan": "Ask which health plan you need to enroll in for $0 premiums.",
@@ -473,14 +488,16 @@
         "medicalOopAdultMarketplaceNoJobPlan": "Estimated Marketplace premium for adults above the Medicaid limit. We use the local benchmark price and assume no health plan through work. Kids stay covered.",
         "medicalOopNoJobPlan": "Estimated Marketplace premium. We use the local benchmark price and assume no health plan through work.",
         "childcareBill": "Child care bill",
-        "childcareBillCapped": "State rules bar participating providers from charging above the state rate. The bill includes the state payment and your copay while help lasts. If help ends, you pay the full market rate.",
-        "childcareBillCappedDc": "DC rules bar participating providers from charging above the District rate. The bill includes the District payment and your copay while help lasts. If help ends, you pay the full market rate.",
+        "childcareBillCapped": "State rules cap what participating providers can charge while help lasts. {copay, select, yes {Your copay is {cost}.} other {You pay {cost}.}} If help ends, the full market rate ({market}) applies.",
+        "childcareBillCappedDc": "DC rules cap what participating providers can charge while help lasts. {copay, select, yes {Your copay is {cost}.} other {You pay {cost}.}} If help ends, the full market rate ({market}) applies.",
         "childcareBillEstimate": "Local estimate before assistance",
         "childcareBillEstimatePlain": "Local estimate",
         "childcareBillEntered": "Full provider rate entered",
         "childcareBillEnteredPlain": "Entered monthly amount",
         "medicalOopEmployer": "Estimated job health plan premium.",
         "medicalOopMarketplace": "Estimated Marketplace premium based on the local benchmark price.",
+        "freeBasic": "The job plan ({cost}/mo) exceeds {rate} of household pay. {plan} costs $0 if enrolled.",
+        "freeMarketplace": "The job plan ({cost}/mo) exceeds {rate} of household pay. Marketplace help lowers the benchmark premium to $0.",
         "medicalOopEmployerQuoted": "Quoted job health plan premium."
       },
       "taxSubLines": {
@@ -498,7 +515,9 @@
         "moves": "{name} {plural, select, yes {go} other {goes}} {dir, select, up {up} other {down}} {amount} a month"
       },
       "unchanged": "no change",
-      "fixedCare": "Child care cost held steady."
+      "fixedCare": "Child care cost held steady.",
+      "cappedCare": "Market child care rate held steady. The bill is capped while help lasts.",
+      "monthlyPrice": "{amount}/mo"
     },
     "programs": {
       "title": "Where each program ends",
@@ -514,7 +533,8 @@
       "toPay": "to {pay}",
       "rangePay": "{from} to {to}",
       "splitRangePay": "{first}, then {second}",
-      "splitRangePayAca": "{first} (adult), then {second} (family)",
+      "adultRange": "{range} (adult)",
+      "familyRange": "{range} (family)",
       "adultsSuffix": "{name} (adults)",
       "childrenSuffix": "{name} (children)",
       "refundableCtc": "Refundable Child Tax Credit",
@@ -534,6 +554,7 @@
       "off": "off",
       "was": "was {value}",
       "childCovered": "child covered",
+      "childCoveredIfEnrolled": "child covered if enrolled",
       "legendDrop": "Red = sudden drop",
       "legendSelected": "At this pay"
     },
@@ -688,6 +709,7 @@
     "unclaimed": {
       "title": "Help {who, select, self {you} other {the household}} may qualify for: {program} (about {amount}/mo)",
       "titleCoverage": "Help {who, select, self {you} other {the household}} may qualify for: {program}",
+      "childrenAndAdults": "{kids} and {plan} (adults)",
       "titleAnon": "Help to ask about: {program}",
       "detail": "{who, select, self {You said you aren't signed up. You may qualify} other {Answers say they aren't signed up. They may qualify}}, up to about {until} a year.",
       "detailNow": "At today's pay; check before or after a raise.",
@@ -746,11 +768,12 @@
       "offlineSpouse": "Offline estimates use {amount}/yr in sample spouse pay. Benefits may stay the same when you change spouse pay or job coverage.",
       "custom": "Custom",
       "affordable": "{price, select, quote {Quoted} other {Estimated}} cost of {cost}/mo is within {rate} of household income. We use the job plan.",
-      "keepCoverage": "{price, select, quote {Quoted} other {Estimated}} cost of {cost}/mo exceeds {rate} of household income below {threshold}/yr. Marketplace or Basic Health Program help may still be available. We keep the other coverage because it costs the same or less.",
+      "keepCoverage": "{price, select, quote {Quoted} other {Estimated}} cost of {cost}/mo exceeds {rate} of household income below {threshold}/yr. Marketplace or Basic Health Program coverage costs the same or less, so we use that instead.",
       "familyQuotes": "Federal rules test employee-only and family coverage separately. Ask HR for both quotes.",
       "cheaperPlan": "{price, select, quote {Quoted} other {Estimated}} cost of {cost}/mo exceeds {rate} of household income. We use the job plan because it costs less.",
       "eitherPlan": "Either job offers a health plan",
       "careSummary": "Edit child care · {amount}/mo",
+      "careMarketSummary": "Edit child care · {amount}/mo market rate",
       "editCare": "Edit child care",
       "applyCare": "Apply amount",
       "zeroCare": "Set child care to $0",
@@ -1112,8 +1135,14 @@
       "exampleLoss": "In {state}, monthly income falls by {amount} when yearly pay reaches {pay}.",
       "snapBroad": "This state uses broader SNAP income rules.",
       "childcareSelected": "At {pay} a year, {capMode, select, capped {help covers about {share}% of the capped bill of {bill}/mo. The family pays a {cost} monthly copay. The local market rate is {marketBill}/mo.} other {the subsidy covers {share}% of the {bill} monthly bill. This family pays {cost} a month after help.}}",
+      "careFullRate": "When help ends at {pay}, the full market rate ({market}/mo) applies.",
       "modelCitation": "{year} rules as of {date}. PolicyEngine US{version}.",
-      "careModel": "In 11 places, including DC, participating child care providers can't charge above the payment cap. We count only the required copay while help lasts. In the other 40 states, we include any difference between the local market rate and the state's payment cap.",
+      "careModel": "In 11 places (CO, DC, MA, ME, NE, NM, OH, OK, RI, WA, WV), participating child care providers can't charge above the payment cap. We count only the required copay while help lasts. In the other 40 states, we include any difference between the local market rate and the state's payment cap.",
+      "careBarred": "{state} bars participating child care providers from charging above the payment cap. We count only the required copay while help lasts and the full market rate if help ends.",
+      "careAllowed": "{state} allows child care providers to charge families any difference between local market rates and the state's payment cap. This model includes that gap.",
+      "careBothBarred": "Both {first} and {second} bar participating child care providers from charging above the payment cap, so we count only the required copay while help lasts.",
+      "careBothAllowed": "Both {first} and {second} allow child care providers to charge families any gap between local market rates and the state's payment cap. This model includes that gap.",
+      "careMixed": "{barred} bars participating child care providers from charging above the payment cap. We count only the copay while help lasts. {other} allows providers to charge above the payment cap, so we include the gap up to the local market rate.",
       "medicaidTitle": "Medicaid & CHIP · {gaps, plural, =0 {No adult coverage gaps} one {Adults face a coverage gap in # state} other {Adults face a coverage gap in # states}}",
       "twoStates": "{first} and {second}",
       "bhpMethod": "Basic Health Program ranges are estimates based on where Medicaid ends and paid plans begin.",
@@ -1140,8 +1169,9 @@
       "runState": "Run your own numbers in {state}",
       "runSetup": "Start with this family size and enter your own pay and costs.",
       "countryWithoutCare": "This family pays the full child care bill without a subsidy.",
-      "careAccess": "The model assumes no health plan through work. It uses limits for families already getting child care help unless marked otherwise. New applicants may face a waiting list.",
-      "careChartKey": "Each line shows how much of the child care bill the subsidy pays each month as yearly pay rises."
+      "careAccess": "{health, select, yes {The model assumes no health plan through work. } other {}}We use limits for families already getting child care help{entryGap, select, yes { unless marked otherwise} other {}}. New applicants may face a waiting list.",
+      "careChartKey": "Each line shows how much of the child care bill the subsidy pays each month as yearly pay rises.",
+      "careChartSingle": "Shows how much of the child care bill the subsidy pays each month as yearly pay rises."
     },
     "profile": {
       "badges": {

@@ -73,7 +73,7 @@ export function renderBasis({ tag, basis }: ProvenanceEntry, t = bmT, text = "")
 
 export function renderPlanBasis(s: SetupState, t = bmT): string {
   return s.employerPlanMonthly === null
-    ? `${basisChip("estimate", t("provenance.estimate"))} ${esc(t("setup.more.planEstimate", { amount: money(estimatedPlanMonthly(s)) }))}`
+    ? `${basisChip("estimate", t("provenance.estimate"))} ${esc(t(s.married || s.childCount ? "setup.more.planEstimateFamily" : "setup.more.planEstimate", { amount: money(estimatedPlanMonthly(s)) }))}`
     : `${basisChip("entered", t("setup.more.planEntered"))} ${esc(t("setup.more.planEnteredHint"))}`;
 }
 
@@ -186,7 +186,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
   const helpTitleKey = helper ? "q5TitleHelper" : "q5Title";
   const careHint = s.state && ccdfContinuingSupport(s.state).status === "entry_only_model_gap"
     ? t("setup.q5ChildcareGapHint", { state: stateName(s.state) })
-    : copy("q5ChildcareHint");
+    : copy(s.state ? "q5ChildcareContinuing" : "q5ChildcareHint");
   const help = question(helpTitleKey, caption(copy(helper ? "q5HintHelper" : "q5Hint"))
     + `<div class="bm-row calc-setup__checks" role="group" aria-label="${esc(copy(helpTitleKey))}"${helpError.attrs}>` +
     check("gets-snap", "getsSnap", local("helpSnap", "snap")) +

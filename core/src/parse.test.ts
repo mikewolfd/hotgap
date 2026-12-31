@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseMultiPointResponse, parsePEResponse, PEParseError, PERSON_LEVEL_PROGRAMS } from "./parse.js";
-import { ccdfCopayVariable } from "./ccdfBalanceBilling.js";
+import { CCDF_MONTHS, ccdfBillingVariables, ccdfCopayVariable } from "./ccdfBalanceBilling.js";
 import { CASH_PROGRAMS, PROGRAM_END_MIN } from "./types.js";
 
 // Recorded from policyengine-us 2.5.0 (fixtures/README.md). The household is
@@ -287,8 +287,8 @@ describe("the child-care bill (policy-data review R1)", () => {
     return b;
   };
 
-  it.each(["CO", "DC", "MA", "ME", "NE", "NM", "OH", "OK", "RI", "WA", "WV"])(
-    "limits charges in %s to the copay only until the subsidy ends", state => {
+  it.each(["DC", "MA", "ME", "NE", "NM", "OH", "OK", "RI", "WA", "WV"])(
+    "accepts annual-only %s copays on older recordings until the subsidy ends", state => {
       const b = withBill(state, [4000, 0], [5553, 0]);
       const stale = state === "ME" ? 1040 : state === "RI" ? 2450 : 2100;
       Object.assign(b.result.spm_units.s, { [ccdfCopayVariable(state)!]: { "2026": [1200, stale] } });
@@ -305,7 +305,63 @@ describe("the child-care bill (policy-data review R1)", () => {
     Object.assign(b.result.spm_units.s, { childcare_expenses: { "2026": [800, 1200] } });
     expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([4800, 5200]);
     Object.assign(b.result.spm_units.s, { co_ccap_capped_parent_fee: { "2026": [1200, -1] } });
-    expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([4800, 4000]);
+    expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([4800, 5200]);
+  });
+
+  it("keeps Colorado's nine private months even if a response also contains the three-month fee", () => {
+    const b = withBill("CO", [7485.8, 1850.45], [9038.8, 1850.45]);
+    Object.assign(b.result.spm_units.s, {
+      spm_unit_pre_subsidy_childcare_expenses: { "2026": 33276 },
+      childcare_expenses: { "2026": [11268, 27795] }, co_ccap_capped_parent_fee: { "2026": [11268, 2838] },
+    });
+    const [full, partial] = parsePEResponse(b, 2);
+    expect(full.balanceBillingSaved).toBeCloseTo(14522.2);
+    expect(partial.balanceBillingSaved).toBeCloseTo(3630.55);
+    expect(partial.childcareBill! - partial.programs.childcare).toBeCloseTo(27795);
+    expect(partial.netIncome).toBeLessThan(full.netIncome);
+  });
+
+  it("ignores penny noise but keeps a real Colorado subsidy below the annual program threshold", () => {
+    const b = withBill("CO", [0.01, 50], [1553.01, 50]);
+    Object.assign(b.result.spm_units.s, { childcare_expenses: { "2026": [6000, 9000] } });
+    expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([9600, 9050]);
+  });
+
+  it.each(["DC", "MA", "ME", "NE", "NM", "OH", "OK", "RI", "WA", "WV"])(
+    "charges full price for nine private months in %s, including when an inactive copay is nonzero", state => {
+      const b = withBill(state, [6000, 1500], [7553, 1500]);
+      const { peSubsidyVariable: aid, peCopayVariable: fee } = ccdfBillingVariables(state)!;
+      Object.assign(b.result.spm_units.s, {
+        [aid]: Object.fromEntries(CCDF_MONTHS.map((m, i) => [m, [500, i < 9 ? 0 : 500]])),
+        [fee]: Object.fromEntries(CCDF_MONTHS.map((m, i) => [m, [100, i < 9 ? 70 : 150]])),
+      });
+      const [full, partial] = parsePEResponse(b, 2);
+      expect(full).toMatchObject({ childcareBill: 7200, balanceBillingSaved: 2400 });
+      expect(partial).toMatchObject({ childcareBill: 9150, balanceBillingSaved: 450, netIncome: 45928 - 3169 - 9150 });
+      expect(partial.childcareBill! - partial.programs.childcare).toBe(9 * 800 + 3 * 150);
+    },
+  );
+
+  it("matches each monthly payment to its fee, caps fees at the remaining price, and honors a lower engine bill", () => {
+    const b = withBill("DC", [60, 60], [1613, 60]);
+    Object.assign(b.result.spm_units.s, {
+      dc_ccsp: Object.fromEntries(CCDF_MONTHS.map((m, i) => [m, i < 3 ? 20 : 0])),
+      dc_ccsp_copay: Object.fromEntries(CCDF_MONTHS.map((m, i) => [m, [-2, 100, 900][i] ?? 0])),
+      childcare_expenses: { "2026": [9540, 7900] },
+    });
+    expect(parsePEResponse(b, 2).map(p => p.childcareBill)).toEqual([60 + 7200 + 100 + 780, 7960]);
+  });
+
+  it("rejects a missing or malformed month instead of applying an annual fee to a partial year", () => {
+    const b = withBill("DC", [4000, 0], [5553, 0]);
+    const fee = Object.fromEntries(CCDF_MONTHS.map(m => [m, [100, 0]]));
+    Object.assign(b.result.spm_units.s, {
+      dc_ccsp: Object.fromEntries(CCDF_MONTHS.map(m => [m, [400, 0]])), dc_ccsp_copay: fee,
+    });
+    fee["2026-09"] = [100];
+    expect(() => parsePEResponse(b, 2)).toThrow(/bad series for dc_ccsp_copay/);
+    delete fee["2026-09"];
+    expect(() => parsePEResponse(b, 2)).toThrow(/bad value for dc_ccsp_copay/);
   });
 
   it("handles missing bill fields and the exact program activity boundary", () => {
@@ -470,6 +526,18 @@ describe("2.294.0 receipt rows", () => {
       },
     };
   }
+
+  it("reads scalar monthly values in independent households without a reported out-of-pocket bill", () => {
+    const result = sample();
+    result.households.p0_household.state_name = y("WA");
+    Object.assign(result.spm_units.p0_spm_unit, {
+      spm_unit_pre_subsidy_childcare_expenses: y(12000), child_care_subsidies: y(1800),
+      wa_wccc: Object.fromEntries(CCDF_MONTHS.map((m, i) => [m, i < 9 ? 0 : 600])),
+      wa_wccc_copay: Object.fromEntries(CCDF_MONTHS.map(m => [m, 200])),
+    });
+    expect(parseMultiPointResponse({ status: "ok", result }, [77000])[0])
+      .toMatchObject({ childcareBill: 11400, balanceBillingSaved: 600 });
+  });
 
   it("sums all returns and people once in axes and in batches and retains signed remainders", () => {
     const result = sample();

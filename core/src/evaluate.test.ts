@@ -399,8 +399,8 @@ describe("employer coverage (finding 5)", () => {
     const ev = evaluateOn(esiAnswers, [pt(0, 20000), pt(30000, 40000, { medicalOOP: 5000 })], 30000);
     expect(ev.esi).toEqual({
       tier: "plusOne", annualContribution: ESI_EMPLOYEE_CONTRIBUTION.plusOne,
-      affordable: false, isUserQuote: false, affordabilityRate: 0.0996, affordabilityThresholdAnnual: 47260,
-      pctOfIncome: 4707 / 30000, usedMarketplaceBecauseUnaffordable: false,
+      affordable: false, isUserQuote: false, affordabilityRate: 0.0996, affordabilityThresholdAnnual: Math.ceil(392 * 12 / 0.0996),
+      pctOfIncome: 392 * 12 / 30000, usedMarketplaceBecauseUnaffordable: false,
     });
     expect(evaluateOn(answersWith(), [pt(0, 20000), pt(30000, 40000)]).esi).toBeNull();
   });
@@ -427,8 +427,19 @@ describe("employer coverage (finding 5)", () => {
     expect(high.curve.points.map(p => p.statePremiumAssistance)).toEqual([500, 500, 0, 0]);
     expect(high.statePremiumAssistance?.maxAnnual).toBe(500);
     expect(high.curve.points[0]).not.toHaveProperty("esiReplaced");
-    expect(quoted(null).esi).toMatchObject({ isUserQuote: false, annualContribution: 7216, affordabilityThresholdAnnual: 72450 });
+    expect(quoted(null).esi).toMatchObject({ isUserQuote: false, annualContribution: 7216, affordabilityThresholdAnnual: 72410 });
+    expect(quoted(null).curve.points.map(p => p.medicalOOP)).toEqual([4116, 4116, 7216, 7216]);
+    expect(quoted(601.13).esi).toMatchObject({ annualContribution: 7213.56,
+      affordabilityThresholdAnnual: Math.ceil(601.13 * 12 / 0.0996) });
     expect(quoted(0).curve.points[0]).toMatchObject({ medicalOOP: 0, netIncome: 59000, programs: { aca: 0 } });
+  });
+
+  it("keeps a quote with cents affordable at the exact whole-dollar boundary", () => {
+    const a = answersWith({ hasEmployerCoverage: true, employerPlanMonthly: 250.66 });
+    const points = [30199, 30200].map(pay => pt(pay, pay, { medicalOOP: 0, programs: { aca: 3000 } }));
+    const ev = evaluateOn(a, points, 30200);
+    expect(ev.esi).toMatchObject({ affordable: true, affordabilityThresholdAnnual: 30200 });
+    expect(ev.curve.points.map(p => p.medicalOOP)).toEqual([0, 3007.92]);
   });
 
   it("includes spouse pay, SSDI and unemployment in household income, excludes child support and accepts equality", () => {

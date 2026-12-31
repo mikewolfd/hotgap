@@ -1,10 +1,10 @@
 import { fromAnnual } from "@hotgap/core";
-import type { ApiErrorCode, Coded, PayUnit, ResolvedLocalOffice } from "@hotgap/core";
+import type { ApiErrorCode, Coded, EsiSummary, PayUnit, ResolvedLocalOffice } from "@hotgap/core";
 import { bmT, coreText, deferralUntil } from "../../lib/copy.js";
 import { capitalize, listOf, money, quotedPrice, signedMoney, tickMoney, unitFigure } from "../../lib/format.js";
 import { localProgramName } from "../../lib/names.js";
 import {
-  renderMessage, formatWeeklyHoursAtWage, weeklyHoursAtWage, effectiveHours, type BmTranslator, type ReceiptLine, type ReportingRuleItem, type TaxSubLineId, type VerdictFacts,
+  basicHealthPlanName, renderMessage, formatWeeklyHoursAtWage, weeklyHoursAtWage, effectiveHours, type BmTranslator, type ReceiptLine, type ReportingRuleItem, type TaxSubLineId, type VerdictFacts,
 } from "../model/index.js";
 import { card, disclosure, each, esc, explainedButton, onScale, scrollRegion, twice, when } from "../shared/html.js";
 import { cutoffHours, submittedOnAxis, renderMoneyCurve } from "./chart.js";
@@ -262,6 +262,13 @@ function change(delta: number, t: BmTranslator): string {
   return `<span class="bm-change ${tone}">${twice(signedMoney(delta), `, ${t("compare.label")}: ${signedMoney(delta)}`)}</span>`;
 }
 
+function planPrice(offer: EsiSummary, employerPlanMonthly: number | null) {
+  return {
+    cost: employerPlanMonthly != null ? quotedPrice(employerPlanMonthly) : money(offer.annualContribution / 12),
+    rate: (offer.affordabilityRate * 100).toFixed(2) + "%",
+  };
+}
+
 export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): string {
   const { now, compared, pinned } = facts;
   const extraCols = [
@@ -302,13 +309,25 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
   });
   const subsidized = facts.meta.ccdfMode !== "off";
   const capped = columns.some(c => c.snapshot.careCapMode === "capped");
-  const careBillNote = capped ? t(facts.state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped")
+  const monthlyPrice = (amount: number) => t("receipt.monthlyPrice", { amount: money(amount) });
+  const prices = capped ? columns.map(c => monthlyPrice(c.snapshot.careMarketMonthly)) : [];
+  const careBillNote = capped ? t(facts.state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped", {
+    cost: columns.map(c => monthlyPrice(c.snapshot.careCostMonthly)).join(" → "),
+    market: prices.every(price => price === prices[0]) ? prices[0] : prices.join(" → "),
+    copay: columns.every(c => c.snapshot.careCapMode === "capped") ? "yes" : "no",
+  })
     : facts.provenance.childcare.tag === "entered"
     ? t(subsidized ? "receipt.rows.childcareBillEntered" : "receipt.rows.childcareBillEnteredPlain")
     : t(subsidized ? "receipt.rows.childcareBillEstimate" : "receipt.rows.childcareBillEstimatePlain");
   const medicalNote = () => {
     const paid = columns.filter(c => c.snapshot.receipt.medicalOopAssumption !== "none");
-    if (!paid.length) return "";
+    if (!paid.length) {
+      if (!facts.meta.hasEmployerCoverage || !facts.levers.offer?.usedMarketplaceBecauseUnaffordable) return "";
+      const basic = facts.programs.some(p => p.programId === "bhp" && p.available);
+      const plan = basic && basicHealthPlanName(facts.state, t);
+      const price = planPrice(facts.levers.offer, facts.levers.employerPlanMonthly);
+      return plan ? t("receipt.rows.freeBasic", { ...price, plan }) : t("receipt.rows.freeMarketplace", price);
+    }
     const jobs = paid.filter(c => c.snapshot.receipt.medicalOopAssumption === "employer_plan");
     if (jobs.length) {
       // The submitted schedule keeps its own quote when the comparison changes.
@@ -380,13 +399,14 @@ export function renderProgramBars(facts: VerdictFacts, t = bmT): string {
     const to = onScale(p.untilAnnual, facts.axisTop);
     const from = Math.min(to, onScale(p.fromAnnual, facts.axisTop));
     const hideRedundantTo = p.note.key === "programs.toPay" && !p.lastsPastAxis && p.status !== "could" && to > 0;
-    const endpoints = p.segments?.length ? p.segments : [p];
-    const hours = endpoints.map(end => formatWeeklyHoursAtWage(end.weeklyHoursAtWage, facts.levers.selected.wage, t)).filter(Boolean).join(" · ");
+    // Split ranges already include the hours for each cutoff beside its label.
+    const hours = p.segments?.length ? null : formatWeeklyHoursAtWage(p.weeklyHoursAtWage, facts.levers.selected.wage, t);
     const note = [hideRedundantTo ? "" : renderMessage(p.note, t), hours].filter(Boolean).join(" · ");
     const off = p.status === "off" || p.available === false, could = p.status === "could";
     const isTaxCredit = p.programId === "eitc" || p.programId === "ctc" || p.programId === "stateCredits";
-    const covered = t(p.programId === "bhp" && could ? "programs.ifEnrolled"
-      : p.holder === "child" ? "programs.childCovered" : "programs.covered");
+    const covered = t(p.holder === "child"
+      ? could ? "programs.childCoveredIfEnrolled" : "programs.childCovered"
+      : could ? "programs.ifEnrolled" : "programs.covered");
     const value = off ? "–" : p.isCoverage || p.monthlyNow === null ? could && p.untilKnown === false ? "?" : covered
       : p.isPremiumCredit ? t("programs.creditAmount", { amount: money(p.monthlyNow) })
       : isTaxCredit ? t("programs.yearlyAvg", { amount: money(p.monthlyNow) })
@@ -576,7 +596,8 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
   const spousePay = options.spousePay ?? facts.levers.spouseWage ?? (spousePayUnit === "hour" ? 0 : spouseAnnual);
   const spouseHours = options.spouseHours ?? facts.levers.spouseHours ?? 0;
   const context = married ? t("levers.combined", { amount: money(selected.householdAnnualPay) }) : "";
-  const receipt = (facts.compared?.snapshot ?? facts.now).receipt;
+  const snapshot = facts.compared?.snapshot ?? facts.now;
+  const receipt = snapshot.receipt;
   const meals = receipt.lines.some(l => l.id === "schoolmeals" && l.monthly > 0);
   const wic = receipt.lines.some(l => l.id === "wic" && l.monthly > 0);
   const snap = receipt.lines.some(l => l.id === "snap" && l.monthly > 0);
@@ -591,8 +612,7 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
   const planNote = !offer?.tier || pending ? t("setup.more.planCostHint")
     : t(offer.affordable ? "levers.affordable" : keepCoverage
       ? "levers.keepCoverage" : "levers.cheaperPlan", {
-      cost: employerPlanMonthly != null ? quotedPrice(employerPlanMonthly) : money(offer.annualContribution / 12),
-      rate: (offer.affordabilityRate * 100).toFixed(2) + "%",
+      ...planPrice(offer, employerPlanMonthly),
       price: offer.isUserQuote ? "quote" : "estimate",
       ...(keepCoverage && { threshold: money(offer.affordabilityThresholdAnnual) }),
     });
@@ -618,7 +638,7 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
       <div class="calc-lever-body" id="lever-results">
       ${when(showQuote, `<p class="bm-caption" id="lever-plan-note">${esc(planNote)}${when(familyNote, "<br>" + esc(t("levers.familyQuotes")))}</p>`)}
       ${care ? `<details class="calc-care" id="lever-care-details">
-        <summary>${esc(t("levers.careSummary", { amount: money(care.amount) }))}</summary>
+        <summary>${esc(t(snapshot.careCapMode === "capped" ? "levers.careMarketSummary" : "levers.careSummary", { amount: money(care.amount) }))}</summary>
         <label class="bm-field">${esc(t(care.subsidized ? "setup.childcareBillSubsidizedLabel" : "setup.childcareBillLabel"))}
           <input class="bm-field__input" id="lever-care" type="number" inputmode="decimal" min="0" step="0.01" required value="${care.amount}"></label>
         ${care.subsidized ? `<p class="bm-caption">${esc(t("setup.noCareHint"))}</p>` : ""}

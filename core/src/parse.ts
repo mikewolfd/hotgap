@@ -1,4 +1,4 @@
-import { ccdfCopayVariable } from "./ccdfBalanceBilling.js";
+import { CCDF_MONTHS, ccdfBillingVariables } from "./ccdfBalanceBilling.js";
 import { LIHEAP_UPSTREAM_VARIABLES } from "./liheap.js";
 import type { MaTafdcInputs } from "./maTafdc.js";
 import { STATE_PREMIUM_ASSISTANCE } from "./statePremiumAssistance.js";
@@ -49,7 +49,34 @@ function resultOf(body: unknown): Result {
 }
 
 const snapNoise = (n: number) => Math.abs(n) < 1e-6 ? 0 : n;
-type ReadNumber = (entity: Instance, name: string) => number;
+type ReadNumber = (entity: Instance, name: string, period?: string) => number;
+
+// A copay limits the family bill only in months the subsidy actually pays.
+// Some states return a nonzero copay even for months with no assistance.
+function providerBill(state: string, spm: Instance, read: ReadNumber, tuition: number, subsidy: number, oop?: number) {
+  const rule = ccdfBillingVariables(state);
+  if (!rule) return tuition;
+  if (rule.peAbsorbsAboveRate) {
+    // Colorado's childcare_expenses already includes all private-pay months.
+    return subsidy > 0.01 && oop !== undefined ? Math.min(tuition, subsidy + Math.max(0, oop)) : tuition;
+  }
+  const { peSubsidyVariable: aid, peCopayVariable: fee } = rule;
+  const fees = spm[fee];
+  let limit = 0;
+  if (aid in spm || (fees && CCDF_MONTHS.some(month => month in fees))) {
+    const price = tuition / 12;
+    for (const month of CCDF_MONTHS) {
+      const payment = read(spm, aid, month);
+      const copay = read(spm, fee, month);
+      limit += payment > 0.01 ? Math.min(Math.max(0, price - payment), Math.max(0, copay)) : price;
+    }
+  } else if (fees && subsidy > PROGRAM_END_MIN) {
+    // Older annual-only responses have no month-by-month breakdown.
+    limit = Math.max(0, read(spm, fee));
+  } else return tuition;
+  const familyCost = Math.min(oop ?? Math.max(0, tuition - subsidy), limit);
+  return Math.min(tuition, subsidy + familyCost);
+}
 
 function taxesOf(h: Instance, people: Instance[], read: ReadNumber, sumTax: (name: string) => number): TaxBreakdown {
   const sumPeople = (name: string) => people.reduce((n, person) => n + read(person, name), 0);
@@ -78,14 +105,14 @@ function parsePoint(
   earnings: number, h: Instance, spm: Instance, units: Instance[], people: Instance[],
   opts: ParseOptions, index = 0, count?: number,
 ): CurvePoint {
-  function value(entity: Instance, name: string): unknown {
-    const v = entity[name]?.[YEAR];
+  function value(entity: Instance, name: string, period: string = YEAR): unknown {
+    const v = entity[name]?.[period];
     if (!Array.isArray(v)) return v;
     if (v.length !== count) throw new PEParseError(`bad series for ${name}`);
     return v[index];
   }
-  const read: ReadNumber = (entity, name) => {
-    const v = value(entity, name);
+  const read: ReadNumber = (entity, name, period) => {
+    const v = value(entity, name, period);
     if (typeof v !== "number" || !Number.isFinite(v)) throw new PEParseError(`bad value for ${name}`);
     return v;
   };
@@ -124,19 +151,11 @@ function parsePoint(
   const rawPreSubsidy = "spm_unit_pre_subsidy_childcare_expenses" in spm
     ? read(spm, "spm_unit_pre_subsidy_childcare_expenses")
     : rawOop !== undefined ? rawOop + subsidy : undefined;
-  let childcareBill = rawPreSubsidy;
-  let balanceBillingSaved = 0;
-  // Only barred states have a copay variable. ME, RI and WV still report
-  // copays after benefits end. At that point the full private bill applies.
-  const copayVar = ccdfCopayVariable(state);
-  if (copayVar && subsidy > PROGRAM_END_MIN && rawPreSubsidy !== undefined) {
-    let oop = rawOop ?? Math.max(0, rawPreSubsidy - subsidy);
-    if (copayVar in spm) oop = Math.min(oop, Math.max(0, read(spm, copayVar)));
-    // Colorado already removes the excess in childcare_expenses. The subsidy
-    // is in household_net_income, so charge the provider's total receipt once.
-    childcareBill = Math.min(rawPreSubsidy, subsidy + oop);
-    balanceBillingSaved = snapNoise(Math.max(0, rawPreSubsidy - childcareBill));
-  }
+  // household_net_income includes the subsidy. Subtract the provider's
+  // total receipt once, including the family's share.
+  const childcareBill = rawPreSubsidy === undefined ? undefined
+    : providerBill(state, spm, read, rawPreSubsidy, subsidy, rawOop);
+  const balanceBillingSaved = snapNoise(Math.max(0, (rawPreSubsidy ?? 0) - (childcareBill ?? 0)));
   const extraLiheap = opts.liheapCounted ? 0 : (programs.liheap ?? 0);
   const tracked = CASH_PROGRAMS.reduce((n, id) => n + (programs[id] ?? 0), 0) - extraLiheap;
   const otherBenefits = "household_benefits" in h ? snapNoise(read(h, "household_benefits") - tracked) : 0;

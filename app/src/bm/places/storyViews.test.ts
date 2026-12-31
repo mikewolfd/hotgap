@@ -6,7 +6,7 @@ import { money } from "../../lib/format.js";
 import { careFixture } from "./careFixtures.js";
 import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, PLACES_BENEFITS, type PlacesBenefit, type PlacesRaiseRange } from "../model/index.js";
 import {
-  familyLabel, mapSeries, publicStory, renderAnchorWays, renderPayTable, renderPlacesStrip, renderRaiseDotPlot, renderStateChart, renderStateMap, renderStoryMain,
+  familyLabel, mapSeries, publicStory, renderAnchorWays, renderPayTable, renderPlacesStrip, renderRaiseDotPlot, renderStateChart, renderStateMap, renderStoryMain, renderWhatToKnow,
 } from "./storyViews.js";
 
 const summaryMeta = loadSummary();
@@ -106,6 +106,7 @@ it("quotes the private price beside each family's cost and uses only the collect
     expect(single).toContain("participating providers can charge the family only that copay while help lasts");
     expect(single).not.toContain("above the state's payment cap for providers");
     const filtered = render([state], "childcare");
+    expect(filtered).toContain("When help ends at $61,000, the full market rate ($2,000/mo) applies.");
     expect(filtered).toContain("90% of the capped bill of $1,000/mo. The family pays a $100 monthly copay. The local market rate is $2,000/mo.");
     expect(render([state], "childcare", es)).toContain("90% de la tarifa limitada de $1,000/mes");
     const ended = render([state], "all", bmT, 70000);
@@ -309,7 +310,9 @@ it("shows adult Medicaid and BHP limits separately and scopes health and SNAP no
   for (const benefit of ["all", "childcare"] as const) {
     for (const codes of [[], ["CO"], ["CO", "VA"]]) {
       const html = renderStoryMain(story(codes, "single-2", undefined, benefit), opts);
-      expect(html.split("What to know")[1].split("</section>")[0]).toContain(bmT("places.careModel"));
+      const note = html.split("What to know")[1].split("</section>")[0];
+      if (codes.length) expect(note).toContain("Colorado bars participating child care providers");
+      else expect(note).toContain(bmT("places.careModel"));
       if (benefit === "childcare" && codes.length) {
         expect(html).toContain("the subsidy pays each month");
         expect(html).not.toContain("Each number shows the last yearly pay");
@@ -350,4 +353,39 @@ it("uses complete examples and four distinct tax credit patterns", () => {
       expect(examples).toContain("still gets $2,740 in yearly credits");
     }
   }
+});
+
+it("names the billing rule for each state and both sides of a comparison, in either order", async () => {
+  const es = bind((await loadCatalog("es-US")).bm);
+  for (const t of [bmT, es]) {
+    for (const [codes, key, params] of [
+      [["CO"], "careBarred", { state: "Colorado" }],
+      [["DC"], "careBarred", { state: "Washington, DC" }],
+      [["TX"], "careAllowed", { state: "Texas" }],
+      [["CO", "DC"], "careBothBarred", { first: "Colorado", second: "Washington, DC" }],
+      [["TX", "CO"], "careMixed", { barred: "Colorado", other: "Texas" }],
+      [["CO", "TX"], "careMixed", { barred: "Colorado", other: "Texas" }],
+      [["TX", "VA"], "careBothAllowed", { first: "Texas", second: "Virginia" }],
+    ] as const) {
+      const vm = story([...codes], "single-2", undefined, "all", t);
+      const note = renderWhatToKnow(vm, t);
+      expect(note).toContain(t("places." + key, params));
+      expect(note).not.toContain("11 ");
+      const html = renderStoryMain(vm, { ...opts, t });
+      expect(html.split('<div class="places-finding')[1].split("<figure")[0]).not.toContain(t("method.kept"));
+      expect(renderStateChart(vm, t)).toContain(t("method.kept"));
+    }
+  }
+  expect(renderWhatToKnow(country)).toContain("CO, DC, MA, ME, NE, NM, OH, OK, RI, WA, WV");
+});
+
+it("uses a single child care caption, shows the first private price, and limits exceptions to affected states", () => {
+  const render = (...codes: string[]) => renderStoryMain(story(codes, "single-2", undefined, "childcare"), opts);
+  const co = render("CO");
+  expect(co).toContain("Shows how much of the child care bill");
+  expect(co).toContain("When help ends at $104,000, the full market rate ($2,773/mo) applies.");
+  expect(co).not.toMatch(/Each line shows|unless marked otherwise|no health plan through work/);
+  expect(render("TX")).not.toContain("When help ends at");
+  expect(render("NC")).toContain("unless marked otherwise");
+  expect(render("CO", "DC")).toContain("Each line shows how much");
 });
