@@ -349,7 +349,7 @@ it("keeps waitlists out of offers and rejects false prompts even if upstream sen
     expect(f.waitlistedNotices.map(n => n.program)).toEqual(["housing", "childcare", "headstart"]);
     expect(f.programs.some(p => f.waitlistedNotices.some(n => n.program === p.programId))).toBe(false);
     const base = ev.curve.points[120];
-    expect(f.now.receipt.netIncomeAnnual).toBe(base.netIncome - (base.programs.childcare ?? 0) - base.programs.snap);
+    expect(f.now.receipt.netIncomeAnnual).toBe(base.netIncome - (base.programs.childcare ?? 0) - (base.balanceBillingSaved ?? 0) - base.programs.snap);
     expect(f.now.receipt.lines.filter(l => f.waitlistedNotices.some(n => n.program === l.id)).every(l => l.annual === 0)).toBe(true);
   }
 });
@@ -396,7 +396,8 @@ it("subtracts unreceived help from the entire offline baseline without mutating 
   for (const p of [f.now, f.compared!.snapshot]) {
     const raw = original.points[p.annualPay / f.step];
     expect(raw.programs.childcare).toBeGreaterThan(0);
-    expect(p.receipt.netIncomeAnnual).toBe(raw.netIncome - raw.programs.childcare - raw.programs.wic);
+    expect(p.receipt.netIncomeAnnual).toBe(raw.netIncome - raw.programs.childcare - (raw.balanceBillingSaved ?? 0) - raw.programs.wic);
+    expect(p.receipt.lines.find(l => l.id === "childcareBill")?.annual).toBe(-((raw.childcareBill ?? 0) + (raw.balanceBillingSaved ?? 0)));
     expect(p.receipt.reconciliationErrorAnnual).toBeLessThanOrEqual(p.receipt.mode === "exact_2_294" ? 5 : 0);
     expect(p.receipt.lines.filter(l => l.id === "childcare" || l.id === "wic").every(l => l.annual === 0)).toBe(true);
     expect(f.curveSeries[p.annualPay / f.step].keptMonthly).toBe(p.receipt.keptMonthly);

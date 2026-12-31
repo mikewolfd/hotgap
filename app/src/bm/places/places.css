@@ -368,6 +368,13 @@
   translate: 0 -100%;
 }
 
+/* Under 200% text zoom + WCAG spacing at 640px, direct line names crowd the lead badge; the caption and drop labels still name both lines. */
+@container (max-width: 17em) {
+  .places-root .bm-chart__name {
+    display: none;
+  }
+}
+
 .places-compare-gap {
   stroke: var(--bm-text-muted);
   stroke-width: 2;
