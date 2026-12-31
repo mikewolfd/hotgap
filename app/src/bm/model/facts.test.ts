@@ -934,3 +934,55 @@ it("reprices program bars and enrollment hints when weekly hours cross the 30-ho
   const upToFt = buildVerdictFacts({ ...ptStart, pick: { kind: "schedule", hours: 35 } });
   expect(upToFt.programs.some(p => p.programId === "bhp" || p.programId === "aca")).toBe(false);
 });
+
+it("disambiguates CHIP with (children, CHIP) when Medicaid and CHIP share an official state name", async () => {
+  const make = (state: string, getsMedicaid: boolean, opts: { pay?: string; pick?: { kind: "pay"; amount: number }; locale?: "en" | "es-US"; t?: typeof bmT } = {}) => {
+    const setup = setupFromFlags({
+      state, kids: "3,7", pay: opts.pay ?? "22", hours: "40", ...(getsMedicaid ? {} : { "no-medicaid": true }),
+    });
+    const valid = validateSetup(setup);
+    if (!valid.ok) throw Error(JSON.stringify(valid.errors));
+    const points = Array.from({ length: 91 }, (_, i): CurvePoint => {
+      const earnings = i * 1000;
+      const adultMed = earnings <= 37000 ? 8000 : 0;
+      const childMed = earnings <= 42000 ? 6000 : 0;
+      const chip = earnings >= 43000 && earnings <= 83000 ? 5000 : 0;
+      const programs = Object.fromEntries(PROGRAM_IDS.map(id => [id, 0])) as CurvePoint["programs"];
+      programs.medicaid = getsMedicaid ? adultMed + childMed : 0;
+      programs.chip = getsMedicaid ? chip : 0;
+      return {
+        earnings, marketIncome: earnings, netIncome: earnings, medicalOOP: 0, childcareBill: 0,
+        programs, childPrograms: getsMedicaid ? { medicaid: childMed, chip } : {}, coverageGap: false,
+        otherBenefits: 0, stateCredits: 0, totalCtc: 0,
+      };
+    });
+    const evaluation = evaluateCurve(valid.answers, { year: "2026", currentEarnings: valid.answers.annualEarnings, points }, "live");
+    if (!getsMedicaid) {
+      evaluation.unclaimedCurve = points.map(({ earnings }) => ({
+        earnings,
+        adultMedicaid: earnings <= 37000 ? 8000 : 0,
+        childMedicaid: earnings <= 42000 ? 6000 : 0,
+        chip: earnings >= 43000 && earnings <= 83000 ? 5000 : 0,
+      }));
+    }
+    return buildVerdictFacts({ setup, evaluation, surface: "citizen", locale: opts.locale ?? "en", t: opts.t, pick: opts.pick });
+  };
+
+  for (const getsMedicaid of [false, true]) {
+    const ma = make("MA", getsMedicaid, { t: bmT });
+    expect(ma.programs.filter(p => p.programId === "medicaid" || p.programId === "chip").map(p => p.displayName))
+      .toEqual(["MassHealth (adults)", "MassHealth (children)", "MassHealth (children, CHIP)"]);
+    const dc = make("DC", getsMedicaid, { t: bmT });
+    expect(dc.programs.find(p => p.programId === "chip")?.displayName).toBe("DC Healthy Families");
+  }
+  // Enrolled CHIP reporting rule & verdict handoff (both with translator and English fallback without t).
+  const maEnrolled = make("MA", true, { pay: "19", pick: { kind: "pay", amount: 24 }, t: bmT });
+  const handoff = maEnrolled.headline.additionalDetails.find(m => m.key === "verdict.handoff")!;
+  expect(handoff.params).toEqual({ from: "MassHealth (children)", to: "MassHealth (children, CHIP)" });
+  expect(handoff.fallback).toBe("Child coverage changes from MassHealth (children) to MassHealth (children, CHIP).");
+  const maChipReport = make("MA", true, { pay: "24", pick: { kind: "pay", amount: 26 }, t: bmT });
+  expect(maChipReport.reportingRules.find(r => r.program === "chip")?.displayName).toBe("MassHealth (children, CHIP)");
+  const es = bind((await loadCatalog("es-US")).bm);
+  const maEs = make("MA", false, { locale: "es-US", t: es });
+  expect(maEs.programs.find(p => p.programId === "chip")?.displayName).toBe("MassHealth (menores, CHIP)");
+});

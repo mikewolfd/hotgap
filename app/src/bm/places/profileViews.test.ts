@@ -237,6 +237,30 @@ it("keeps known participation without filler badges, unknown child care with No 
   expect(single0).not.toContain("credits ends");
   expect(single0).not.toContain("200% FPL");
   expect(single0).toContain("SNAP here is modeled with that 2-bedroom rent, which can raise SNAP");
+  // Health coverage caption explains unsubsidized Marketplace gaps across single-span, multi-span, 1-child, single-step, dual-earner, and 3-span curves.
+  const mn3 = renderProfileMain(profile("MN", "single-3"), opts);
+  expect(mn3).toContain("Between $67k and $92k, the Marketplace plan for adults costs less than the federal affordability cap, so premium credits start at $93k when some children leave public coverage and join the plan.");
+  expect(coProfile).toContain("Between $67k and $72k, the Marketplace plan for adults costs less than the federal affordability cap, so premium credits return at $73k when children leave public coverage and join the plan.");
+  const ca1 = renderProfileMain(profile("CA", "single-1"), opts);
+  expect(ca1).toContain("when the child leaves public coverage and joins the plan.");
+  const nm2 = renderProfileMain(profile("NM", "single-2"), opts);
+  expect(nm2).toMatch(/At \$\d+k, the Marketplace plan for adults costs less than the federal affordability cap/);
+  const nm3 = renderProfileMain(profile("NM", "single-3"), opts);
+  expect(nm3).toContain("Between $73k and $80k, the Marketplace plan for adults costs less than the federal affordability cap, so premium credits return at $81k when some children leave public coverage and join the plan.");
+  expect(nm3).toContain("Between $95k and $100k, the Marketplace plan costs less than the federal affordability cap, so premium credits return at $101k when more children leave public coverage and join the plan.");
+  const dcDual3 = renderProfileMain(profile("DC", "married-dual-3"), opts);
+  expect(dcDual3).toContain("Between $102k and $110k, the Marketplace plan for adults costs less than the federal affordability cap, so premium credits return at $111k when children leave public coverage and join the plan.");
+  // Adult Medicaid exit coinciding with Medicaid->CHIP transfer (PA) or CHIP premium (LA, MO) must NOT trigger "more children".
+  for (const [st, fam] of [["PA", "single-2"], ["LA", "single-3"], ["MO", "married-3"]] as const) {
+    const html = renderProfileMain(profile(st, fam), opts);
+    expect(html, `${st} ${fam}`).toContain("the Marketplace plan for adults costs less than the federal affordability cap");
+    expect(html, `${st} ${fam}`).toContain("when children leave public coverage and join the plan.");
+    expect(html, `${st} ${fam}`).not.toContain("when more children leave public coverage");
+  }
+  expect(single0).not.toContain("leave public coverage");
+  // Places state brief teaser uses plain "part-time to full-time" phrasing rather than "hours ramp to 40h".
+  expect(bmT("places.briefTeaserClimb", { dir: "loss", amount: "1¢", from: "$27k", to: "$56k", ramp: "yes" }))
+    .toBe("1¢ lost per extra dollar ($27k–$56k, part-time to full-time)");
 });
 
 it("keeps definite articles and ascending order on Spanish childless Card 4 phase-outs", async () => {

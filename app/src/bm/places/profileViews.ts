@@ -96,6 +96,20 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     assumptions(vm.familyId, vm.ccdfModelStatus, t, vm.code),
     vm.careNote && vm.ccdfModelStatus === "entry_only_model_gap" ? renderMessage(vm.careNote, t) : "",
   ].filter(Boolean).join(" ");
+  const acaGapNotes = vm.figure.acaGaps.map(gap => t("profile.acaGapNote", {
+    single: gap.fromAnnual === gap.toAnnual ? "yes" : "no",
+    from: thousands(gap.fromAnnual),
+    to: thousands(gap.toAnnual),
+    returned: gap.returned ? "yes" : "no",
+    starts: thousands(gap.startsAnnual),
+    exitKind: gap.exitKind,
+  }));
+  const coverageCaption = [
+    t(vm.hasBhp ? (vm.hasKids ? "profile.coverageNoteBhp" : "profile.coverageNoteBhpNoKids") : (vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids")),
+    ...acaGapNotes,
+    heroAssumptions,
+    rulesLine(vm.provenance, t),
+  ].filter(Boolean).join(" ");
   return `<figure class="bm-card bm-chart bm-chart--scaled">
     <figcaption class="bm-chart__caption"><h2 class="bm-card__title">${esc(t("profile.kept", { who: vm.hasKids ? "family" : "household" }))}</h2>
       <p class="bm-chart__key">${esc(t(vm.hasKids ? "method.kept" : "method.keptNoKids"))} ${esc(bandCaption)}</p></figcaption>
@@ -109,7 +123,7 @@ export function renderProfileFigure(vm: StateProfileViewModel, t: BmTranslator =
     ${when(vm.abawdNote, `<p class="bm-caption">${esc(vm.abawdNote ? renderMessage(vm.abawdNote, t) : "")}</p>`)}
     <h3 class="bm-card__title">${esc(t("profile.health"))}</h3>
     ${coverage.length ? coverageBars(coverage) : `<p>${esc(t("programs.notCovered"))}</p>`}
-    <p class="bm-caption">${esc(t(vm.hasBhp ? (vm.hasKids ? "profile.coverageNoteBhp" : "profile.coverageNoteBhpNoKids") : (vm.hasKids ? "profile.coverageNote" : "profile.coverageNoteNoKids")))} ${esc(heroAssumptions)} ${esc(rulesLine(vm.provenance, t))}</p>
+    <p class="bm-caption">${esc(coverageCaption)}</p>
   </figure>`;
 }
 

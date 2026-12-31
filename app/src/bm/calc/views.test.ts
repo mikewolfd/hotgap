@@ -11,7 +11,7 @@ import { renderHandout } from "./handout.js";
 import { renderSetupSection } from "./setupView.js";
 import {
   plainRule, renderCalculatorMain, renderCcdfGapNotice, renderCompareStrip, renderDropList, renderErrorState,
-  renderLoadingState, renderMoneyTable, renderProgramBars, renderReportingCard, renderShareButtons, renderUnclaimedBands,
+  renderLoadingState, renderMoneyTable, renderProgramBars, renderReportingCard, renderReports, renderShareButtons, renderUnclaimedBands,
   renderVerdictBand, renderWaitlistNotices,
 } from "./views.js";
 
@@ -599,4 +599,132 @@ it("explains a zero premium and removes the basic plan from the card when a new 
     },
   });
   expect(renderMoneyTable(noAca)).not.toContain("Marketplace help lowers the benchmark premium to $0.");
+});
+
+it("explains paused job plans below 30 hours, names state Marketplace/BHP accurately, splits monthly cash whenever food aid is present, and uses helper/DC copy cleanly", async () => {
+  // 1. State-specific keepCoverage & <30h / 0h paused job-plan notes across non-BHP, HealthCare.gov, BHP, Medicaid, gap, married, and non-hourly.
+  const base = healthExample();
+  const makeLive = (state: string, hours: number, employerPlanMonthly: number | null, extra: {
+    payUnit?: "hour" | "month"; payAmount?: string; married?: boolean; spouseHours?: number; adultMedicaid?: boolean; gap?: boolean; pick?: BuildVerdictFactsInput["pick"]; locale?: "en" | "es-US"; t?: typeof bmT;
+  } = {}) => {
+    const payUnit = extra.payUnit ?? "hour";
+    const payAmount = extra.payAmount ?? (payUnit === "hour" ? "25" : "3000");
+    const annual = payUnit === "hour" ? Number(payAmount) * hours * 52 : Number(payAmount) * 12;
+    const setup = {
+      ...base.setup, state, payUnit, payAmount, hoursPerWeek: hours,
+      hasEmployerCoverage: true, employerPlanMonthly,
+      married: !!extra.married,
+      ...(extra.married ? { spousePayUnit: "hour" as const, spousePayAmount: "20", spouseHoursPerWeek: extra.spouseHours ?? 40, spouseAnnualEarnings: 20 * (extra.spouseHours ?? 40) * 52 } : {}),
+    };
+    const points = base.evaluation.curve.points.map(p => ({
+      ...p,
+      coverageGap: !!extra.gap,
+      programs: {
+        ...p.programs,
+        medicaid: extra.adultMedicaid ? 12000 : 0,
+        aca: extra.adultMedicaid || extra.gap ? 0 : p.programs.aca,
+      },
+      childPrograms: extra.adultMedicaid ? { medicaid: 0 } : p.childPrograms,
+      medicalOOP: extra.adultMedicaid || extra.gap ? 0 : p.medicalOOP,
+    }));
+    const evaluation = reapplyEmployerCoverage({
+      ...base.evaluation,
+      answers: {
+        ...base.evaluation.answers, state, hoursPerWeek: hours, annualEarnings: annual,
+        hasEmployerCoverage: true, employerPlanMonthly, getsMedicaid: !!extra.adultMedicaid,
+        married: !!extra.married,
+        spouseHoursPerWeek: extra.married ? (extra.spouseHours ?? 40) : null,
+        spouseAnnualEarnings: extra.married ? 20 * (extra.spouseHours ?? 40) * 52 : 0,
+      },
+      curve: { ...base.evaluation.curve, currentEarnings: annual, points },
+    }, setup);
+    return buildVerdictFacts({ ...base, setup, evaluation, pick: extra.pick, locale: extra.locale ?? "en", t: extra.t ?? bmT });
+  };
+  const maHigh = renderCalculatorMain(makeLive("MA", 40, 650));
+  expect(maHigh).toContain("Massachusetts Health Connector coverage costs the same or less, so we use that instead.");
+  expect(maHigh).not.toContain("Basic Health Program");
+  const txHigh = renderCalculatorMain(makeLive("TX", 40, 650));
+  expect(txHigh).toContain("HealthCare.gov coverage costs the same or less, so we use that instead.");
+  for (const [st, expected] of [
+    ["DC", "DC Health Link or Healthy DC Plan"],
+    ["MN", "MNsure or MinnesotaCare"],
+    ["NY", "NY State of Health or Essential Plan"],
+    ["OR", "HealthCare.gov or OHP Bridge"],
+  ] as const) {
+    expect(renderCalculatorMain(makeLive(st, 40, 650))).toContain(`${expected} coverage costs the same or less, so we use that instead.`);
+  }
+  const maPartTime = renderCalculatorMain(makeLive("MA", 25, 150));
+  expect(maPartTime).toContain("Paused below 30 hrs/wk");
+  expect(maPartTime).toContain("Below 30 hours a week, employers usually aren't required to offer health coverage, so this estimate switches off the job plan and uses Massachusetts Health Connector instead.");
+  expect(maPartTime).toContain('value="150"');
+  expect(maPartTime).not.toContain("Ask HR for both quotes.");
+  expect(renderCalculatorMain(makeLive("DC", 25, 150))).toContain("uses DC Health Link or Healthy DC Plan instead.");
+  // At 0h (via hours slider on a 40h setup), no job health plan is counted rather than claiming a <30h employer mandate.
+  const zeroHours = renderCalculatorMain(makeLive("MA", 40, 150, { pick: { kind: "schedule", hours: 0 } }));
+  expect(zeroHours).toContain("Job plan off at 0 hrs/wk");
+  expect(zeroHours).toContain("At 0 hours a week, no job health plan is counted.");
+  expect(zeroHours).not.toContain("uses Massachusetts Health Connector instead");
+  // On adult Medicaid or non-expansion coverage gap, <30h does NOT falsely claim Marketplace/BHP replaces it.
+  const medicaidPt = renderCalculatorMain(makeLive("MA", 20, 150, { adultMedicaid: true }));
+  expect(medicaidPt).toContain("switches off the job plan at this schedule.");
+  expect(medicaidPt).not.toContain("uses Massachusetts Health Connector instead");
+  const gapPt = renderCalculatorMain(makeLive("TX", 20, 150, { gap: true }));
+  expect(gapPt).toContain("switches off the job plan at this schedule.");
+  expect(gapPt).not.toContain("uses HealthCare.gov instead");
+  // Married with full-time spouse clarifies the pause tracks the first earner's hours.
+  const marriedPt = renderCalculatorMain(makeLive("DC", 25, 150, { married: true, spouseHours: 40 }));
+  expect(marriedPt).toContain("Below 30 hours a week for the first earner, this estimate switches off the job plan");
+  // Non-hourly pay unit with explicit <30h also shows the paused note.
+  const monthlyPt = renderCalculatorMain(makeLive("MA", 25, 150, { payUnit: "month", payAmount: "3000" }));
+  expect(monthlyPt).toContain("Paused below 30 hrs/wk");
+  const es = bind((await loadCatalog("es-US")).bm);
+  expect(renderCalculatorMain(makeLive("MA", 25, 150, { locale: "es-US", t: es }), es)).toContain("En pausa debajo de 30 h/sem");
+
+  // 2. Receipt splits Monthly cash & Food help whenever foodAidMonthly > 0 (1-col & multi-col), omits on print & zero-food, and drops child-care/meals wording on childless SNAP.
+  const nowWithSnap = example({ state: "CO" }).facts;
+  expect(nowWithSnap.now.receipt.foodAidMonthly).toBeGreaterThan(0);
+  const nowTable = renderMoneyTable(nowWithSnap);
+  expect(nowTable).toContain(bmT("receipt.monthlyCashRow"));
+  expect(nowTable).toContain(bmT("receipt.monthlyFoodRow"));
+  expect(renderMoneyTable(nowWithSnap, bmT, true)).not.toContain(bmT("receipt.monthlyCashRow"));
+  const comparedSnap = example({ state: "CO" }, { pick: { kind: "pay", amount: 20.27 } }).facts;
+  const comparedTable = renderMoneyTable(comparedSnap);
+  expect(comparedTable).toContain(bmT("receipt.monthlyCashRow"));
+  expect(comparedTable).toContain(bmT("receipt.monthlyFoodRow"));
+  const noFood = example({ state: "TX", pay: "45", "childcare-subsidy": false }).facts;
+  expect(noFood.now.receipt.foodAidMonthly).toBe(0);
+  expect(renderMoneyTable(noFood)).not.toContain(bmT("receipt.monthlyCashRow"));
+  const childlessSetup = setupFromFlags({ state: "CO", pay: "12", hours: "40", "no-wic": true });
+  const childlessValid = validateSetup({ ...childlessSetup, medicareStop: false, confirmedCurrentHelp: true });
+  if (!childlessValid.ok) throw Error(JSON.stringify(childlessValid.errors));
+  const childlessSnap = buildVerdictFacts({ setup: { ...childlessSetup, medicareStop: false, confirmedCurrentHelp: true }, surface: "citizen", evaluation: evaluateOffline(childlessValid.answers)!, t: bmT });
+  expect(childlessSnap.now.receipt.foodAidMonthly).toBeGreaterThan(0);
+  const childlessTable = renderMoneyTable(childlessSnap);
+  expect(childlessTable).toContain(bmT("receipt.monthlyCashNoteNoCare"));
+  expect(childlessTable).toContain(bmT("receipt.monthlyFoodRowSnap"));
+  expect(childlessTable).not.toContain("child care help, minus");
+  expect(childlessTable).not.toContain("groceries and meals");
+
+  // 3. Helper share buttons use third-person copy; DC reports name DHS instead of a county office (including Marketplace note on screen, helper, print, and anonymous).
+  const helperShare = renderShareButtons(bmT, "helper");
+  expect(helperShare).toContain("Copy link with these answers");
+  expect(helperShare).toContain("Anyone with the link sees the numbers entered here.");
+  expect(helperShare).toContain("Opens the questions fresh, with nothing filled in.");
+  expect(helperShare).not.toMatch(/\bmy answers\b|\bwhat you entered\b|\babout you\b/i);
+  const dcAca = example({ state: "DC", pay: "29" }, { surface: "helper", pick: { kind: "pay", amount: 31 } }).facts;
+  expect(dcAca.reportingRules.some(r => r.program === "aca")).toBe(true);
+  const dcHelperReports = renderReports(dcAca, bmT);
+  expect(dcHelperReports).toContain("DC Department of Human Services (DHS) handles");
+  expect(dcHelperReports).toContain("Update the DC Health Link application directly, not through DC Department of Human Services (DHS).");
+  expect(dcHelperReports).not.toContain("county office");
+  const dcCitizenReports = renderReports({ ...dcAca, surface: "citizen" }, bmT);
+  expect(dcCitizenReports).toContain("Update your DC Health Link application directly, not through DC Department of Human Services (DHS).");
+  const dcPrintReports = renderReports(dcAca, bmT, true);
+  expect(dcPrintReports).toContain("Update your DC Health Link application directly, not through DC Department of Human Services (DHS).");
+  expect(dcPrintReports).not.toContain("county office");
+  const dcAnonReports = renderReports({ ...dcAca, handout: { ...dcAca.handout, anonymous: true } }, bmT, true);
+  expect(dcAnonReports).toContain("Update the DC Health Link application directly, not through DC Department of Human Services (DHS).");
+  expect(dcAnonReports).not.toMatch(/\byour\b|county office/i);
+  // Heavy-week loading state communicates longer dual-curve wait.
+  expect(renderLoadingState(bmT, true)).toContain("30 to 45 seconds");
 });

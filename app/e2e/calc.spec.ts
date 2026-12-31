@@ -386,7 +386,7 @@ test("married setup validates hours and the DC Medicaid and WIC offers each have
   await visit(page, "/");
   const more = page.locator("#setup-more");
   await expect(more).not.toHaveAttribute("open", "");
-  await expect(more.locator("summary")).toContainText("Optional step 2");
+  await expect(more.locator("summary")).toContainText("More details (optional)");
   await expect(page.locator(".calc-setup__cards > .bm-card").nth(2).locator("#setup-employer-coverage")).toBeVisible();
   await more.locator("summary").click();
   await expect(more.locator("summary")).not.toContainText(/rent|child care bill|Job health plan/i);
@@ -653,7 +653,7 @@ test("job plan quotes and both switch directions use the original curve without 
   await noOverflow(page);
   await quote.fill("601");
   await expect(note).toContainText("Quoted cost of $601/mo exceeds 9.96% of household income below $72,410/yr.");
-  await expect(note).toContainText("Marketplace or Basic Health Program coverage costs the same or less, so we use that instead.");
+  await expect(note).toContainText("Connect for Health Colorado coverage costs the same or less, so we use that instead.");
   await expect(page.locator("#money")).not.toContainText("Quoted job health plan premium.");
   const pay = page.locator("#other-pay");
   await pay.fill("72409");

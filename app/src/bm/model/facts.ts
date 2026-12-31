@@ -1177,6 +1177,7 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
   const share = (pay - current.earnings) / grid.step;
   const mix = (a = 0, b = 0) => a + (b - a) * share;
   const gap = points.find(p => p.coverageGap);
+  const medicaidOfficial = programRegisterPair(state, "medicaid", locale).official;
   const programs: ProgramLadderItem[] = [];
   for (const programId of PROGRAM_IDS) {
     if (waitlisted.some(item => item.program === programId)) continue;
@@ -1184,6 +1185,7 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
     const isCoverage = programId === "medicaid" || programId === "chip";
     const isOn = (val: number) => isCoverage ? val > PROGRAM_END_MIN : perMonth(val) > 0;
     const pair = programRegisterPair(state, civicProgramKey(programId), locale);
+    const chipMatchesMedicaid = programId === "chip" && pair.official === medicaidOfficial;
     const noteFor = (fromAnnual: number, untilAnnual: number, lastsPastAxis: boolean, coverageGap: boolean, hasOffer: boolean): BmMessage => {
       if (coverageGap) {
         return !now.inCoverageGap && gap
@@ -1205,7 +1207,10 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
         const lastsPastAxis = last === curve.length - 1;
         const label = holder && programId === "medicaid"
           ? t?.(holder === "adult" ? "programs.adultsSuffix" : "programs.childrenSuffix", { name: pair.official })
-            ?? `${pair.official} (${holder === "adult" ? "adults" : "children"})` : pair.official;
+            ?? `${pair.official} (${holder === "adult" ? "adults" : "children"})`
+          : chipMatchesMedicaid
+          ? t?.("programs.childrenChipSuffix", { name: pair.official }) ?? `${pair.official} (children, CHIP)`
+          : pair.official;
         const annual = unclaimedAt(curve, key, now.annualPay);
         const available = key === "adultMedicaid" ? inBand(grid.coverage.medicaid, now.annualPay) : isOn(annual);
         programs.push({ programId, holder, displayName: label, plainName: pair.plain, statutoryRegister: pair.statutory,
@@ -1273,7 +1278,9 @@ function programLadder(input: BuildVerdictFactsInput, grid: ReturnType<typeof sa
       : mix(current.programs[programId], next.programs[programId]));
     const status = offer ? "could" : active(annual) ? "on" : "off";
     const lastsPastAxis = last === points.length - 1;
-    const displayName = programId === "ctc" ? (t?.("programs.refundableCtc") ?? "Refundable Child Tax Credit") : pair.official;
+    const displayName = programId === "ctc" ? (t?.("programs.refundableCtc") ?? "Refundable Child Tax Credit")
+      : chipMatchesMedicaid ? (t?.("programs.childrenChipSuffix", { name: pair.official }) ?? `${pair.official} (children, CHIP)`)
+      : pair.official;
     const acaAdultThenFamily = isAca && segments.length > 1 && ev.answers.childAges.length > 0 && (() => {
       const pFirst = points.find(p => p.earnings === segments[0].fromAnnual);
       const pSecond = points.find(p => p.earnings === segments[segments.length - 1].fromAnnual);
@@ -1900,8 +1907,15 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
     (p.holder === "child" || p.programId === "medicaid" && !p.holder) && p.status === "on");
   const from = coverage(submittedPrograms), to = coverage(programs);
   if (from && to && from.programId !== to.programId) {
+    const enMed = programDisplayName(state, "medicaid", "en");
+    const handoffEn = (row: ProgramLadderItem) => {
+      const name = programDisplayName(state, row.programId, "en");
+      if (row.programId === "chip" && name === enMed) return `${name} (children, CHIP)`;
+      if (row.programId === "medicaid" && row.holder === "child") return `${name} (children)`;
+      return name;
+    };
     headline.additionalDetails = [...headline.additionalDetails, { key: "verdict.handoff",
-      params: { from: from.displayName, to: to.displayName }, fallback: `Child coverage changes from ${programDisplayName(state, from.programId, "en")} to ${programDisplayName(state, to.programId, "en")}.` }];
+      params: { from: from.displayName, to: to.displayName }, fallback: `Child coverage changes from ${handoffEn(from)} to ${handoffEn(to)}.` }];
   }
   return {
     surface, locale, state, stopped: hasStopBenefit && !setup.continueAnyway,

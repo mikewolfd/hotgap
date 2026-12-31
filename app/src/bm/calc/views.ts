@@ -1,10 +1,10 @@
-import { fromAnnual } from "@hotgap/core";
+import { ESI_FULL_TIME_HOURS, fromAnnual } from "@hotgap/core";
 import type { ApiErrorCode, Coded, EsiSummary, PayUnit, ResolvedLocalOffice } from "@hotgap/core";
 import { bmT, coreText, deferralUntil } from "../../lib/copy.js";
 import { capitalize, listOf, money, quotedPrice, signedMoney, tickMoney, unitFigure } from "../../lib/format.js";
 import { localProgramName } from "../../lib/names.js";
 import {
-  basicHealthPlanName, renderMessage, formatWeeklyHoursAtWage, weeklyHoursAtWage, effectiveHours, type BmTranslator, type ReceiptLine, type ReportingRuleItem, type TaxSubLineId, type VerdictFacts,
+  basicHealthPlanName, renderMessage, formatWeeklyHoursAtWage, weeklyHoursAtWage, effectiveHours, type BmTranslator, type CalcSurface, type ReceiptLine, type ReportingRuleItem, type TaxSubLineId, type VerdictFacts,
 } from "../model/index.js";
 import { card, disclosure, each, esc, explainedButton, onScale, scrollRegion, twice, when } from "../shared/html.js";
 import { cutoffHours, submittedOnAxis, renderMoneyCurve } from "./chart.js";
@@ -219,17 +219,18 @@ export function renderReports(facts: VerdictFacts, t: BmTranslator, print = fals
     : when(list, `<ul class="bm-reports" role="list">${list}</ul>`);
   const floorNote = t("reports.federalFloorNote");
   const floor = rules.some(r => r.scope === "federal_floor") ? esc(neutralize ? neutralizeAnon(floorNote) : floorNote) : "";
+  const isDc = facts.state === "DC";
   const acaRule = rules.find(r => r.program === "aca");
   const marketplaceRaw = acaRule
     ? (acaRule.displayName && !/marketplace|premium/i.test(acaRule.displayName)
-      ? t("reports.marketplaceStateNote", { name: acaRule.displayName })
-      : t("reports.marketplaceNote"))
+      ? t(isDc ? "reports.marketplaceStateNoteDc" : "reports.marketplaceStateNote", { name: acaRule.displayName })
+      : t(isDc ? "reports.marketplaceNoteDc" : "reports.marketplaceNote"))
     : "";
   const marketplace = marketplaceRaw ? esc(neutralize ? neutralizeAnon(marketplaceRaw) : marketplaceRaw) : "";
   const ask = esc(t("reports.askPrompt", { question: question(rules[0], anon, t) }));
   const countyPrograms = rules.filter(r => ["snap", "medicaid", "childcare", "tanf"].includes(r.program)).map(r => r.displayName);
   const scopeLead = !print && countyPrograms.length
-    ? `<p class="bm-caption">${esc(t("reports.countyOfficeScope", { programs: listOf(countyPrograms) }))}</p>` : "";
+    ? `<p class="bm-caption">${esc(t(isDc ? "reports.countyOfficeScopeDc" : "reports.countyOfficeScope", { programs: listOf(countyPrograms) }))}</p>` : "";
   if (print) return `<section><h2 class="bm-card__title">${esc(title)}</h2>
     ${when(list, `<ul class="bm-reports" role="list">${list}</ul>`)}
     <p>${floor}${when(floor && marketplace, " ")}${marketplace}${when(floor || marketplace, " ")}${officeLinks(office, t, true)}. ${ask}</p></section>`;
@@ -302,11 +303,9 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
     snapIdx >= 0 && careIdx >= 0 &&
     r.lines[snapIdx].monthly > now.receipt.lines[snapIdx].monthly &&
     r.lines[careIdx].monthly < now.receipt.lines[careIdx].monthly);
-  const splitCashFood = !print && receipts.slice(1).some(r => {
-    const cashD = r.spendableCashMonthly - now.receipt.spendableCashMonthly;
-    const foodD = r.foodAidMonthly - now.receipt.foodAidMonthly;
-    return Math.abs(cashD) >= 100 && Math.abs(foodD) >= 100 && Math.sign(cashD) !== Math.sign(foodD);
-  });
+  const splitCashFood = !print && receipts.some(r => r.foodAidMonthly > 0);
+  const hasCareLines = receipts.some(r => r.lines.some(l => (l.id === "childcare" || l.id === "childcareBill") && l.monthly !== 0));
+  const hasMealsOrWic = receipts.some(r => r.lines.some(l => (l.id === "schoolmeals" || l.id === "wic") && l.monthly !== 0));
   const subsidized = facts.meta.ccdfMode !== "off";
   const capped = columns.some(c => c.snapshot.careCapMode === "capped");
   const monthlyPrice = (amount: number) => t("receipt.monthlyPrice", { amount: money(amount) });
@@ -368,8 +367,8 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
     return row(receiptLabel(line, facts, t), amounts, note, "", "", action);
   })
     + when(splitCashFood,
-      row(t("receipt.monthlyCashRow"), receipts.map(r => r.spendableCashMonthly), t("receipt.monthlyCashNote"), "calc-table__sub")
-      + row(t("receipt.monthlyFoodRow"), receipts.map(r => r.foodAidMonthly), "", "calc-table__sub"))
+      row(t("receipt.monthlyCashRow"), receipts.map(r => r.spendableCashMonthly), t(hasCareLines ? "receipt.monthlyCashNote" : "receipt.monthlyCashNoteNoCare"), "calc-table__sub")
+      + row(t(hasMealsOrWic ? "receipt.monthlyFoodRow" : "receipt.monthlyFoodRowSnap"), receipts.map(r => r.foodAidMonthly), "", "calc-table__sub"))
     + row(t("receipt.ofThatEachMonth"), receipts.map(r => r.keptEachMonthMonthly), "", "calc-table__sub")
     + row(t("receipt.onceAtTaxTime"), receipts.map(r => r.atTaxTimeAnnual), t("receipt.onceAtTaxTimeNote"), "calc-table__annual", "/" + t("setup.units.year"))
     + row(t("receipt.totalKept"), receipts.map(r => r.keptMonthly), t("receipt.totalKeptNote"), "bm-table__total");
@@ -557,13 +556,16 @@ export function renderHowItsMade(facts: VerdictFacts, t = bmT): string {
   return each(keys, key => `<p>${esc(t(key))}</p>`);
 }
 
-export function renderShareButtons(t = bmT): string {
-  return explainedButton("copy-answers", t("share.copyWithAnswers"), t("share.copyWithAnswersDetail")) +
-    explainedButton("copy-blank", t("share.copyBlank"), t("share.copyBlankDetail"));
+export function renderShareButtons(t = bmT, surface: CalcSurface = "citizen"): string {
+  const helper = surface === "helper";
+  return explainedButton("copy-answers",
+    t(helper ? "share.copyWithAnswersHelper" : "share.copyWithAnswers"),
+    t(helper ? "share.copyWithAnswersDetailHelper" : "share.copyWithAnswersDetail")) +
+    explainedButton("copy-blank", t("share.copyBlank"), t(helper ? "share.copyBlankDetailHelper" : "share.copyBlankDetail"));
 }
 
-export function renderLoadingState(t = bmT): string {
-  return `<div class="bm-page__main calc-narrow calc-loading"><h1 class="bm-card__headline" role="status">${esc(t("errors.loading"))}</h1><div class="calc-loading__bar" aria-hidden="true"></div></div>`;
+export function renderLoadingState(t = bmT, heavy = false): string {
+  return `<div class="bm-page__main calc-narrow calc-loading"><h1 class="bm-card__headline" role="status">${esc(t(heavy ? "errors.loadingHeavy" : "errors.loading"))}</h1><div class="calc-loading__bar" aria-hidden="true"></div></div>`;
 }
 
 export function renderErrorState(error: ApiErrorCode | "network" | "timeout",
@@ -621,15 +623,32 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
   const { offer, employerPlanMonthly, planEstimateMonthly } = facts.levers;
   const quote = options.planCost ?? String(employerPlanMonthly ?? "");
   const keepCoverage = offer && !offer.affordable && offer.usedMarketplaceBecauseUnaffordable;
-  const planNote = !offer?.tier || pending ? t("setup.more.planCostHint")
+  const pausedAtZero = !pending && plan && !offer?.tier && selected.hours === 0;
+  const pausedBelowFullTime = !pending && plan && !offer?.tier && selected.hours > 0 && selected.hours < ESI_FULL_TIME_HOURS;
+  const planPaused = pausedAtZero || pausedBelowFullTime;
+  const market = localProgramName(facts.state, "aca", facts.locale);
+  const bhp = basicHealthPlanName(facts.state, t);
+  const coverage = bhp ? t("levers.marketOrBhp", { market, bhp }) : market;
+  const usesFallback = !snapshot.adultCovered && !snapshot.inCoverageGap && (
+    snapshot.receipt.medicalOopAssumption !== "none" ||
+    facts.programs.some(p => (p.programId === "aca" && p.status === "on") || (p.programId === "bhp" && p.available))
+  );
+  const planNote = pending ? t("setup.more.planCostHint")
+    : pausedAtZero ? t("levers.planPausedZero")
+    : pausedBelowFullTime ? t("levers.planPausedBelowFullTime", {
+      married: married ? "yes" : "no",
+      usesFallback: usesFallback ? "yes" : "no",
+      coverage,
+    })
+    : !offer?.tier ? t("setup.more.planCostHint")
     : t(offer.affordable ? "levers.affordable" : keepCoverage
       ? "levers.keepCoverage" : "levers.cheaperPlan", {
       ...planPrice(offer, employerPlanMonthly),
       price: offer.isUserQuote ? "quote" : "estimate",
-      ...(keepCoverage && { threshold: money(offer.affordabilityThresholdAnnual) }),
+      ...(keepCoverage && { threshold: money(offer.affordabilityThresholdAnnual), coverage }),
     });
   const showQuote = plan && facts.meta.source === "live";
-  const familyNote = offer && (married || facts.stopScreen.hasChildren);
+  const familyNote = !!offer?.tier && (married || facts.stopScreen.hasChildren);
   const sampleSpousePay = facts.now.receipt.lines.find(line => line.id === "spousePay")?.annual ?? 0;
   const offline = !pending && facts.meta.source === "archetype" && (married || plan);
   const sampleNote = married ? t("levers.offlineSpouse", { amount: money(sampleSpousePay) }) : t("levers.offline");
@@ -645,10 +664,12 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
     </div>
     <div class="calc-lever-body">
       <label class="bm-choice"><input class="bm-choice__input" type="checkbox" id="lever-coverage" name="hasEmployerCoverage"${when(plan, " checked")}>${esc(t(married ? "levers.eitherPlan" : "levers.plan"))}</label>
-      ${when(showQuote, `<label class="bm-field">${esc(t("setup.more.planCost"))}
+      ${when(showQuote, `<label class="bm-field${when(planPaused, " calc-field--paused")}">${esc(t("setup.more.planCost"))}
         <input class="bm-field__input" id="lever-plan-cost" inputmode="decimal" placeholder="${planEstimateMonthly}" value="${esc(quote)}" aria-describedby="lever-plan-note"></label>`)}
       <div class="calc-lever-body" id="lever-results">
-      ${when(showQuote, `<p class="bm-caption" id="lever-plan-note">${esc(planNote)}${when(familyNote, "<br>" + esc(t("levers.familyQuotes")))}</p>`)}
+      ${when(showQuote, planPaused
+        ? `<p class="bm-caption calc-plan-paused" id="lever-plan-note"><span class="bm-chip bm-chip--estimate">${esc(t(pausedAtZero ? "levers.planPausedZeroTag" : "levers.planPausedTag"))}</span> ${esc(planNote)}</p>`
+        : `<p class="bm-caption" id="lever-plan-note">${esc(planNote)}${when(familyNote, "<br>" + esc(t("levers.familyQuotes")))}</p>`)}
       ${care ? `<details class="calc-care" id="lever-care-details">
         <summary>${esc(t(snapshot.careCapMode === "capped" ? "levers.careMarketSummary" : "levers.careSummary", { amount: money(care.amount) }))}</summary>
         <label class="bm-field">${esc(t(care.subsidized ? "setup.childcareBillSubsidizedLabel" : "setup.childcareBillLabel"))}
@@ -699,7 +720,7 @@ export function renderCalculatorMain(facts: VerdictFacts, t = bmT, options: Leve
   const hoursPanel = facts.weeks ? disclosure("hours", t("hours.title"), renderHoursCurve(facts, t)) : "";
   const panels = [
     ["made", t("method.title"), renderHowItsMade(facts, t) + (helper ? "" : waitlists)],
-    ["share", t("share.title"), renderShareButtons(t)],
+    ["share", t("share.title"), renderShareButtons(t, facts.surface)],
   ];
   const extras = each(panels, ([id, title, body]) => disclosure(id, title, body));
   const avoidsPoint = facts.weeks?.avoidsDropHours != null

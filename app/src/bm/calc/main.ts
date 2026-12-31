@@ -413,7 +413,10 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const quote = panel.querySelector<HTMLInputElement>("#lever-plan-cost");
     const nextQuote = next.querySelector<HTMLInputElement>("#lever-plan-cost");
     const editingQuote = quote && nextQuote && document.activeElement === quote;
-    if (editingQuote) quote.placeholder = nextQuote.placeholder;
+    if (editingQuote) {
+      quote.placeholder = nextQuote.placeholder;
+      quote.parentElement?.classList.toggle("calc-field--paused", !!nextQuote.parentElement?.classList.contains("calc-field--paused"));
+    }
     const section = editingQuote ? "#lever-results" : ".calc-lever-body";
     panel.querySelector(section)!.replaceWith(next.querySelector(section)!);
     while (panel.previousElementSibling) panel.previousElementSibling.remove();
@@ -478,7 +481,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
     const defaults = defaultsFor(setup.state);
     const raw = editing && !formHost.hidden ? formHost.querySelectorAll<HTMLInputElement>("input[data-typed]") : [];
     formHost.innerHTML = renderSetupSection({ setup, defaults, errors, stateOptions, surface, drawerOpen,
-      provenance: setupProvenance(setup, defaults, surface), isFirstVisit: !evaluated, hasPrefilled: Object.keys(url.flags).length > 0,
+      provenance: setupProvenance(setup, defaults, surface), isFirstVisit: !evaluated, hasPrefilled: Object.keys(url.flags).length > 0, userTouched,
       headingLevel: editing && !content.innerHTML ? 1 : 2 });
     formHost.hidden = !editing;
     byId("setup")!.hidden = !editing;
@@ -697,7 +700,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       baselineEvaluation = reapplyEmployerCoverage(cached, validated.answers);
       return accept(baselineEvaluation, cachedHeavy ?? null, key);
     }
-    content.innerHTML = renderLoadingState();
+    content.innerHTML = renderLoadingState(t, needsHeavyEvaluation(setup));
     const flags = evaluationFlags(validated, setup.continueAnyway);
     const [res, heavy] = await Promise.all([
       requestCurve(key, flags), needsHeavyEvaluation(setup) ? requestCurve(key + ":heavy", { ...flags, hours: String(setup.heavyHours) }) : null,
@@ -763,7 +766,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       await navigator.clipboard.writeText(link);
       if (!signal.aborted) notify(t(answers ? "share.copiedAnswers" : "share.copiedBlank"));
     } catch {
-      if (!signal.aborted) window.prompt(t(answers ? "share.copyWithAnswers" : "share.copyBlank"), link);
+      if (!signal.aborted) window.prompt(t(answers ? (helper ? "share.copyWithAnswersHelper" : "share.copyWithAnswers") : "share.copyBlank"), link);
     }
   }
 
@@ -783,7 +786,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       errors = [];
       pendingSubmit = true;
       drawSetup();
-      content.innerHTML = renderLoadingState();
+      content.innerHTML = renderLoadingState(t, needsHeavyEvaluation(setup));
       return;
     }
     submit();
@@ -1009,7 +1012,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
       ...(pausedRate ? { spousePayAmount: pausedRate } : {}) });
     setup = readSetup();
     drawHeader();
-    if (looksLikeCompleteUrl(initial)) content.innerHTML = renderLoadingState();
+    if (looksLikeCompleteUrl(initial)) content.innerHTML = renderLoadingState(t, needsHeavyEvaluation(setup));
     else openSetup("");
     const [loaded, meta] = await Promise.all([hydrateCivicData("calc"), summaryP]);
     if (signal.aborted) return;

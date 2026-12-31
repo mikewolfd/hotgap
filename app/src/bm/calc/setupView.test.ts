@@ -9,7 +9,7 @@ import { renderHouseholdSummary, renderSetupSection, type RenderSetupOptions } f
 
 const stateOptions = STATE_CODES.map(code => ({ code, name: stateName(code) }));
 function render(setup: SetupState, opts: Partial<RenderSetupOptions> = {}) {
-  const defaults = setup.state ? stateDefaults(setup.state) : null;
+  const defaults = setup.state && STATE_CODES.includes(setup.state) ? stateDefaults(setup.state) : null;
   return renderSetupSection({ setup, defaults, stateOptions, provenance: setupProvenance(setup, defaults), ...opts });
 }
 
@@ -25,6 +25,28 @@ it("asks all five numbered cards before submission without filling ages or assum
   expect(html).toContain("WIC (pregnancy and kids under 5)");
   expect(render(s, { isFirstVisit: false })).toContain("Check 5 things. Fix anything wrong.");
   expect(render(s, { isFirstVisit: true, hasPrefilled: true })).toContain("Check 5 things. Fix anything wrong.");
+  expect(html).toContain("More details (optional)");
+  expect(html).not.toContain("Optional step 2");
+  const fromPlaces = render(setupFromFlags({ state: "MA", kids: "3,7" }), { isFirstVisit: true, hasPrefilled: true });
+  expect(fromPlaces).toContain("Started with Massachusetts, 1 adult, and 2 children aged 3 &amp; 7. Adjust anything, enter your pay, and check the help you get now.");
+  const fromPlacesHelper = render(setupFromFlags({ state: "MA", kids: "3,7" }), { isFirstVisit: true, hasPrefilled: true, surface: "helper" });
+  expect(fromPlacesHelper).toContain("Started with Massachusetts, 1 adult, and 2 children aged 3 &amp; 7. Adjust anything, enter pay, and check the help they get now.");
+  const fromPlacesDcNoKids = render(setupFromFlags({ state: "DC" }), { isFirstVisit: true, hasPrefilled: true });
+  expect(fromPlacesDcNoKids).toContain("Started with Washington, DC and 1 adult. Adjust anything, enter your pay, and check the help you get now.");
+  // Malformed kids, invalid state, invalid pay, or post-edit redraws fall back cleanly to standard intro without NaN or stale claims.
+  for (const bad of [
+    setupFromFlags({ state: "MA", kids: "abc" }),
+    setupFromFlags({ state: "MA", kids: "3,-2" }),
+    setupFromFlags({ state: "MA", kids: "3," }),
+    setupFromFlags({ state: "XX", kids: "3,7" }),
+    setupFromFlags({ state: "MA", kids: "3,7", pay: "abc" }),
+  ]) {
+    const out = render(bad, { isFirstVisit: true, hasPrefilled: true });
+    expect(out).not.toContain("Started with");
+    expect(out).not.toContain("NaN");
+  }
+  expect(render(setupFromFlags({ state: "MA", kids: "3,7" }), { isFirstVisit: true, hasPrefilled: true, userTouched: true }))
+    .not.toContain("Started with");
   const helperBlank = render(emptySetup(), { isFirstVisit: true, surface: "helper" });
   expect(helperBlank).toContain("Compare a household's raise or extra hours side by side");
   expect(helperBlank).toContain("1. Where they live");

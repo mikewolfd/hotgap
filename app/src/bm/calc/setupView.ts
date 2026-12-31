@@ -21,6 +21,7 @@ export interface RenderSetupOptions {
   drawerOpen?: boolean;
   isFirstVisit?: boolean;
   hasPrefilled?: boolean;
+  userTouched?: boolean;
   headingLevel?: 1 | 2;
   t?: BmTranslator;
 }
@@ -247,7 +248,20 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     )}</div></details>`;
   const titleTag = headingLevel === 1 ? "h1" : "h2";
   const headingText = copy(blankLanding ? (helper ? "helperWelcomeTitle" : "welcomeTitle") : "title");
-  const introText = copy(blankLanding ? (helper ? "helperWelcomeIntro" : "welcomeIntro") : "intro");
+  const validPrefillState = stateOptions.some(o => o.code === s.state);
+  const validPrefillAges = s.childAges.filter((age): age is number => age !== null && Number.isInteger(age) && age >= 0 && age <= 17);
+  const prefillLanding = !!opts.isFirstVisit && !!opts.hasPrefilled && !opts.userTouched && validPrefillState && !s.payAmount && validPrefillAges.length === s.childCount;
+  const prefillKids = validPrefillAges.length ? t("places.children", { n: validPrefillAges.length, ages: shortList(validPrefillAges.map(String)) }) : "";
+  const introText = blankLanding
+    ? copy(helper ? "helperWelcomeIntro" : "welcomeIntro")
+    : prefillLanding
+    ? t(helper ? "setup.prefilledCueHelper" : "setup.prefilledCue", {
+      place: s.state === "DC" ? copy("washington") : stateName(s.state),
+      adults: copy(s.married ? "twoAdults" : "oneAdult"),
+      hasKids: prefillKids ? "yes" : "no",
+      kids: prefillKids,
+    })
+    : copy("intro");
   const sampleQuery = withLang(new URLSearchParams(helper
     ? "state=CO&zip=80903&county=08041&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-tanf=1&no-wic=1&compare=20.27&pin=19.27&pin=23.27"
     : "state=CO&zip=80903&county=08041&kids=3,7&pay=18.27&hours=40&childcare-subsidy=1&ccdf-enrolled=1&no-tanf=1&no-wic=1&compare=25"));

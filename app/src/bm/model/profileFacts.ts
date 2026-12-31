@@ -100,6 +100,7 @@ export interface StateProfileViewModel {
     keptSeries: readonly { annualPay: number; monthly: number }[];
     stackedHelp: readonly { kind: ProfileHelpKind; series: readonly { annualPay: number; bottom: number; top: number }[] }[];
     coverageRanges: readonly { label: string; fromAnnual: number; toAnnual: number; lastsPastAxis: boolean }[];
+    acaGaps: readonly { fromAnnual: number; toAnnual: number; startsAnnual: number; returned: boolean; exitKind: "single" | "partial" | "more" | "all" }[];
     marks: readonly { index: number; toAnnual: number; lossMonthly: number; causeText: string }[];
   };
 
@@ -307,7 +308,7 @@ const coverage = (code: string, t?: BmTranslator) => [
   { id: "premiums" as const, label: t?.("profile.premiums") ?? "Help with premiums", has: (p: CurvePoint) => (p.programs.aca ?? 0) > PROGRAM_END_MIN },
 ];
 
-function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: BmTranslator): StateProfileViewModel["figure"] {
+function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], childCount: number, t?: BmTranslator): StateProfileViewModel["figure"] {
   const { points, axisTop, code } = curve;
   const floor = points.map(() => 0);
   const stackedHelp = kinds.map(kind => ({
@@ -337,8 +338,29 @@ function figureFor(curve: EvaluatedStateCurve, marked: StateBiggestDrop[], t?: B
       coverageRanges.push({ label: spanLabel, ...span });
     });
   }
+  const acaGaps: StateProfileViewModel["figure"]["acaGaps"][number][] = [];
+  const adultPublic = (p: CurvePoint) => heldByAdults(p, "medicaid") > PROGRAM_END_MIN || (code in BHP_FALLBACK && isBhpPoint(p));
+  const unsubsidizedGap = (p: CurvePoint) =>
+    (p.programs.aca ?? 0) <= PROGRAM_END_MIN && (p.medicalOOP ?? 0) > PROGRAM_END_MIN && !adultPublic(p) && !p.coverageGap;
+  const benchmark = (p: CurvePoint) => (p.programs.aca ?? 0) + (p.medicalOOP ?? 0);
+  for (let i = 1; i < points.length; i++) {
+    if ((points[i].programs.aca ?? 0) > PROGRAM_END_MIN && unsubsidizedGap(points[i - 1]) &&
+        childCoverageAt(points[i]) < childCoverageAt(points[i - 1]) - PROGRAM_END_MIN) {
+      let g = i - 1;
+      while (g > 0 && unsubsidizedGap(points[g - 1])) g--;
+      const returned = points.slice(0, g).some(p => (p.programs.aca ?? 0) > PROGRAM_END_MIN);
+      const hadChildOnMarketBefore = points.slice(1, g + 1).some((p, k) =>
+        !adultPublic(points[k]) &&
+        (p.childPrograms?.chip ?? 0) <= (points[k].childPrograms?.chip ?? 0) + PROGRAM_END_MIN &&
+        childCoverageAt(p) < childCoverageAt(points[k]) - PROGRAM_END_MIN &&
+        benchmark(p) > benchmark(points[k]) + 500);
+      const stillCovered = childCoverageAt(points[i]) > PROGRAM_END_MIN;
+      const exitKind = hadChildOnMarketBefore ? "more" : childCount === 1 ? "single" : stillCovered ? "partial" : "all";
+      acaGaps.push({ fromAnnual: points[g].earnings, toAnnual: points[i - 1].earnings, startsAnnual: points[i].earnings, returned, exitKind });
+    }
+  }
   return {
-    keptSeries: points.map(p => ({ annualPay: p.earnings, monthly: perMonth(p.netIncome) })), stackedHelp, coverageRanges,
+    keptSeries: points.map(p => ({ annualPay: p.earnings, monthly: perMonth(p.netIncome) })), stackedHelp, coverageRanges, acaGaps,
     marks: marked.map((d, i) => ({ index: i + 1, toAnnual: d.toAnnual, lossMonthly: d.lossMonthly, causeText: d.causeLabel })),
   };
 }
@@ -796,7 +818,7 @@ export function buildStateProfileViewModel(input: {
     ? { key: "profile.drops", params: { n: drops.length, who }, fallback: `${hasKids ? "The family" : "This household"} loses at least $100 a month at ${drops.length} ${drops.length === 1 ? "point" : "points"} as pay rises.` }
     : { key: "profile.noDrops", params: { who }, fallback: `${hasKids ? "The family" : "This household"} never loses $100 or more a month in a single pay increase shown here.` },
   ...(phaseItems.length ? { phaseItems, phaseHasMarketplace } : {}) });
-  const figure = figureFor(curve, marked, t);
+  const figure = figureFor(curve, marked, family.childAges.length, t);
   const hasBhp = code in BHP_FALLBACK && points.some(isBhpPoint);
   return {
     code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, hasCareCapGap, careNote, hasBhp, abawdNote, ccdfModelStatus,
