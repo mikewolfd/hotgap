@@ -149,6 +149,16 @@ file below says where it comes from and how to rebuild it.
   CCCAP figures, and explicit `"not_yet"` markers elsewhere
   (`core/src/stateEmpirical.ts`, `readData()`-only). Rebuild:
   `node scripts/build-state-empirical.mjs`.
+- `ccdf-balance-billing.json` — 51-jurisdiction child-care balance-billing
+  policy table from the [Urban Institute CCDF Policies Database](https://ccdf.urban.org/full-data-files)
+  (July 2026 release, sheet `CopayAdmin`, `CopayCostExceedMaxRate`,
+  `MajorityRec = -1`, `EndDat = 9999/12/31`): 11 `prohibited` jurisdictions
+  (`CO, DC, MA, ME, NE, NM, OH, OK, RI, WA, WV`) mapped to their verified
+  `policyengine-us 2.299.4` SPM-unit monthly subsidy/copay variables (plus
+  `peAbsorbsAboveRate: true` on `CO`), 8 `permitted_conditional`, and 32
+  `family_pays_difference` (`core/src/ccdfBalanceBilling.ts`, lazy-loaded via
+  `readData()` so source notes stay outside the Worker bundle and hydrated via
+  `SHARED_CIVIC_FILES`).
 
 ## The weekly sweep
 
