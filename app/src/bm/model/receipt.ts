@@ -1,4 +1,4 @@
-import { CASH_PROGRAMS, childCoverageAt, PROGRAM_END_MIN, type TaxBreakdown } from "@hotgap/core";
+import { CASH_PROGRAMS, ccdfBarsBalanceBilling, childCoverageAt, PROGRAM_END_MIN, type TaxBreakdown } from "@hotgap/core";
 import type { CurvePoint, HouseholdAnswers, ProgramId } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
 
@@ -79,6 +79,26 @@ export function perMonth(yearly: number): number {
 }
 
 export const monthlyDelta = (fromAnnual: number, toAnnual: number) => perMonth(toAnnual) - perMonth(fromAnnual);
+
+export type CareCapMode = "capped" | "gap" | "none";
+
+export const marketTuition = (p: CurvePoint) => (p.childcareBill ?? 0) + (p.balanceBillingSaved ?? 0);
+
+export function careCapMode(state: string, gross: number, bill: number, help: number, saved: number): CareCapMode {
+  if (help <= 0) return "none";
+  if (saved > 0) return "capped";
+  // Other states don't report the gap separately. Keep the existing 10%
+  // screen for a likely gap, but never infer one where billing is barred.
+  return gross > 0 && bill - help > gross * 0.1 && !ccdfBarsBalanceBilling(state) ? "gap" : "none";
+}
+
+/** The subsidy pays part of the collectible bill. Only the private price
+ * includes tuition that a participating provider cannot collect. */
+export function careAtPay(state: string, p: CurvePoint, spousePay: number) {
+  const bill = p.childcareBill ?? 0, help = p.programs.childcare ?? 0;
+  const capMode = careCapMode(state, p.earnings + spousePay, bill, help, p.balanceBillingSaved ?? 0);
+  return { capMode, cost: perMonth(bill - help), marketBill: perMonth(marketTuition(p)) };
+}
 
 type Income = HouseholdAnswers | Pick<HouseholdAnswers, "state" | "spouseAnnualEarnings" | "ssdiMonthly" | "childSupportMonthly" | "unemploymentMonthly">;
 

@@ -1,10 +1,11 @@
 import {
-  archetypeById, archetypeSpousePay, childCoverageAt, evidenceBadge, fpl2026, fullTimeEarningsAt, heldByAdults,
+  archetypeById, archetypeSpousePay, ccdfBarsBalanceBilling, childCoverageAt, evidenceBadge, fpl2026, fullTimeEarningsAt, heldByAdults,
   householdSize, hoursPerWeekAt, minWageFor, povertyRoad, PROGRAM_END_MIN, stateEmpiricalFor,
   type CurvePoint, type EmpiricalDatum, type ReachSummaryCell,
 } from "@hotgap/core";
+import en from "../../i18n/en.json" with { type: "json" };
 import { english, lastIndexMatching, money } from "./index.js";
-import { creditsOf, monthlyDelta, perMonth, totalCredits } from "./receipt.js";
+import { careAtPay, creditsOf, marketTuition, monthlyDelta, perMonth, totalCredits } from "./receipt.js";
 import { formatOfADollar, stateDrops, type StateBiggestDrop } from "./storyFacts.js";
 import type { EvidenceStatus, StateEmpiricalRecord } from "@hotgap/core";
 import type { BmMessage, BmTranslator } from "./index.js";
@@ -81,6 +82,7 @@ export interface StateProfileViewModel {
   axisTop: number;
   monthlyRent: number;
   hasCareCapGap: boolean;
+  careNote: BmMessage | null;
   hasBhp: boolean;
   abawdNote: BmMessage | null;
   ccdfModelStatus: EvaluatedStateCurve["ccdfModelStatus"];
@@ -286,12 +288,7 @@ function reachCard(curve: EvaluatedStateCurve, familyId: string, cell: ReachSumm
       : "Census counts show households of this shape in the state, not how many currently receive benefits or hit a drop.")] });
 }
 
-const BHP_FALLBACK: Record<string, string> = {
-  DC: "Healthy DC Plan (Basic Health Program)",
-  MN: "MinnesotaCare (Basic Health Program)",
-  NY: "Essential Plan (Basic Health Program)",
-  OR: "OHP Bridge (Basic Health Program)",
-};
+const BHP_FALLBACK: Record<string, string> = en.bm.profile.bhp;
 
 const isBhpPoint = (p: CurvePoint) =>
   heldByAdults(p, "medicaid") <= PROGRAM_END_MIN &&
@@ -536,8 +533,11 @@ export function buildStateProfileViewModel(input: {
   const nearPovertyLine = Math.abs(lineAnnual + spousePay - fplAnnual) <= step / 2;
   const startingPay = nearPovertyLine ? "Near the poverty line" : `At ${money(lineAnnual)} a year`;
   const start = (nearPovertyLine ? t?.("profile.near") : t?.("profile.at", { pay: money(lineAnnual) })) ?? startingPay;
-  const careBillIncrease = monthlyDelta(lo.childcareBill ?? 0, hi.childcareBill ?? 0);
-  const careHelpDelta = monthlyDelta(lo.programs.childcare ?? 0, hi.programs.childcare ?? 0);
+  // Hours determine private tuition. The provider's allowed bill can still
+  // change as pay rises even after the family reaches full-time care.
+  const careBillIncrease = monthlyDelta(marketTuition(lo), marketTuition(hi));
+  const careSavings = (p: CurvePoint) => (p.programs.childcare ?? 0) + (p.balanceBillingSaved ?? 0);
+  const careHelpDelta = monthlyDelta(careSavings(lo), careSavings(hi));
   const netCareIncrease = Math.max(0, careBillIncrease - Math.max(0, careHelpDelta));
   const minWage = minWageFor(code);
   const rampFromHours = minWage && lineAnnual > 0 && lineAnnual < fullTimeEarningsAt(minWage)
@@ -584,11 +584,10 @@ export function buildStateProfileViewModel(input: {
   const cashAtLo = kept(lo) - foodAtLo - creditsAtLo;
   const cashAfterRent = afterRent - foodAtLo - creditsAtLo;
   const headlineListsBreakdown = hasKids && afterRent >= 0 && cashAfterRent < 0 && (foodAtLo > 0 || creditsAtLo > 0);
-  const checkCapGap = (p: CurvePoint) => {
-    const bill = p.childcareBill ?? 0, care = p.programs.childcare ?? 0, gross = p.earnings + spousePay;
-    return bill > 0 && care > 0 && gross > 0 && (bill - care) > gross * 0.1;
-  };
-  const hasCareCapGap = hasKids && samples.some(checkCapGap);
+  const hasCareCapGap = hasKids && samples.some(p => careAtPay(code, p, spousePay).capMode === "gap");
+  const capped = hasKids && ccdfBarsBalanceBilling(code) && points.some(p => p.programs.childcare > 0);
+  const careKey = capped ? (code === "DC" ? "careCappedNoteDc" : "careCappedNote") : hasCareCapGap ? "careCapNote" : null;
+  const careNote = careKey ? { key: "places." + careKey, fallback: en.bm.places[careKey] } : null;
   const enoughNotes: BmMessage[] = [];
   if (hasKids && !headlineListsBreakdown) {
     if (foodAtLo > 0 && creditsAtLo > 0) {
@@ -608,15 +607,7 @@ export function buildStateProfileViewModel(input: {
       });
     }
   }
-  const isDcProfile = code === "DC";
-  if (hasCareCapGap) {
-    enoughNotes.push({
-      key: isDcProfile ? "places.careCapNoteDc" : "places.careCapNote",
-      fallback: isDcProfile
-        ? "This model charges any gap between market child care rates and the District's provider payment cap; participating providers accepting the District rate charge only the District copay."
-        : "This model charges any gap between county market child care rates and the state's provider payment cap; where state rules bar balance-billing, participating providers charge only the state copay.",
-    });
-  }
+  if (careNote) enoughNotes.push(careNote);
   const abawdNote: BmMessage | null = !hasKids ? (() => {
     const snap0 = points[0]?.programs.snap ?? 0;
     if (snap0 === 0) {
@@ -669,20 +660,21 @@ export function buildStateProfileViewModel(input: {
       : null)
     : headlineListsBreakdown
     ? ((): BmMessage => {
-      const careOopAtLo = checkCapGap(lo) ? Math.max(0, perMonth((lo.childcareBill ?? 0) - (lo.programs.childcare ?? 0))) : 0;
+      const care = careAtPay(code, lo, spousePay);
+      const careOopAtLo = care.capMode === "gap" ? care.cost : 0;
       const hasCareCap = careOopAtLo > 0 ? "yes" : "no";
       const careOop = money(careOopAtLo);
       return foodAtLo > 0 && creditsAtLo > 0
         ? { key: "profile.leftCashShortDetailBoth",
           params: { food: money(foodAtLo), credits: money(creditsAtLo), amount: money(afterRent), hasCareCap, careOop },
-          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care, mostly above the provider cap)` : ""}.` }
+          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid and ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo estimated child care including any amount above the state cap)` : ""}.` }
         : foodAtLo > 0
         ? { key: "profile.leftCashShortDetailFood",
           params: { food: money(foodAtLo), amount: money(afterRent), hasCareCap, careOop },
-          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care, mostly above the provider cap)` : ""}.` }
+          fallback: `Counting ${money(foodAtLo)}/mo in restricted food aid leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo estimated child care including any amount above the state cap)` : ""}.` }
         : { key: "profile.leftCashShortDetailCredits",
           params: { credits: money(creditsAtLo), amount: money(afterRent), hasCareCap, careOop },
-          fallback: `Counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo modeled child care, mostly above the provider cap)` : ""}.` };
+          fallback: `Counting ${money(creditsAtLo)}/mo averaged from yearly tax credits leaves ${money(afterRent)} a month${careOopAtLo > 0 ? ` (after ${careOop}/mo estimated child care including any amount above the state cap)` : ""}.` };
     })()
     : null;
   const enough = card(0, "partial", samples.map(p => {
@@ -732,15 +724,14 @@ export function buildStateProfileViewModel(input: {
   changes.push({ label: t?.("profile.rounding") ?? "Taxes and other", change: gain - extra - changes.reduce((sum, m) => sum + m.change, 0) });
   const climbRows = [{ label: t?.("profile.extra") ?? "Extra pay", change: extra }, ...changes.filter(m => m.change).sort((a, b) => a.change - b.change),
     { label: t?.("profile.netChange") ?? "Change in money kept", change: gain }];
-  const careChanged = monthlyDelta(hi.childcareBill ?? 0, lo.childcareBill ?? 0) !== 0;
-  const fullTimePoint = careChanged && rampFromHours !== null && careBillIncrease > 0
-    ? points.find(p => p.earnings > lineAnnual && p.earnings < twiceAnnual && (p.childcareBill ?? 0) >= (hi.childcareBill ?? 0) - 12) ?? null
+  const fullTimePoint = rampFromHours !== null && careBillIncrease > 0
+    ? points.find(p => p.earnings > lineAnnual && p.earnings < twiceAnnual && marketTuition(p) >= marketTuition(hi) - 12) ?? null
     : null;
   const fullTimeGain = fullTimePoint ? monthlyDelta(fullTimePoint.netIncome, hi.netIncome) : null;
   const fullDir = fullTimeGain === null || fullTimeGain === 0 ? "even" : fullTimeGain > 0 ? "up" : "down";
   const fullSignedEn = fullTimeGain === null ? "$0" : fullTimeGain === 0 ? "$0" : `${fullTimeGain > 0 ? "+" : "−"}${money(Math.abs(fullTimeGain))}`;
-  const climbCareNote: BmMessage | null = careChanged
-    ? (rampFromHours !== null && careBillIncrease > 0
+  const climbCareNote: BmMessage | null = careBillIncrease > 0
+    ? (rampFromHours !== null
       ? {
         key: "profile.careHoursClimbNote",
         params: {
@@ -807,7 +798,7 @@ export function buildStateProfileViewModel(input: {
   const figure = figureFor(curve, marked, t);
   const hasBhp = code in BHP_FALLBACK && points.some(isBhpPoint);
   return {
-    code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, hasCareCapGap, hasBhp, abawdNote, ccdfModelStatus,
+    code, stateName: name, countyName, familyId, familySize, hasKids, spousePay, fplAnnual, lineAnnual, twiceAnnual, axisTop, monthlyRent, hasCareCapGap, careNote, hasBhp, abawdNote, ccdfModelStatus,
     reach, lead, figure,
     questions: [enough, adds, climb, ends, participation(code, empirical, t), reachCard(curve, familyId, reach, empirical, t), decisions(curve, empirical, familyId, t)],
     provenance: { rulesDate: rulesMeta.date, modelVersion: rulesMeta.version, reachVintage: reach?.vintage ?? null },

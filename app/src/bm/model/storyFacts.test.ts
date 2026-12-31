@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { loadStateFile, loadSummary, readData, STATE_CODES } from "@hotgap/core";
-import { benefitAnnual, creditsOf, lastPay, payBands, PLACES_BENEFITS, totalCredits, buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, type EvaluatedCurveFile } from "./index.js";
+import { CCDF_BALANCE_BILLING_BARRED_STATES, loadStateFile, loadSummary, readData, STATE_CODES } from "@hotgap/core";
+import { benefitAnnual, careAtPay, creditsOf, lastPay, payBands, PLACES_BENEFITS, totalCredits, buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, type EvaluatedCurveFile } from "./index.js";
 
 const familyId = "single-2";
 const curves = STATE_CODES.map(code => evaluatedStateCurve(code, familyId));
@@ -166,7 +166,21 @@ it("ranks through Basic Health Programs and names the non-expansion exceptions f
   expect(adults.finding.detail.fallback).not.toContain("Tennessee");
 });
 
-it("uses the precomputed no-subsidy twin with the same care bill and no subsidy filter", () => {
+it("separates tuition from the copay and never infers a gap where providers cannot charge one", () => {
+  const base = curves[0].points[40];
+  const p = { ...base, childcareBill: 24000, balanceBillingSaved: undefined, programs: { ...base.programs, childcare: 10800 } };
+  for (const code of CCDF_BALANCE_BILLING_BARRED_STATES) {
+    expect(careAtPay(code, p, 0).capMode).toBe("none");
+    expect(careAtPay(code, { ...p, childcareBill: 12000, balanceBillingSaved: 12000 }, 0))
+      .toEqual({ marketBill: 2000, cost: 100, capMode: "capped" });
+  }
+  expect(careAtPay("TX", p, 0)).toEqual({ marketBill: 2000, cost: 1100, capMode: "gap" });
+  expect(careAtPay("TX", p, 92000).capMode).toBe("none");
+  expect(careAtPay("TX", { ...p, programs: { ...p.programs, childcare: 0 } }, 0))
+    .toEqual({ marketBill: 2000, cost: 2000, capMode: "none" });
+});
+
+it("uses the precomputed no-subsidy twin at full market tuition with no subsidy filter", () => {
   const familyId = "single-2-nosub";
   const vm = buildStoryViewModel({ ...input, familyId, benefit: "childcare",
     curves: STATE_CODES.map(s => evaluatedStateCurve(s, familyId)) });
@@ -178,7 +192,8 @@ it("uses the precomputed no-subsidy twin with the same care bill and no subsidy 
   expect(vm.provenance.canonicalHref).not.toContain("benefit=");
   expect(vm.allStates.every(s => s.help.lastAnnual === null)).toBe(true);
   const point = vm.allStates.find(s => s.code === "CO")!.points[40];
-  expect(point.childcareBill).toBe(curves.find(s => s.code === "CO")!.points[40].childcareBill);
+  const aided = curves.find(s => s.code === "CO")!.points[40];
+  expect(point.childcareBill).toBeCloseTo(aided.childcareBill! + (aided.balanceBillingSaved ?? 0));
   expect(point.childcareBill).toBeGreaterThan(0);
   expect(benefitAnnual(point, "childcare")).toBe(0);
 });

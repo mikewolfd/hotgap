@@ -2,7 +2,7 @@ import { archetypeById, archetypeSpousePay } from "@hotgap/core";
 import { bmT } from "../../lib/copy.js";
 import { dateWords, dayWords, listOf, listOfItems, money, signedMoney, tickMoney } from "../../lib/format.js";
 import {
-  buildPlacesHref, buildTryItHref, endingWords, formatOfADollar, inBand, lastIndexMatching, lastPay, perMonth, placesBenefit, PLACES_BENEFITS,
+  buildPlacesHref, buildTryItHref, careAtPay, endingWords, formatOfADollar, inBand, lastIndexMatching, lastPay, perMonth, placesBenefit, PLACES_BENEFITS,
   renderMessage, STORY_COMPARE_PAY, type PlacesBenefit, type BmTranslator, type StoryStateRecord, type StoryViewModel,
 } from "../model/index.js";
 import {
@@ -592,13 +592,9 @@ function stateDetails(vm: StoryViewModel, href: string, t: BmTranslator) {
     const s = vm.shown[0];
     const p = s.points.find(pt => pt.earnings === vm.raise.range.to);
     if (!p?.childcareBill) return "";
-    const bill = perMonth(p.childcareBill);
-    const care = perMonth(p.programs.childcare ?? 0);
-    const oop = perMonth((p.childcareBill ?? 0) - (p.programs.childcare ?? 0));
-    const spousePay = archetypeSpousePay(archetypeById(vm.familyId));
-    const capGap = care > 0 && oop > ((vm.raise.range.to + spousePay) / 12) * 0.1;
+    const { marketBill, cost, capMode } = careAtPay(s.code, p, archetypeSpousePay(archetypeById(vm.familyId)));
     return `<p>${esc(t("places.singleCareMarketAtPay", {
-      pay: money(vm.raise.range.to), amount: money(oop), bill: money(bill), state: s.name, capGap: capGap ? "yes" : "no",
+      pay: money(p.earnings), amount: money(cost), bill: money(marketBill), state: s.name, capMode,
     }))}</p>`;
   })() : "";
   const notes = singleCareNote + [vm.pairNotes?.whyAheadCare, vm.pairNotes?.changesOverAt?.message].map(m => m ? `<p>${esc(renderMessage(m, t))}</p>` : "").join("");

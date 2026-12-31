@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { loadSummary, STATE_CODES } from "@hotgap/core";
 import { bind, bmT, loadCatalog } from "../../lib/copy.js";
 import { money } from "../../lib/format.js";
+import { careFixture } from "./careFixtures.js";
 import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar, perMonth, PLACES_BENEFITS, type PlacesBenefit, type PlacesRaiseRange } from "../model/index.js";
 import {
   familyLabel, mapSeries, publicStory, renderAnchorWays, renderPayTable, renderPlacesStrip, renderRaiseDotPlot, renderStateChart, renderStateMap, renderStoryMain,
@@ -92,23 +93,50 @@ it("pairs monthly dollars with each extra dollar in descending order of actual m
   expect(large.split('id="raise-to">')[1].split("</select>")[0]).toBe('<option value="170000" selected>$170,000</option>');
 });
 
+it("quotes the private price beside each family's cost and uses only the collectible bill for shares", async () => {
+  const es = bind((await loadCatalog("es-US")).bm);
+  const render = (codes: ("CO" | "DC" | "TX")[], benefit: PlacesBenefit = "all", t = bmT, to = 60000) => {
+    const vm = buildStoryViewModel({ curves: codes.map(careFixture), selectedCodes: codes, familyId: "single-2",
+      benefit, summaryMeta, raise: { from: 40000, to }, t, canonicalHref: "/places" });
+    return renderStoryMain(vm, { ...opts, t });
+  };
+  for (const state of ["CO", "DC"] as const) {
+    const single = render([state]);
+    expect(single).toContain("$100/mo of the $2,000/mo market rate for child care.");
+    expect(single).toContain("participating providers can charge the family only that copay while help lasts");
+    expect(single).not.toContain("above the state's payment cap for providers");
+    const filtered = render([state], "childcare");
+    expect(filtered).toContain("90% of the capped bill of $1,000/mo. The family pays a $100 monthly copay. The local market rate is $2,000/mo.");
+    expect(render([state], "childcare", es)).toContain("90% de la tarifa limitada de $1,000/mes");
+    const ended = render([state], "all", bmT, 70000);
+    expect(ended).toContain("$2,000/mo of the $2,000/mo market rate");
+    expect(ended).not.toContain("only that copay");
+  }
+  const pair = render(["TX", "CO"]);
+  expect(pair).toContain("In Colorado, the family pays $100/mo of the $2,000/mo market rate");
+  expect(pair).toContain("In Texas, the family pays $1,100/mo of the $2,000/mo market rate");
+  expect(pair.match(/limit participating providers to that copay/g)).toHaveLength(1);
+  expect(pair.match(/includes the difference above the state's payment cap/g)).toHaveLength(1);
+  expect(render(["TX"])).toContain("$1,100/mo of the $2,000/mo market rate for child care. This estimate includes the difference");
+  expect(render(["TX"], "childcare")).toContain("45% of the $2,000 monthly bill. This family pays $1,100 a month");
+  expect(render(["TX", "CO"], "all", es)).toContain("la familia paga $100/mes de la tarifa de mercado de $2,000/mes");
+});
+
 it("uses the selected pay range, one second line, permanent endpoints, and distinct comparison strokes", () => {
   const comparison = story(["CO", "TX"]);
   const cmpHtml = renderStoryMain(comparison, opts);
   expect(renderStateChart(comparison)).toContain(`>${money(comparison.finding.leadMonthly)} more</span>`);
   expect(cmpHtml).toContain("places-compare-gap");
-  expect(cmpHtml).toContain("$4,052/mo in Texas vs. $2,922/mo in Colorado.");
+  const amounts = comparison.shown.map(s => money(perMonth(s.points[60].netIncome)) + "/mo in " + s.name);
+  for (const amount of amounts) expect(cmpHtml).toContain(amount);
   expect(cmpHtml).toContain("Texas has an adult health-coverage gap ($5k–$26k), while Colorado covers adults on Medicaid to $37k.");
-  expect(cmpHtml).toContain("participating providers cannot bill where rules bar balance-billing");
-  expect(cmpHtml.match(/bar balance-billing/g)).toHaveLength(2);
-  // Single-state CO Quick summary surfaces the modeled child care copay caveat upfront.
-  const coSingleHtml = renderStoryMain(story(["CO"]), opts);
-  expect(coSingleHtml).toContain("(after $1,662/mo modeled child care, though the copay may be less)");
+  expect(cmpHtml).not.toMatch(/balance-billing|copay may be less/);
   // National H1 drops the double-meaning * and places * only on NC* and WV*, plus * legend in #raise key.
   const countryHtml = renderStoryMain(country, opts);
   expect(countryHtml).toContain("All programs combined at $60,000/yr");
-  expect(countryHtml).toContain("42 of 49 comparable places");
-  expect(renderStoryMain(story([], "single-2", undefined, "childcare"), opts)).toContain("In 45 of 49 places, child care help ends in a sharp drop as pay rises.");
+  expect(countryHtml).toContain(`${country.nationalCounts.biggestDropFromCare} of 49 comparable places`);
+  const care = story([], "single-2", undefined, "childcare");
+  expect(renderStoryMain(care, opts)).toContain(`In ${care.nationalCounts.stopsAllAtOnce} of 49 places, child care help ends in a sharp drop as pay rises.`);
   for (const code of ["NC", "WV"]) expect(countryHtml).toContain(`data-code="${code}*"`);
   expect(countryHtml).toContain("* Entry limit only (NC, WV)");
   expect(countryHtml).toContain("of 49 at continuing limits");
@@ -281,7 +309,7 @@ it("shows adult Medicaid and BHP limits separately and scopes health and SNAP no
   for (const benefit of ["all", "childcare"] as const) {
     for (const codes of [[], ["CO"], ["CO", "VA"]]) {
       const html = renderStoryMain(story(codes, "single-2", undefined, benefit), opts);
-      expect(html.split("What to know")[1].split("</section>")[0]).toMatch(/PolicyEngine counts.*balance-billing/);
+      expect(html.split("What to know")[1].split("</section>")[0]).toContain(bmT("places.careModel"));
       if (benefit === "childcare" && codes.length) {
         expect(html).toContain("the subsidy pays each month");
         expect(html).not.toContain("Each number shows the last yearly pay");

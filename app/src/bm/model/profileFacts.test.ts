@@ -9,6 +9,21 @@ const profile = (code: string, familyId = "single-2") => buildStateProfileViewMo
   empirical: stateEmpiricalFor(code), rulesMeta,
 });
 
+it("distinguishes capped tuition, a modeled gap and no help in the family budget", () => {
+  for (const [code, key] of [["CO", "careCappedNote"], ["DC", "careCappedNoteDc"], ["TX", "careCapNote"]]) {
+    const curve = evaluatedStateCurve(code, "single-2");
+    const capped = code !== "TX";
+    const points = curve.points.map(p => ({ ...p, childcareBill: capped ? 12000 : 24000,
+      balanceBillingSaved: capped ? 12000 : undefined, programs: { ...p.programs, childcare: 10800 } }));
+    const vm = buildStateProfileViewModel({ curve: { ...curve, points }, familyId: "single-2", monthlyRent: 1800, rulesMeta });
+    expect(vm.hasCareCapGap).toBe(!capped);
+    expect(vm.careNote?.key).toBe("places." + key);
+    expect(vm.questions[0].notes).toContainEqual(vm.careNote);
+    expect(vm.careNote?.fallback).toContain(capped ? "full market rate" : "may charge families the difference");
+    expect(profile(code, "single-2-nosub").careNote).toBeNull();
+  }
+});
+
 it("uses the 2026 guideline and family-earnings road for each household, including dual earners and Alaska/Hawaii", () => {
   for (const [code, exact] of [["AK", 34150], ["HI", 31420], ["CO", 27320]] as const) {
     const vm = profile(code);

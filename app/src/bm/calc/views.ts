@@ -301,29 +301,37 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
     return Math.abs(cashD) >= 100 && Math.abs(foodD) >= 100 && Math.sign(cashD) !== Math.sign(foodD);
   });
   const subsidized = facts.meta.ccdfMode !== "off";
-  const capped = columns.some(c => c.snapshot.careBillCapped);
-  const careBillNote = capped ? t("receipt.rows.childcareBillCapped") : facts.provenance.childcare.tag === "entered"
+  const capped = columns.some(c => c.snapshot.careCapMode === "capped");
+  const careBillNote = capped ? t(facts.state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped")
+    : facts.provenance.childcare.tag === "entered"
     ? t(subsidized ? "receipt.rows.childcareBillEntered" : "receipt.rows.childcareBillEnteredPlain")
     : t(subsidized ? "receipt.rows.childcareBillEstimate" : "receipt.rows.childcareBillEstimatePlain");
-  const paid = receipts.filter(r => r.medicalOopAssumption !== "none");
-  const adultOnly = paid.every(r => r.medicalOopAssumption === "marketplace_adult_only");
-  const employer = paid.every(r => r.medicalOopAssumption === "employer_plan");
-  const mixedPlans = !employer && paid.some(r => r.medicalOopAssumption === "employer_plan");
-  const medicalNote = !print && paid.length
-    ? t(mixedPlans ? "receipt.rows.medicalOopMixed" : facts.meta.hasEmployerCoverage
-      ? employer ? "receipt.rows.medicalOopEmployer" : "receipt.rows.medicalOopMarketplace"
-      : adultOnly ? "receipt.rows.medicalOopAdultMarketplaceNoJobPlan" : "receipt.rows.medicalOopNoJobPlan")
-    : "";
+  const medicalNote = () => {
+    const paid = columns.filter(c => c.snapshot.receipt.medicalOopAssumption !== "none");
+    if (!paid.length) return "";
+    const jobs = paid.filter(c => c.snapshot.receipt.medicalOopAssumption === "employer_plan");
+    if (jobs.length) {
+      // The submitted schedule keeps its own quote when the comparison changes.
+      const notes = jobs.map(c => t(c.snapshot.jobPlan === "quote" ? "receipt.rows.medicalOopEmployerQuoted" : "receipt.rows.medicalOopEmployer"));
+      const job = notes.every(n => n === notes[0]) ? notes[0] : jobs.map((c, i) => `${c.label}: ${notes[i]}`).join(" ");
+      return jobs.length === paid.length ? job : job + " " + t("receipt.rows.medicalOopMarketplace");
+    }
+    if (facts.meta.hasEmployerCoverage) return t("receipt.rows.medicalOopMarketplace");
+    const adultOnly = paid.every(c => c.snapshot.receipt.medicalOopAssumption === "marketplace_adult_only");
+    return t(adultOnly ? "receipt.rows.medicalOopAdultMarketplaceNoJobPlan" : "receipt.rows.medicalOopNoJobPlan");
+  };
   const rows = each(now.receipt.lines, (line, i) => {
     if (line.isAnnualRefund) return "";
     const amounts = receipts.map(r => r.lines[i].monthly);
     const editCare = !print && line.id === "childcareBill" && !!facts.levers.care;
     if (line.onlyWhenPresent && !amounts.some(Boolean) && !editCare) return "";
-    const action = !print && line.id === "medicalOOP" && !facts.meta.hasEmployerCoverage && amounts.some(Boolean)
-      ? `<button type="button" class="bm-button bm-button--text calc-update-plan" id="update-plan">${esc(t("levers.updatePlan"))}</button>`
+    const editPlan = !print && line.id === "medicalOOP" &&
+      (facts.meta.hasEmployerCoverage ? facts.meta.source === "live" : amounts.some(Boolean));
+    const action = editPlan
+      ? `<button type="button" class="bm-button bm-button--text calc-update-plan" id="update-plan">${esc(t(facts.meta.hasEmployerCoverage ? "levers.editPlan" : "levers.updatePlan"))}</button>`
       : editCare ? `<button type="button" class="bm-button bm-button--text calc-update-plan" id="edit-care">${esc(t("levers.editCare"))}</button>` : "";
     const note = line.id === "snap" && snapJumpedOnCareDrop ? t("receipt.snapJumpNote")
-      : line.id === "medicalOOP" && !print ? medicalNote
+      : line.id === "medicalOOP" && !print ? medicalNote()
       : line.id === "childcareBill" && !print ? amounts.some(Boolean) ? careBillNote : ""
       : (line.noteKey ? t(line.noteKey) : "");
     return row(receiptLabel(line, facts, t), amounts, note, "", "", action);
@@ -348,13 +356,7 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
       detail = disclosure(print ? "handout-tax-breakdown" : "tax-breakdown", title, table(title, subRows, false));
     }
   }
-  const hasCareCapGap = !print && !capped && facts.meta.ccdfMode !== "off" && columns.some(({ snapshot }) => {
-    const bill = Math.abs(snapshot.receipt.lines.find(l => l.id === "childcareBill")?.monthly ?? 0);
-    const care = snapshot.receipt.lines.find(l => l.id === "childcare")?.monthly ?? 0;
-    const pay = (snapshot.receipt.lines.find(l => l.id === "pay")?.monthly ?? 0) +
-      (snapshot.receipt.lines.find(l => l.id === "spousePay")?.monthly ?? 0);
-    return bill > 0 && care > 0 && pay > 0 && (bill - care) > pay * 0.1;
-  });
+  const hasCareCapGap = !print && subsidized && columns.some(c => c.snapshot.careCapMode === "gap");
   const ccdfRuleNote = !print && facts.meta.ccdfMode !== "off" && !facts.ccdfModelGap
     ? footnote(esc(t(facts.meta.ccdfMode === "continuing" ? "receipt.ccdfContinuingNote" : "receipt.ccdfNewNote"))) : "";
   const ccdfCapNote = hasCareCapGap ? footnote(esc(t("receipt.ccdfCapGapNote"))) : "";
@@ -583,15 +585,19 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
   const amount = (id: string, key: string, value: number) =>
     `<div><dt>${esc(t("levers." + key))}</dt><dd id="${id}">${esc(money(value))}</dd></div>`;
   const plan = options.employerCoverage ?? hasEmployerCoverage;
-  const { offer, employerPlanMonthly } = facts.levers;
+  const { offer, employerPlanMonthly, planEstimateMonthly } = facts.levers;
   const quote = options.planCost ?? String(employerPlanMonthly ?? "");
+  const keepCoverage = offer && !offer.affordable && offer.usedMarketplaceBecauseUnaffordable;
   const planNote = !offer?.tier || pending ? t("setup.more.planCostHint")
-    : t(offer.affordable ? "levers.affordable" : offer.usedMarketplaceBecauseUnaffordable
+    : t(offer.affordable ? "levers.affordable" : keepCoverage
       ? "levers.keepCoverage" : "levers.cheaperPlan", {
       cost: employerPlanMonthly != null ? quotedPrice(employerPlanMonthly) : money(offer.annualContribution / 12),
       rate: (offer.affordabilityRate * 100).toFixed(2) + "%",
       price: offer.isUserQuote ? "quote" : "estimate",
+      ...(keepCoverage && { threshold: money(offer.affordabilityThresholdAnnual) }),
     });
+  const showQuote = plan && facts.meta.source === "live";
+  const familyNote = offer && (married || facts.stopScreen.hasChildren);
   const sampleSpousePay = facts.now.receipt.lines.find(line => line.id === "spousePay")?.annual ?? 0;
   const offline = !pending && facts.meta.source === "archetype" && (married || plan);
   const sampleNote = married ? t("levers.offlineSpouse", { amount: money(sampleSpousePay) }) : t("levers.offline");
@@ -607,9 +613,10 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
     </div>
     <div class="calc-lever-body">
       <label class="bm-choice"><input class="bm-choice__input" type="checkbox" id="lever-coverage" name="hasEmployerCoverage"${when(plan, " checked")}>${esc(t(married ? "levers.eitherPlan" : "levers.plan"))}</label>
-      ${when(plan && facts.meta.source === "live", `<label class="bm-field">${esc(t("setup.more.planCost"))}
-        <input class="bm-field__input" id="lever-plan-cost" inputmode="decimal" value="${esc(quote)}" aria-describedby="lever-plan-note"></label>
-        <p class="bm-caption" id="lever-plan-note">${esc(planNote)}</p>`)}
+      ${when(showQuote, `<label class="bm-field">${esc(t("setup.more.planCost"))}
+        <input class="bm-field__input" id="lever-plan-cost" inputmode="decimal" placeholder="${planEstimateMonthly}" value="${esc(quote)}" aria-describedby="lever-plan-note"></label>`)}
+      <div class="calc-lever-body" id="lever-results">
+      ${when(showQuote, `<p class="bm-caption" id="lever-plan-note">${esc(planNote)}${when(familyNote, "<br>" + esc(t("levers.familyQuotes")))}</p>`)}
       ${care ? `<details class="calc-care" id="lever-care-details">
         <summary>${esc(t("levers.careSummary", { amount: money(care.amount) }))}</summary>
         <label class="bm-field">${esc(t(care.subsidized ? "setup.childcareBillSubsidizedLabel" : "setup.childcareBillLabel"))}
@@ -634,7 +641,7 @@ function renderLevers(facts: VerdictFacts, t: BmTranslator, options: LeverOption
         ${button("lever-reset", t(helper ? "levers.resetHelper" : "levers.reset"))}
       </div>
       ${suggestions}
-    </div></aside>`;
+    </div></div></aside>`;
 }
 
 function renderGuide(facts: VerdictFacts, reports: string, programs: string, t: BmTranslator) {

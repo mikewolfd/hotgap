@@ -4,7 +4,7 @@ import {
 import { bmT, locale, withLang } from "../../lib/copy.js";
 import { money, payInUnit, shortList } from "../../lib/format.js";
 import { countyWords, localProgramName, stateName } from "../../lib/names.js";
-import { renderMessage, type BmTranslator, type CalcSurface, type ProvenanceEntry, type SetupProvenance,
+import { basicHealthPlanName, estimatedPlanMonthly, renderMessage, type BmTranslator, type CalcSurface, type ProvenanceEntry, type SetupProvenance,
   type SetupState, type SetupValidationError } from "../model/index.js";
 import { each, esc, when } from "../shared/html.js";
 import { statusLabel } from "./scenarios.js";
@@ -63,8 +63,18 @@ export function hasBasis(
   return key !== "childcare" || estimatedCare(s, defaults) !== null;
 }
 
+function basisChip(tag: ProvenanceEntry["tag"], label: string) {
+  return `<span class="bm-chip ${tag === "entered" ? "bm-chip--entered" : "bm-chip--estimate"}">${esc(label)}</span>`;
+}
+
 export function renderBasis({ tag, basis }: ProvenanceEntry, t = bmT, text = ""): string {
-  return `<span class="bm-chip ${tag === "entered" ? "bm-chip--entered" : "bm-chip--estimate"}">${esc(t("provenance." + tag))}</span> ${esc(basis ? renderMessage(basis, t) : text)}`;
+  return `${basisChip(tag, t("provenance." + tag))} ${esc(basis ? renderMessage(basis, t) : text)}`;
+}
+
+export function renderPlanBasis(s: SetupState, t = bmT): string {
+  return s.employerPlanMonthly === null
+    ? `${basisChip("estimate", t("provenance.estimate"))} ${esc(t("setup.more.planEstimate", { amount: money(estimatedPlanMonthly(s)) }))}`
+    : `${basisChip("entered", t("setup.more.planEntered"))} ${esc(t("setup.more.planEnteredHint"))}`;
 }
 
 export function renderSetupSection(opts: RenderSetupOptions): string {
@@ -85,8 +95,9 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     attrs = 'inputmode="numeric"', index?: number) => {
     const errorKey = key === "spousePayAmount" ? "spouseAnnualEarnings" : key;
     const error = key === "zip" ? placeError : fieldError(errorKey, id, index);
+    const description = error.attrs || when(key === "employerPlanMonthly", ' aria-describedby="basis-plan"');
     return `<label class="bm-field">${esc(title)}
-      <input class="bm-field__input" id="setup-${id}" name="${key}" ${attrs} value="${esc(Number.isNaN(value) ? "" : value ?? "")}"${error.attrs}>
+      <input class="bm-field__input" id="setup-${id}" name="${key}" ${attrs} value="${esc(Number.isNaN(value) ? "" : value ?? "")}"${description}>
       ${key === "zip" ? "" : error.html}</label>`;
   };
   const select = (id: string, key: keyof SetupState, title: string, options: readonly Option[]) => {
@@ -162,10 +173,15 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     + basis("hours") + when(hourly, caption(copy(helper ? "heavyHoursHintHelper" : "heavyHoursHint"))) : "") + spousePayBlock
     + check("employer-coverage", "hasEmployerCoverage", t(s.married ? "levers.eitherPlan" : "levers.plan"))
     + when(s.hasEmployerCoverage, input("employer-plan-cost", "employerPlanMonthly", copy("more.planCost"),
-      s.employerPlanMonthly, decimal) + caption(copy("more.planCostHint"))));
+      s.employerPlanMonthly, `${decimal} placeholder="${estimatedPlanMonthly(s)}"`)
+      + `<p class="bm-caption" id="basis-plan" aria-live="polite">${renderPlanBasis(s, t)}</p>`));
   const local = (key: string, program: string) => s.state
     ? t("setup." + key, { name: localProgramName(s.state, program, lang) })
     : copy(key + "Generic");
+  const bhp = basicHealthPlanName(s.state, t);
+  const health = bhp
+    ? t("setup.helpMedicaidWithBhp", { medicaid: localProgramName(s.state, "medicaid", lang), bhp })
+    : local("helpMedicaid", "medicaid");
   const helpError = fieldError("confirmedCurrentHelp", "help");
   const helpTitleKey = helper ? "q5TitleHelper" : "q5Title";
   const careHint = s.state && ccdfContinuingSupport(s.state).status === "entry_only_model_gap"
@@ -175,7 +191,7 @@ export function renderSetupSection(opts: RenderSetupOptions): string {
     + `<div class="bm-row calc-setup__checks" role="group" aria-label="${esc(copy(helpTitleKey))}"${helpError.attrs}>` +
     check("gets-snap", "getsSnap", local("helpSnap", "snap")) +
     check("gets-childcare", "getsChildcareSubsidy", local("helpChildcare", "childcare")) +
-    check("gets-medicaid", "getsMedicaid", local("helpMedicaid", "medicaid")) +
+    check("gets-medicaid", "getsMedicaid", health) +
     check("gets-wic", "getsWic", copy("helpWic")) + check("gets-housing", "getsHousing", copy("helpHousing")) +
     check("gets-tanf", "getsTanf", local("helpTanf", "tanf")) + "</div>" + caption(careHint) + helpError.html, true);
   const showCare = s.getsChildcareSubsidy || s.paysForCare || s.childAges.some(age => age === null || age < 13);

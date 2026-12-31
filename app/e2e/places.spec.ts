@@ -4,7 +4,11 @@ import { test, expect, visit, noOverflow, checkLabels, download, downloadCsv, pr
 test("the cartogram has 51 keyboard destinations, four examples and an alphabetical phone grid", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await visit(page, "/places");
-  await expect(page.locator("h1")).toHaveText("All programs combined at $60,000/yr · $2,166 to $4,779 a month before rent");
+  const totals = await page.locator("#map button[data-state]").evaluateAll(tiles =>
+    tiles.map(tile => Number(tile.getAttribute("aria-label")!.match(/\$([\d,]+) a month/)![1].replaceAll(",", ""))));
+  expect(totals).toHaveLength(51);
+  const low = Math.min(...totals).toLocaleString("en-US"), high = Math.max(...totals).toLocaleString("en-US");
+  await expect(page.locator("h1")).toHaveText(`All programs combined at $60,000/yr · $${low} to $${high} a month before rent`);
   await expect(page.locator("#map [data-state=AL]")).toHaveAccessibleName("Alabama, $2,596 a month before rent at $60,000 a year");
   await expect(page.locator("#raise h2")).toContainText("All programs combined");
   await expect(page.locator(".places-finding")).toContainText("before rent");
@@ -12,7 +16,9 @@ test("the cartogram has 51 keyboard destinations, four examples and an alphabeti
   await expect(page.getByRole("button", { name: "All programs", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(new URL(page.url()).searchParams.has("benefit")).toBe(false);
   await page.getByRole("button", { name: "Child care", exact: true }).click();
-  await expect(page.locator("h1")).toContainText("In 45 of 49 places");
+  const stops = await page.locator('#map button[data-state]:not([aria-label*="*"])').evaluateAll(tiles =>
+    tiles.filter(tile => /then stops|drops sharply/.test(tile.getAttribute("aria-label")!)).length);
+  await expect(page.locator("h1")).toContainText(`In ${stops} of 49 places`);
   const tiles = page.locator(".bm-map__tile");
   await expect(tiles).toHaveCount(51);
   expect(await page.locator("#map").evaluate(map => getComputedStyle(map).gridTemplateColumns.split(" ").length)).toBe(12);
@@ -96,6 +102,8 @@ test("seven sourced questions print with the profile and distinguish uncollected
   await visit(page, profile);
   const cards = page.locator(".bm-profile-grid .bm-profile-card");
   await expect(cards).toHaveCount(7);
+  await expect(cards.first()).toContainText("We count only the state copay while help lasts. If help ends, the family pays the full market rate.");
+  await expect(page.locator("main")).not.toContainText(/balance-billing|mostly above the provider cap/);
   await expect(page.locator(".bm-profile-grid .bm-chip:is(.bm-chip--known, .bm-chip--partial)")).toHaveCount(0);
   for (const [i, card] of (await cards.all()).entries()) {
     const footer = card.locator("footer.bm-card__footnote");
@@ -113,6 +121,8 @@ test("seven sourced questions print with the profile and distinguish uncollected
   await expect(cards.nth(4)).toContainText("Waitlist funding costs");
   await expect(page.locator("main")).not.toContainText(/20,099|14,517|\$117(,000,000| million)/);
   await visit(page, "/places?state=DC&family=single-3&view=profile");
+  await expect(cards.first()).toContainText("We count only the District copay while help lasts.");
+  await expect(page.locator("main")).not.toContainText(/balance-billing|this model charges any gap/i);
   await expect(cards.nth(5)).toContainText(/Sample too small.*Small sample/s);
   await expect(cards.nth(5).locator(".bm-profile-card__figure")).toHaveCount(0);
   for (const [state, amount] of [["AK", "$41,250"], ["HI", "$37,950"]]) {
@@ -341,7 +351,9 @@ test("all six maps show a complete first row at 375×667 and the family menu inc
     await expect(page.locator(".places-finding")).not.toContainText(/1 adult, 2 children|NC\*|WV\*/);
     await noOverflow(page);
     if (benefit === "all" || benefit === "childcare") {
-      await expect(page.locator(".places-columns")).toContainText("PolicyEngine counts any difference");
+      await expect(page.locator(".places-columns")).toContainText("In 11 places, including DC, participating child care providers can't charge above the payment cap.");
+      await expect(page.locator(".places-columns")).toContainText("In the other 40 states, we include any difference between the local market rate and the state's payment cap.");
+      await expect(page.locator("main")).not.toContainText(/balance-billing|this model charges any gap/i);
     }
     if (benefit === "childcare") {
       const cutoffs = await page.locator("#map button").evaluateAll(tiles => tiles.map(tile => {

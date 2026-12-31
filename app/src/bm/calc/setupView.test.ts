@@ -61,6 +61,34 @@ it("names current help in all 51 jurisdictions, including draft Spanish, and fal
   expect(render(co, { t, locale: "es-US" })).toContain(t("setup.helpSnap", { name: localProgramName("CO", "snap", "es-US") }));
 });
 
+it("names both health programs on the checkbox only where a Basic Health Program exists", async () => {
+  const es = bind((await loadCatalog("es-US")).bm);
+  const names = {
+    DC: ["DC Medicaid", "Healthy DC Plan"], MN: ["Medical Assistance", "MinnesotaCare"],
+    NY: ["New York Medicaid", "Essential Plan"], OR: ["Oregon Health Plan", "OHP Bridge"],
+  };
+  for (const state of ["", ...STATE_CODES]) {
+    const s = state ? setupFromFlags({ state }) : emptySetup();
+    const pair = names[state as keyof typeof names];
+    const label = (html: string) => html.match(/id="setup-gets-medicaid"[^>]*>([^<]+)<\/label>/)![1];
+    const english = pair?.join(" or ") ?? (state ? localProgramName(state, "medicaid") : "Medicaid");
+    const spanish = pair?.join(" o ") ?? (state ? localProgramName(state, "medicaid", "es-US") : "Medicaid");
+    expect(label(render(s)), state).toBe(`Health coverage (${english})`);
+    expect(label(render(s, { t: es, locale: "es-US" })), state).toBe(`Cobertura médica (${spanish})`);
+  }
+});
+
+it("shows the national price for everyone in the household until a quote is entered, including zero", () => {
+  for (const [married, children, estimate] of [[false, 0, 149], [false, 1, 392], [true, 0, 392],
+    [false, 2, 601], [true, 1, 601]] as const) {
+    const s = withChildCount({ ...emptySetup(), married, hasEmployerCoverage: true }, children);
+    const html = render(s);
+    expect(html).toMatch(new RegExp(`id="setup-employer-plan-cost"[^>]*placeholder="${estimate}"[^>]*value=""`));
+    expect(html).toContain(`Our estimate</span> The national average for a household this size is $${estimate}/mo`);
+    expect(render({ ...s, employerPlanMonthly: 0 })).toMatch(/id="basis-plan"[^>]*><span class="bm-chip bm-chip--entered">Your number/);
+  }
+});
+
 it("distinguishes estimated rent, care and hours from an explicitly entered zero", () => {
   const s = setupFromFlags({ zip: "80903", kids: "0,7", pay: "18.27" });
   const d = stateDefaults("CO");

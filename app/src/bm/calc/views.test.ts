@@ -40,8 +40,8 @@ function example(flags: HouseholdFlags = {}, opts: Partial<BuildVerdictFactsInpu
   return { facts, setup, evaluation };
 }
 
-it("explains the capped provider bill and restores private tuition when the offline family declines help", () => {
-  const { setup, evaluation } = example({ pay: "40000", unit: "year" });
+it.each(["CO", "DC"])("explains the capped provider bill in %s and restores private tuition without help", state => {
+  const { setup, evaluation } = example({ state, pay: "40000", unit: "year" });
   const points = evaluation.curve.points.map(p => ({
     ...p, childcareBill: 13200, balanceBillingSaved: 10800, programs: { ...p.programs, childcare: 12000 },
   }));
@@ -51,10 +51,24 @@ it("explains the capped provider bill and restores private tuition when the offl
       curve: { ...evaluation.curve, points } },
   });
   const on = facts(true), off = facts(false);
-  expect(renderMoneyTable(on)).toContain(bmT("receipt.rows.childcareBillCapped"));
-  expect(renderMoneyTable(off)).not.toContain(bmT("receipt.rows.childcareBillCapped"));
+  const cap = bmT(state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped");
+  expect(renderMoneyTable(on)).toContain(cap);
+  expect(renderMoneyTable(on)).not.toContain(bmT("receipt.ccdfCapGapNote"));
+  expect(renderMoneyTable(off)).not.toContain(cap);
   expect(off.now.receipt.lines.find(l => l.id === "childcareBill")!.annual).toBe(-24000);
   expect(on.now.receipt.netIncomeAnnual - off.now.receipt.netIncomeAnnual).toBe(22800);
+});
+
+it("shows the above-cap note only for a subsidized bill in a state that allows the charge", () => {
+  for (const state of ["CO", "DC", "TX"]) {
+    const { setup, evaluation } = example({ state, pay: "40000", unit: "year" });
+    const points = evaluation.curve.points.map(p => ({ ...p, childcareBill: 24000, balanceBillingSaved: undefined,
+      programs: { ...p.programs, childcare: 10800 } }));
+    const facts = buildVerdictFacts({ setup, surface: "citizen", t: bmT,
+      evaluation: { ...evaluation, answers: { ...evaluation.answers, monthlyChildcare: null }, curve: { ...evaluation.curve, points } } });
+    expect(renderMoneyTable(facts).includes(bmT("receipt.ccdfCapGapNote")), state).toBe(state === "TX");
+    expect(renderVerdictBand(facts).includes("above the state cap"), state).toBe(state === "TX");
+  }
 });
 
 const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -433,20 +447,21 @@ it("keeps both sharing decisions explicit, handles failure types and escapes unt
   check(renderErrorState("bad_input", { detail: "Verify eligibility in the portal" }));
 });
 
-it("uses only shipped classes and clean copy in all 51 states, disclosures, labels and printouts", async () => {
+it.each(STATE_CODES)("uses only shipped classes and clean copy in %s disclosures, labels and printouts", state => {
+  const today = renderCalculatorMain(example({ state }).facts);
+  const visible = firstAnswer(today);
+  expect(visible.split(/\s+/).length, state + " " + visible).toBeLessThanOrEqual(120);
+  expect(today).toContain("Help you may qualify for");
+  if (state === "NC" || state === "WV") expect(visible).toContain("entry limit");
+  const { setup, facts } = example({ state }, { surface: "helper", pick: { kind: "pay", amount: 20.27 } });
+  check(renderCalculatorMain(facts) + renderHandout(facts, setup) + renderCompareStrip(facts));
+  check(renderSetupSection({ setup, provenance: facts.provenance, stateOptions: [] }));
+  const anon: VerdictFacts = { ...facts, handout: { ...facts.handout, anonymous: true } };
+  check(renderHandout(anon, setup));
+});
+
+it("uses the Spanish catalog in the calculator, handout and chart", async () => {
   const es = bind((await loadCatalog("es-US")).bm);
-  for (const state of STATE_CODES) {
-    const today = renderCalculatorMain(example({ state }).facts);
-    const visible = firstAnswer(today);
-    expect(visible.split(/\s+/).length, state + " " + visible).toBeLessThanOrEqual(120);
-    expect(today).toContain("Help you may qualify for");
-    if (state === "NC" || state === "WV") expect(visible).toContain("entry limit");
-    const { setup, facts } = example({ state }, { surface: "helper", pick: { kind: "pay", amount: 20.27 } });
-    check(renderCalculatorMain(facts) + renderHandout(facts, setup) + renderCompareStrip(facts));
-    check(renderSetupSection({ setup, provenance: facts.provenance, stateOptions: [] }));
-    const anon: VerdictFacts = { ...facts, handout: { ...facts.handout, anonymous: true } };
-    check(renderHandout(anon, setup));
-  }
   const { facts, setup } = example({ state: "CA" }, { t: es, locale: "es-US", pick: { kind: "heavy" } });
   const translated = renderCalculatorMain(facts, es);
   expect(translated).toContain(es("share.copyBlank"));

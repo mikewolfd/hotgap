@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { point } from "../../core/src/testing.js";
 import { analyzeCurve, evaluateCurve, type HouseholdEvaluation, type CurvePoint } from "@hotgap/core";
-import { test, expect, visit, citizen, noOverflow, assertZeroForbiddenCopy, assertZeroPlacesLinks } from "./support.js";
+import { test, expect, visit, citizen, noOverflow, assertTargets44px, assertZeroForbiddenCopy, assertZeroPlacesLinks } from "./support.js";
 
 // Recompute this household's paycheck and refund from the two surrounding API samples.
 function expectedHeadline({ source, answers, curve }: HouseholdEvaluation) {
@@ -61,6 +61,42 @@ test("five blank question cards, validation focus, local names and a phone-sized
   expect((await page.locator("#result-top").innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(120);
   await expect(page.locator("#programs h2")).toHaveText("Where each program ends");
   await expect(page.locator("#programs .bm-programs__bar").first()).toBeVisible();
+  await assertZeroForbiddenCopy(page);
+});
+
+test("setup names both health programs and updates the national price without entering a quote", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await visit(page, "/");
+  const health = page.locator("#setup-gets-medicaid"), state = page.locator("#setup-state");
+  await expect(health).toHaveAccessibleName("Health coverage (Medicaid)");
+  await state.selectOption("DC");
+  await expect(health).toHaveAccessibleName("Health coverage (DC Medicaid or Healthy DC Plan)");
+  await state.selectOption("NY");
+  await expect(health).toHaveAccessibleName("Health coverage (New York Medicaid or Essential Plan)");
+  await page.locator("#setup-employer-coverage").check();
+  const cost = page.locator("#setup-employer-plan-cost"), basis = page.locator("#basis-plan");
+  const estimate = async (price: string) => {
+    await expect(cost).toHaveValue("");
+    await expect(cost).toHaveAttribute("placeholder", price);
+    await expect(basis.locator(".bm-chip--estimate")).toHaveText("Our estimate");
+    await expect(basis).toContainText("$" + price + "/mo");
+  };
+  await estimate("149");
+  await page.locator("#setup-married").selectOption("true");
+  await estimate("392");
+  await page.locator("#setup-kids-count").selectOption("1");
+  await estimate("601");
+  await cost.fill("0");
+  await expect(cost).toBeFocused();
+  await expect(basis.locator(".bm-chip--entered")).toHaveText("Your number");
+  await page.locator("#setup-married").selectOption("false");
+  await expect(cost).toHaveValue("0");
+  await cost.clear();
+  await estimate("392");
+  await page.locator("#setup-kids-count").selectOption("2");
+  await estimate("601");
+  await noOverflow(page);
+  await assertTargets44px(page);
   await assertZeroForbiddenCopy(page);
 });
 
@@ -491,8 +527,32 @@ test("job plan quotes and both switch directions use the original curve without 
   await expect(page.locator("#result-top")).toContainText("With a job health plan offer.");
   await expect(page.locator("#compare-custom")).toHaveAttribute("aria-pressed", "true");
   await expect(cash).toHaveText(original);
-  await expect(note).toContainText("9.96%");
-  await quote.pressSequentially("150.25");
+  await expect(quote).toHaveAttribute("placeholder", "601");
+  await expect(quote).toHaveAttribute("aria-describedby", "lever-plan-note");
+  await expect(note).toContainText("Estimated cost of $601/mo exceeds 9.96% of household income below $72,450/yr.");
+  await expect(note).toContainText("Federal rules test employee-only and family coverage separately. Ask HR for both quotes.");
+  const editPlan = page.locator("#money #update-plan");
+  await expect(editPlan).toHaveText("Edit job plan");
+  await editPlan.click();
+  await expect(quote).toBeFocused();
+  // Observe the result in the input event itself, before any timer or request can finish.
+  await quote.evaluate((field: HTMLInputElement) => {
+    field.dataset.focused = "yes";
+    field.addEventListener("blur", () => { field.dataset.focused = "no"; }, { once: true });
+    document.addEventListener("input", function record(event) {
+      if (event.target !== field || field.value !== "150") return;
+      field.dataset.immediate = document.querySelector("#lever-plan-note")!.textContent!;
+      document.removeEventListener("input", record);
+    });
+  });
+  await quote.pressSequentially("150", { delay: 0 });
+  await expect(quote).toBeFocused();
+  await expect(quote).toHaveAttribute("data-focused", "yes");
+  await expect(quote).toHaveAttribute("data-immediate", /Quoted cost of \$150\/mo.*We use the job plan/);
+  expect(await quote.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([3, 3]);
+  await expect(page.locator("#money")).toContainText("Quoted job health plan premium.");
+  expect(requests).toBe(1);
+  await quote.pressSequentially(".25", { delay: 0 });
   await expect(quote).toHaveValue("150.25");
   await expect(note).toContainText("$150.25/mo");
   await expect(note).toContainText("We use the job plan.");
@@ -500,6 +560,9 @@ test("job plan quotes and both switch directions use the original curve without 
   await expect(page).toHaveURL(/compare-plan-cost=150.25/);
   await noOverflow(page);
   await quote.fill("601");
+  await expect(note).toContainText("Quoted cost of $601/mo exceeds 9.96% of household income below $72,410/yr.");
+  await expect(note).toContainText("Marketplace or Basic Health Program help may still be available");
+  await expect(page.locator("#money")).not.toContainText("Quoted job health plan premium.");
   const pay = page.locator("#other-pay");
   await pay.fill("72409");
   await pay.press("Enter");
@@ -526,12 +589,18 @@ test("job plan quotes and both switch directions use the original curve without 
   await setupQuote.fill("150");
   await page.locator("#setup-submit").click();
   await expect(quote).toHaveValue("150");
+  await expect(page.locator("#money")).toContainText("Quoted job health plan premium.");
   await expect(cash).not.toHaveText(original);
   await expect(page).toHaveURL(/employer-plan-cost=150/);
+  await toggle.uncheck();
+  await expect(page.locator("#money")).toContainText("Quoted job health plan premium.");
+  await expect(page.locator("#money")).not.toContainText("Estimated job health plan premium.");
+  await expect(page.locator("#money")).toContainText("Estimated Marketplace premium");
   expect(requests).toBe(1);
 
   await visit(page, link + "&employer-coverage=1&employer-plan-cost=0");
   await expect(quote).toHaveValue("0");
+  await expect(page.locator("#money #update-plan")).toHaveText("Edit job plan");
   await expect(cash).not.toHaveText(original);
   await toggle.uncheck();
   await expect(cash).toHaveText(original);

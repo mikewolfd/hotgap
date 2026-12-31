@@ -1,11 +1,19 @@
 import {
-  axisSpec, childcareMonthlyFor, countyName, DEFAULT_HOURS, fromAnnual, PAY_UNITS, rawAnswersFromFlags,
+  axisSpec, childcareMonthlyFor, countyName, DEFAULT_HOURS, ESI_EMPLOYEE_CONTRIBUTION, fromAnnual, PAY_UNITS, rawAnswersFromFlags,
   spouseAnnualFrom, stateDefaults, stateDefaultsProvenance, validateAnswers, zipToCounty, zipToState,
 } from "@hotgap/core";
-import type { HouseholdAnswers, HouseholdFlags, ImmigrationStatus, PayUnit, StateDefaults } from "@hotgap/core";
+import type { EsiTier, HouseholdAnswers, HouseholdFlags, ImmigrationStatus, PayUnit, StateDefaults } from "@hotgap/core";
 import type { BmMessage } from "./index.js";
 
 export { spouseAnnualFrom };
+
+/** Before evaluation, price the whole household. Afterward use the tier core
+ * selected for the people who still need coverage at this pay. */
+export function estimatedPlanMonthly({ married, childCount }: Pick<SetupState, "married" | "childCount">, tier?: EsiTier | null) {
+  const others = Number(married) + childCount;
+  const plan = tier ?? (others === 0 ? "single" : others === 1 ? "plusOne" : "family");
+  return Math.round(ESI_EMPLOYEE_CONTRIBUTION[plan] / 12);
+}
 
 export type ProvenanceTag = "entered" | "estimate";
 

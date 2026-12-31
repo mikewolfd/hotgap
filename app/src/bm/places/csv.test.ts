@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { loadSummary, STATE_CODES } from "@hotgap/core";
 import { buildStoryViewModel, evaluatedStateCurve, perMonth, type PlacesBenefit } from "../model/index.js";
 import { CSV_HEADER, csvField, isoLocalDay, storyCountryCsv, storyCsvFilename, storyStateCsv, sweepCsvFilename, sweepCsvFor, sweepRows } from "./csv.js";
+import { careFixture } from "./careFixtures.js";
 
 const summary = loadSummary();
 const familyId = "single-2";
@@ -52,6 +53,16 @@ it("stamps all 51 country rows and exports the plotted raise, including the comm
     expect(row.assumes).toMatch(/child care/);
   }
   expect(rows.find(r => r.state_code === "DC")?.state).toBe("Washington, DC");
+});
+
+it("exports each subsidy share against the actual bill and carries the rule into the download", () => {
+  const vm = buildStoryViewModel({ familyId, selectedCodes: ["DC", "TX"], benefit: "childcare",
+    curves: [careFixture("DC"), careFixture("TX")], summaryMeta: summary, canonicalHref: "/places" });
+  const rows = records(storyStateCsv(vm)).filter(r => r.yearly_pay === "40000");
+  expect(rows[0]).toMatchObject({ state_code: "DC", child_care_bill_a_month: "1000", share_of_bill_covered: "0.9" });
+  expect(rows[1]).toMatchObject({ state_code: "TX", child_care_bill_a_month: "2000", share_of_bill_covered: "0.45" });
+  expect(rows[0].assumes).toMatch(/only the District copay.*full market rate.*waiting list/);
+  expect(rows[1].assumes).toMatch(/no health plan through work.*11 places.*other 40 states.*Many counties have waiting lists/);
 });
 
 it.each([["AK"], ["CO", "TX"], ["AK", "HI"]].map(codes => ({ codes })))("exports every evaluated pay step for $codes", ({ codes }) => {

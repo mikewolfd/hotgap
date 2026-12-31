@@ -6,6 +6,7 @@ import { buildStoryViewModel, evaluatedStateCurve, formatOfADollar, renderMessag
 import { esc } from "../shared/html.js";
 import { buildShareSvg } from "./shareImage.js";
 import { familyLabel } from "./storyViews.js";
+import { careFixture } from "./careFixtures.js";
 
 const summaryMeta = loadSummary();
 const address = "https://example.org/places?kids=3&wage=23&rent=1750&pay=6&hours=3&no-snap&pin=heavy&wic=1&compare=4#secret";
@@ -14,6 +15,17 @@ function story(selectedCodes: string[], familyId = "single-2", benefit: PlacesBe
   return buildStoryViewModel({ selectedCodes, familyId, benefit, curves, summaryMeta, canonicalHref: address, t: bmT });
 }
 const country = story([]);
+
+it("keeps the District and national payment rules on shared child care charts", () => {
+  for (const code of ["DC", "TX"] as const) {
+    const vm = buildStoryViewModel({ selectedCodes: [code], familyId: "single-2", benefit: "childcare",
+      curves: [careFixture(code)], summaryMeta, canonicalHref: address });
+    const { svg } = buildShareSvg(vm);
+    expect(svg).toContain(code === "DC" ? "only the District copay" : "In the other 40 states");
+    expect(svg).toContain("no health plan through work");
+    expect(svg).not.toContain("balance-billing");
+  }
+});
 
 it("stamps the finding, public family, caveats, rules, version and clean URL on all pictures", () => {
   for (const vm of [country, story(["AK"]), story(["CO", "TX"]), story(["AK"], "married-3")]) {
