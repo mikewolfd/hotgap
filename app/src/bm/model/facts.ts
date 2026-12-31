@@ -1,5 +1,5 @@
 import {
-  ccdfContinuingSupport, childCoverageAt, countyName, DEFAULT_HOURS, ENTITLEMENT_TAKE_UP, evaluateUnclaimedSuppression,
+  ccdfContinuingSupport, childCoverageAt, countyName, DEFAULT_HOURS, ENTITLEMENT_TAKE_UP, ESI_FULL_TIME_HOURS, evaluateUnclaimedSuppression,
   employerCoverageAtPoint, esiSummaryAt, fpl2026, fromAnnual, heldByAdults, hoursPerWeekAt, householdSize, modeledAnswers, PROGRAM_END_MIN, PROGRAM_IDS,
   programDisplayName, programRegisterPair, reportingRuleFor, resolveLocalOffice, SGA_ANNUAL, smiLimit, STATE_NAMES,
   summarizeAdjustedCurve, toAnnual,
@@ -599,12 +599,32 @@ function adultCoverage(ev: HouseholdEvaluation) {
   return { medicaid, basic: { plan, from, until, through: points[start - 1].earnings, covers } };
 }
 
+const isFullTimeHours = (hours: number | null) => hours === null || hours >= ESI_FULL_TIME_HOURS;
+
+function evaluationAtHours(ev: HouseholdEvaluation, hoursPerWeek: number): HouseholdEvaluation {
+  if (ev.source !== "live" || !ev.answers.hasEmployerCoverage ||
+      isFullTimeHours(hoursPerWeek) === isFullTimeHours(ev.answers.hoursPerWeek)) return ev;
+  const answers = { ...ev.answers, hoursPerWeek };
+  return {
+    ...ev,
+    answers,
+    curve: { ...ev.curve, points: ev.curve.points.map(p => employerCoverageAtPoint(p, answers)) },
+  };
+}
+
 /** Memoize just the grid receipts needed by the selected pays, hours, and drops. */
 function samples(ev: HouseholdEvaluation, unit: PayUnit) {
   const points = reportedPoints(ev), income = modeledAnswers(ev);
   const axisTop = points[points.length - 1].earnings;
   const step = points[1].earnings - points[0].earnings;
   const receipts: ReceiptModel[] = [];
+  const coverage = adultCoverage(ev);
+  let altCoverage: ReturnType<typeof adultCoverage> | null = null;
+  function coverageFor(hours: number) {
+    const shifted = evaluationAtHours(ev, hours);
+    if (shifted === ev) return coverage;
+    return altCoverage ??= adultCoverage(shifted);
+  }
   const at = (i: number) => receipts[i] ??= buildReceipt(points[i], income, { point0: points[0] });
   // Price both sides at the selected pay and hours. Averaging the job
   // premium with a Marketplace premium would charge for a blend of plans.
@@ -643,7 +663,7 @@ function samples(ev: HouseholdEvaluation, unit: PayUnit) {
       careMarketMonthly: perMonth(bill + saved), careCostMonthly: perMonth(bill - help),
     };
   }
-  return { axisTop, step, points, sample, at, priced, modeled: income, coverage: adultCoverage(ev) };
+  return { axisTop, step, points, sample, at, priced, modeled: income, coverage, coverageFor };
 }
 
 function dropItems(input: BuildVerdictFactsInput, grid: ReturnType<typeof samples>, now: PointSnapshot, overtime: boolean): DropItem[] {
@@ -740,7 +760,7 @@ function comparisons(input: BuildVerdictFactsInput, grid: ReturnType<typeof samp
       !snapshot.inCoverageGap && a.lines.some(row => row.id === "medicalOOP" && row.monthly < 0) &&
       b.lines.some(row => row.id === "medicalOOP" && row.monthly === 0) &&
       annual + evaluation.answers.spouseAnnualEarnings < now.annualPay + (input.baseline?.evaluation ?? evaluation).answers.spouseAnnualEarnings;
-    const { medicaid, basic } = source.coverage;
+    const { medicaid, basic } = source.coverageFor(worked);
     const name = basic?.covers(annual)
       ? basicHealthPlanName(evaluation.answers.state, t)
       : inBand(medicaid, annual) ? programDisplayName(evaluation.answers.state, "medicaid", locale) : null;
@@ -1845,7 +1865,10 @@ export function buildVerdictFacts(input: BuildVerdictFactsInput): VerdictFacts {
   const { unclaimed, waitlistedNotices } = offersFor(submitted,
     planChanged ? grid.sample(now.annualPay, hours) : now, planChanged ? grid : baselineGrid);
   const selected = columns.compared?.snapshot ?? now;
-  const programs = programLadder(input, grid, selected, drops, unclaimed, waitlistedNotices);
+  const selectedEv = evaluationAtHours(ev, selected.hoursPerWeek);
+  const selectedGrid = selectedEv === ev ? grid : samples(selectedEv, setup.payUnit);
+  const programs = programLadder(selectedEv === ev ? input : { ...input, evaluation: selectedEv },
+    selectedGrid, selected, drops, unclaimed, waitlistedNotices);
   let submittedPrograms = programs;
   if (columns.compared) {
     submittedPrograms = programLadder(submitted, baselineGrid, now, drops, unclaimed, waitlistedNotices);

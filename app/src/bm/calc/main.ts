@@ -127,7 +127,12 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
       return { ...s, zip, state, countyFips: fips, countyName: fips ? countyName(fips) : null, userEnteredCounty: !!fromZip };
     }
     case "countyFips": return { ...s, countyFips: value, countyName: countyName(value), userEnteredCounty: true };
-    case "married": return { ...s, married: value === "true", spouseAge: s.spouseAge ?? 30 };
+    case "married":
+      return value === "true"
+        ? { ...s, married: true, spouseAge: s.spouseAge ?? 30 }
+        : { ...s, married: false, spouseAge: null, spouseDisabled: false, spousePayAmount: "", spousePayUnit: "hour",
+            spouseHoursPerWeek: DEFAULT_HOURS, userEnteredSpouseHours: false, spouseAnnualEarnings: 0,
+            spouseStatus: "citizen", spouseYearsInUs: null };
     case "childCount": {
       const next = withChildCount(s, Number(value));
       return next.childCount ? next : withChildcareSubsidy(next, false);

@@ -312,6 +312,7 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
   const monthlyPrice = (amount: number) => t("receipt.monthlyPrice", { amount: money(amount) });
   const prices = capped ? columns.map(c => monthlyPrice(c.snapshot.careMarketMonthly)) : [];
   const careBillNote = capped ? t(facts.state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped", {
+    who: facts.surface === "citizen" ? "self" : "other",
     cost: columns.map(c => monthlyPrice(c.snapshot.careCostMonthly)).join(" → "),
     market: prices.every(price => price === prices[0]) ? prices[0] : prices.join(" → "),
     copay: columns.every(c => c.snapshot.careCapMode === "capped") ? "yes" : "no",

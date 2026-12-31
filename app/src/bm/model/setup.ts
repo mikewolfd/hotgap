@@ -200,17 +200,20 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
   const childAges = f.kids ? f.kids.split(",").map(numberOrNull) : [];
   const disabled = f["kids-disabled"]?.split(",");
   const annual = f.pay === undefined && f.earnings !== undefined;
-  const enteredPay = f["spouse-pay"]?.trim();
-  const legacyPay = f["spouse-earnings"]?.trim();
+  const married = !!f.married;
+  const enteredPay = married ? f["spouse-pay"]?.trim() : "";
+  const legacyPay = married ? f["spouse-earnings"]?.trim() : "";
   const spousePayAmount = enteredPay || legacyPay || "";
-  const spousePayUnit = (!enteredPay && legacyPay ? "year" : f["spouse-unit"] ?? "hour") as PayUnit;
-  const enteredHours = numberOrNull(f["spouse-hours"]);
+  const spousePayUnit = (!enteredPay && legacyPay ? "year" : married ? f["spouse-unit"] ?? "hour" : "hour") as PayUnit;
+  const enteredHours = married ? numberOrNull(f["spouse-hours"]) : null;
   const spouseHoursPerWeek = enteredHours ?? (spousePayUnit === "hour" ? DEFAULT_HOURS : null);
+  const youStatus = (f.status ?? "citizen") as ImmigrationStatus;
+  const spouseStatus = (married ? f["spouse-status"] ?? "citizen" : "citizen") as ImmigrationStatus;
   const hasHelp = complete || ["no-snap", "no-wic", "no-medicaid", "no-tanf"].some(k => Object.hasOwn(f, k));
   const hasStopBenefit = !!(f["medicare-stop"] || Number(f.ssdi ?? 0) > 0);
   return {
     ...emptySetup(), zip, state, countyFips, countyName: countyFips ? countyName(countyFips) : null,
-    married: !!f.married, childCount: childAges.length, childAges,
+    married, childCount: childAges.length, childAges,
     childDisabled: childAges.map((_, i) => disabled?.[i]?.trim() === "1"),
     medicareStop: hasStopBenefit || (complete ? false : null),
     continueAnyway: !!(hasStopBenefit && f["continue-anyway"]),
@@ -218,18 +221,20 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
     hoursPerWeek: numberOrNull(f.hours), heavyHours: numberOrNull(f["heavy-hours"]),
     getsSnap: hasHelp && !f["no-snap"], getsMedicaid: hasHelp && !f["no-medicaid"],
     getsWic: hasHelp && !f["no-wic"], getsTanf: hasHelp && !f["no-tanf"],
-    getsHousing: !!f.housing, getsChildcareSubsidy: !!f["childcare-subsidy"], ccdfEnrolled: !!f["ccdf-enrolled"],
+    getsHousing: !!f.housing, getsChildcareSubsidy: !!f["childcare-subsidy"],
+    ccdfEnrolled: !!(f["childcare-subsidy"] && f["ccdf-enrolled"]),
     paysForCare: !!f["childcare-subsidy"] || Number(f.childcare) > 0,
     monthlyRent: numberOrNull(f.rent), monthlyChildcare: f["childcare-subsidy"] && f.childcare === "0" ? null : numberOrNull(f.childcare),
-    age: Number(f.age ?? 30), spouseAge: f.married ? Number(f["spouse-age"] ?? 30) : null,
-    youDisabled: !!f.disabled, spouseDisabled: !!f["spouse-disabled"],
+    age: Number(f.age ?? 30), spouseAge: married ? Number(f["spouse-age"] ?? 30) : null,
+    youDisabled: !!f.disabled, spouseDisabled: !!(married && f["spouse-disabled"]),
     spousePayAmount, spousePayUnit, spouseHoursPerWeek, userEnteredSpouseHours: enteredHours !== null,
     spouseAnnualEarnings: spouseAnnualFrom(spousePayAmount, spousePayUnit, spouseHoursPerWeek),
     ssdiMonthly: Number(f.ssdi ?? 0),
     childSupportMonthly: Number(f["child-support"] ?? 0), unemploymentMonthly: Number(f.unemployment ?? 0),
     selfEmployed: !!f["self-employed"], savings: Number(f.savings ?? 0),
-    youStatus: (f.status ?? "citizen") as ImmigrationStatus, spouseStatus: (f["spouse-status"] ?? "citizen") as ImmigrationStatus,
-    youYearsInUs: numberOrNull(f["years-in-us"]), spouseYearsInUs: numberOrNull(f["spouse-years-in-us"]),
+    youStatus, spouseStatus,
+    youYearsInUs: youStatus !== "citizen" ? numberOrNull(f["years-in-us"]) : null,
+    spouseYearsInUs: married && spouseStatus !== "citizen" ? numberOrNull(f["spouse-years-in-us"]) : null,
     getsHeadStart: !!f["head-start"], getsEnergyAssistance: !!f["energy-assistance"],
     heatInRent: !!f["heat-in-rent"], hasEmployerCoverage: !!f["employer-coverage"],
     employerPlanMonthly: f["employer-coverage"] ? numberOrNull(f["employer-plan-cost"]) : null,

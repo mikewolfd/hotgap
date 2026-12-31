@@ -52,7 +52,7 @@ it.each(["CO", "DC"])("explains the capped provider bill in %s and restores priv
   });
   const on = facts(true), off = facts(false);
   const cap = bmT(state === "DC" ? "receipt.rows.childcareBillCappedDc" : "receipt.rows.childcareBillCapped",
-    { cost: "$100/mo", market: "$2,000/mo", copay: "yes" });
+    { who: "self", cost: "$100/mo", market: "$2,000/mo", copay: "yes" });
   expect(renderMoneyTable(on)).toContain(cap);
   expect(renderMoneyCurve(on)).toContain(bmT("receipt.cappedCare"));
   expect(renderMoneyCurve(off)).toContain(bmT("receipt.fixedCare"));
@@ -500,7 +500,7 @@ it("limits browser APIs, styles and imports to their owners and uses token color
     ".calc-household", ".calc-setup", ".calc-strip"]) expect(style.split("@media print")[1]).toContain(selector);
 });
 
-it("labels the market price separately and puts each family's own monthly cost in column order", () => {
+it("labels the market price separately and puts each family's own monthly cost in column order", async () => {
   const { setup, evaluation } = example({ pay: "40000", unit: "year" });
   evaluation.source = "live";
   evaluation.answers.monthlyChildcare = 2773;
@@ -510,12 +510,18 @@ it("labels the market price separately and puts each family's own monthly cost i
     return { ...p, netIncome: p.earnings - bill + help, childcareBill: bill, balanceBillingSaved: 33276 - bill,
       programs: { ...p.programs, childcare: help } };
   });
-  const at = (amount: number) => buildVerdictFacts({ setup, evaluation, t: bmT, surface: "citizen", pick: { kind: "pay", amount } });
+  const at = (amount: number, surface: "citizen" | "helper" = "citizen", t = bmT) =>
+    buildVerdictFacts({ setup, evaluation, t, surface, pick: { kind: "pay", amount } });
   const compared = at(60000);
   expect(renderMoneyTable(compared)).toContain("Your copay is $177/mo → $352/mo. If help ends, the full market rate ($2,773/mo) applies.");
   expect(renderCalculatorMain(compared)).toContain("Edit child care · $2,773/mo market rate");
   expect(renderMoneyTable(at(90000))).toContain("You pay $177/mo → $2,773/mo.");
   expect(renderMoneyCurve(at(90000))).toContain(bmT("receipt.cappedCare"));
+  expect(renderMoneyTable(at(60000, "helper"))).toContain("Their copay is $177/mo → $352/mo.");
+  expect(renderMoneyTable(at(90000, "helper"))).toContain("They pay $177/mo → $2,773/mo.");
+  const es = bind((await loadCatalog("es-US")).bm);
+  expect(renderMoneyTable(at(60000, "helper", es), es)).toContain("mientras dure la ayuda. Su copago es de");
+  expect(renderMoneyTable(at(90000, "helper", es), es)).toContain("Pagan ");
 });
 
 it("keeps each Marketplace range next to its own hours, even if the other endpoint is above 60 hours", () => {

@@ -46,7 +46,15 @@ it("covers all flag names including the legacy annual shorthand, without changin
   expect(flagsFromSetup(legacy)).not.toHaveProperty("ccdf-enrolled");
   expect(isCompleteUrlFlags({ zip: "80903", kids: "3,,7", pay: "19" })).toBe(false);
   expect(isCompleteUrlFlags({ state: "CO" })).toBe(false);
-  expect(setupFromFlags({ state: "DC", pay: "17", "employer-plan-cost": "150" }).employerPlanMonthly).toBeNull();
+  expect(setupFromFlags({
+    state: "DC", pay: "17", "employer-plan-cost": "150", "ccdf-enrolled": true,
+    "spouse-pay": "20", "spouse-hours": "25", "spouse-disabled": true,
+    "spouse-status": "lpr", "spouse-years-in-us": "3", "years-in-us": "2",
+  })).toMatchObject({
+    employerPlanMonthly: null, ccdfEnrolled: false,
+    spousePayAmount: "", spouseAnnualEarnings: 0, spouseDisabled: false,
+    spouseStatus: "citizen", spouseYearsInUs: null, youYearsInUs: null,
+  });
 });
 
 it("rejects invalid hours, over-axis pay, state mismatches and invalid detail fields", () => {

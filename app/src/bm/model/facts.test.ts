@@ -880,3 +880,57 @@ it("keeps MinnesotaCare on MN single-3 when the first paid Marketplace step has 
     label: "MinnesotaCare (Basic Health Program)", amountText: "$67,000",
   }));
 });
+
+it("reprices program bars and enrollment hints when weekly hours cross the 30-hour job-plan boundary", () => {
+  const make = (hours: number) => {
+    const setup = setupFromFlags({
+      state: "DC", kids: "3", pay: "25", hours: String(hours),
+      "no-medicaid": true, "employer-coverage": true, "employer-plan-cost": "150",
+    });
+    const valid = validateSetup(setup);
+    if (!valid.ok) throw Error(JSON.stringify(valid.errors));
+    const points = Array.from({ length: 81 }, (_, i): CurvePoint => {
+      const earnings = i * 1000;
+      const medicaid = earnings <= 20000 ? 15000 : 0;
+      const aca = earnings >= 40000 ? 5000 : 0;
+      const medicalOOP = earnings >= 40000 ? 4800 : 0;
+      const programs = Object.fromEntries(PROGRAM_IDS.map(id => [id, 0])) as CurvePoint["programs"];
+      programs.aca = aca;
+      return {
+        earnings, marketIncome: earnings, netIncome: earnings - medicalOOP,
+        medicalOOP, childcareBill: 0, programs, childPrograms: {}, coverageGap: false,
+        otherBenefits: 0, stateCredits: 0, totalCtc: 0,
+      };
+    });
+    const evaluation = evaluateCurve(valid.answers, { year: "2026", currentEarnings: valid.answers.annualEarnings, points }, "live");
+    evaluation.unclaimedCurve = points.map(({ earnings }) => ({
+      earnings, adultMedicaid: earnings <= 20000 ? 15000 : 0, childMedicaid: 6000,
+    }));
+    return { setup, evaluation, surface: "citizen" as const, t: bmT };
+  };
+
+  // 40h ($52k) -> affordable $150/mo job plan replaces Marketplace and Healthy DC Plan.
+  const ft = make(40);
+  const nowFt = buildVerdictFacts(ft);
+  expect(nowFt.programs.some(p => p.programId === "bhp" || p.programId === "aca")).toBe(false);
+  // Negative control: 35h ($45.5k) stays >= 30h, so job plan still replaces both.
+  const stillFt = buildVerdictFacts({ ...ft, pick: { kind: "schedule", hours: 35 } });
+  expect(stillFt.programs.some(p => p.programId === "bhp" || p.programId === "aca")).toBe(false);
+  // Dropping below 30h (25h = $32.5k, inside DC BHP $20k-$40k) restores both BHP and ACA bars and names Healthy DC Plan.
+  const ptBhp = buildVerdictFacts({ ...ft, pick: { kind: "schedule", hours: 25 } });
+  expect(ptBhp.programs.find(p => p.programId === "bhp")).toMatchObject({
+    displayName: "Healthy DC Plan (Basic Health Program)", available: true, fromAnnual: 20000, untilAnnual: 40000,
+  });
+  expect(ptBhp.programs.find(p => p.programId === "aca")).toMatchObject({ fromAnnual: 40000, status: "off" });
+  expect(ptBhp.compared?.enrollment?.params?.name).toBe("Healthy DC Plan");
+  // Dropping below 30h at a higher wage (25h at $35/hr = $45.5k) turns Marketplace on and adds Marketplace reporting.
+  const ptAca = buildVerdictFacts({ ...ft, pick: { kind: "schedule", hours: 25, amount: 35 } });
+  expect(ptAca.programs.find(p => p.programId === "aca")?.status).toBe("on");
+  expect(ptAca.reportingRules.some(r => r.program === "aca")).toBe(true);
+
+  // Reverse direction: submitted at 25h ($32.5k, no job plan), sliding up to 35h ($45.5k) applies the job plan.
+  const ptStart = make(25);
+  expect(buildVerdictFacts(ptStart).programs.some(p => p.programId === "bhp")).toBe(true);
+  const upToFt = buildVerdictFacts({ ...ptStart, pick: { kind: "schedule", hours: 35 } });
+  expect(upToFt.programs.some(p => p.programId === "bhp" || p.programId === "aca")).toBe(false);
+});
