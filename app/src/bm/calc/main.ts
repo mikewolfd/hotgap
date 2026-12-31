@@ -179,6 +179,8 @@ function changeAnswer(s: SetupState, control: HTMLInputElement | HTMLSelectEleme
     }
     case "spouseAnnualEarnings":
       return { ...s, spouseAnnualEarnings: n ?? 0, spousePayAmount: value, spousePayUnit: "year" };
+    case "hasEmployerCoverage":
+      return { ...s, hasEmployerCoverage: checked, ...(checked ? {} : { employerPlanMonthly: null }) };
     case "childSupportMonthly":
     case "unemploymentMonthly":
     case "ssdiMonthly":
@@ -266,13 +268,14 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
 
   function syncHousehold() {
     const baselineCare = baselineEvaluation?.answers.monthlyChildcare ?? 0;
+    const baselinePlanCost = original.hasEmployerCoverage ? original.employerPlanMonthly : null;
     url.household = {
       ...(setup.married && setup.spouseHoursPerWeek !== original.spouseHoursPerWeek && setup.spouseHoursPerWeek !== null &&
         { spouseHours: setup.spouseHoursPerWeek }),
       ...(setup.married && Number(setup.spousePayAmount) !== Number(original.spousePayAmount) &&
         { spousePay: Number(setup.spousePayAmount) }),
       ...(setup.hasEmployerCoverage !== original.hasEmployerCoverage && { plan: setup.hasEmployerCoverage }),
-      ...(setup.hasEmployerCoverage && setup.employerPlanMonthly !== original.employerPlanMonthly && { planCost: setup.employerPlanMonthly }),
+      ...(setup.hasEmployerCoverage && setup.employerPlanMonthly !== baselinePlanCost && { planCost: setup.employerPlanMonthly }),
       ...(setup.monthlyChildcare !== null && setup.monthlyChildcare !== baselineCare && { childcare: setup.monthlyChildcare }),
       ...(setup.getsChildcareSubsidy && setup.ccdfEnrolled !== original.ccdfEnrolled && { ccdfEnrolled: setup.ccdfEnrolled }),
       ...(setup.overtime !== original.overtime && { overtime: setup.overtime }),
@@ -365,6 +368,9 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
           original = { ...original, employerPlanMonthly: quote };
           baselineEvaluation = reapplyEmployerCoverage(baselineEvaluation, original);
           url.flags = flagsFromSetup(original);
+          if (confirmed.hasEmployerCoverage) confirmed = { ...confirmed, employerPlanMonthly: quote };
+          if (latest?.answers.hasEmployerCoverage) latest = reapplyEmployerCoverage(latest, { hasEmployerCoverage: true, employerPlanMonthly: quote });
+          if (latestHeavy?.answers.hasEmployerCoverage) latestHeavy = reapplyEmployerCoverage(latestHeavy, { hasEmployerCoverage: true, employerPlanMonthly: quote });
         }
         return refreshHousehold({ ...setup, employerPlanMonthly: quote });
       }

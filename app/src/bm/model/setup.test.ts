@@ -46,6 +46,7 @@ it("covers all flag names including the legacy annual shorthand, without changin
   expect(flagsFromSetup(legacy)).not.toHaveProperty("ccdf-enrolled");
   expect(isCompleteUrlFlags({ zip: "80903", kids: "3,,7", pay: "19" })).toBe(false);
   expect(isCompleteUrlFlags({ state: "CO" })).toBe(false);
+  expect(setupFromFlags({ state: "DC", pay: "17", "employer-plan-cost": "150" }).employerPlanMonthly).toBeNull();
 });
 
 it("rejects invalid hours, over-axis pay, state mismatches and invalid detail fields", () => {

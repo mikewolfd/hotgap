@@ -130,4 +130,17 @@ describe("CLI correction notices", () => {
     expect(await main(["summary", "--state", "CA", "--json"])).toBe(0);
     expect(JSON.parse(log.mock.calls[0][0] as string).coverage).toEqual({ CA: coverage.CA });
   });
+
+  it("keeps the SSDI/Medicare disclosure when an unaffordable job plan leaves Medicare active", async () => {
+    const ssdi = answersWith({ ssdiMonthly: 1000, youDisabled: true, childAges: [], childDisabled: [],
+      annualEarnings: 10000, hasEmployerCoverage: true, employerPlanMonthly: 500 });
+    const points = [pt(10000, 20000, { medicalOOP: 6000 }), pt(80000, 60000, { medicalOOP: 6000 })];
+    vi.mocked(evaluateOffline).mockReturnValue(
+      evaluateCurve(ssdi, { year: "2026", currentEarnings: 10000, points }, "live"),
+    );
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(await main(["curve", "--state", "CA", "--earnings", "10000", "--ssdi", "1000", "--disabled",
+      "--employer-coverage", "--employer-plan-cost", "500", "--offline"])).toBe(0);
+    expect(log.mock.calls[0][0]).toContain("SSDI: this estimate assumes Medicare has started.");
+  });
 });

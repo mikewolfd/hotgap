@@ -678,6 +678,16 @@ test("job plan quotes and both switch directions use the original curve without 
   await setupQuote.fill("5001");
   await page.locator("#setup-submit").click();
   await expect(setupQuote).toHaveAttribute("aria-invalid", "true");
+  // Unchecking clears the stale/invalid quote so turning coverage back on later starts from the estimate.
+  await page.locator("#setup-employer-coverage").uncheck();
+  await page.locator("#setup-submit").click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(quote).toHaveValue("");
+  await expect(page).toHaveURL(/compare-plan=1/);
+  await expect(page).not.toHaveURL(/compare-plan-cost=/);
+  await page.locator("#edit").click();
+  await page.locator("#setup-employer-coverage").check();
   await setupQuote.fill("150");
   await page.locator("#setup-submit").click();
   await expect(quote).toHaveValue("150");

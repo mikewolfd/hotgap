@@ -37,6 +37,10 @@ describe("Urban Institute CCDF balance billing", () => {
       } else expect(variables).toBeNull();
     }
     expect(() => ccdfBalanceBillingRule("XX")).toThrow(RangeError);
+    for (const key of ["toString", "constructor", "__proto__"]) {
+      expect(ccdfBillingVariables(key)).toBeNull();
+      expect(ccdfBarsBalanceBilling(key)).toBe(false);
+    }
   });
 
   it("can translate and parse without the source file and reads the notes lazily", () => {

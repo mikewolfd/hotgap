@@ -136,7 +136,9 @@ from a cached percentage: 2026 SGA ($20,280, ssa.gov), the 2025 HHS poverty
 guidelines that actually govern 2026 marketplace eligibility (`fpl2025`,
 ASPE), the AHRQ MEPS-IC 2024 employer-plan employee contribution by plan tier
 ($1,789 single / $4,707 employee-plus-one / $7,216 family — a working parent
-with one child is not buying a family plan), the 30-hour full-time floor
+with one child is not buying a family plan), the 2026 ACA employer-plan
+affordability limit (`ACA_AFFORDABILITY_RATE_2026 = 0.0996`, IRS Rev. Proc.
+2025-25 § 3.02), the 30-hour full-time floor
 (`ESI_FULL_TIME_HOURS`, 26 U.S.C. 4980H(c)(4)(A)) below which no employer owes
 a plan, and the 2026 Medicare Part B standard premium ($202.90/month, CMS,
 2025-11-14).

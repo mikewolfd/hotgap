@@ -325,8 +325,12 @@ function employerOffer(a: HouseholdAnswers, p: CurvePoint, earnings = p.earnings
   const annualContribution = tier !== null && a.employerPlanMonthly == null ? ESI_EMPLOYEE_CONTRIBUTION[tier] : annualPrice;
   const magi = earnings + magiBesidesEarnings(a);
   const affordable = tier !== null && magi >= minimumIncome;
+  const inGap = !!(p.esiReplaced?.coverageGap ?? p.coverageGap);
+  const aca = p.esiReplaced?.aca ?? p.programs.aca ?? 0;
+  const stateWrap = p.esiReplaced?.statePremiumAssistance ?? p.statePremiumAssistance ?? 0;
   const marketplaceCost = p.esiReplaced?.medicalOOP ?? p.medicalOOP;
-  const usedMarketplaceBecauseUnaffordable = tier !== null && !affordable && marketplaceCost <= annualContribution;
+  const noCoverageAlternative = inGap || (marketplaceCost === 0 && aca === 0 && stateWrap === 0 && magi < fpl2025(a.state, householdSize(a)));
+  const usedMarketplaceBecauseUnaffordable = tier !== null && !affordable && !noCoverageAlternative && marketplaceCost <= annualContribution;
   return {
     tier, annualContribution, affordable, usedMarketplaceBecauseUnaffordable,
     affordabilityThresholdAnnual: Math.ceil(minimumIncome),

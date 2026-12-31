@@ -57,7 +57,8 @@ const billingVariables: Readonly<Record<string, BillingVariables>> = {
 export const CCDF_BALANCE_BILLING_BARRED_STATES = Object.freeze(Object.keys(billingVariables));
 
 export function ccdfBillingVariables(state: string): Readonly<BillingVariables> | null {
-  return billingVariables[state.toUpperCase()] ?? null;
+  const code = state.toUpperCase();
+  return Object.hasOwn(billingVariables, code) ? billingVariables[code] : null;
 }
 
 export function ccdfCopayVariable(state: string): string | null {

@@ -323,10 +323,21 @@ export function renderMoneyTable(facts: VerdictFacts, t = bmT, print = false): s
     const paid = columns.filter(c => c.snapshot.receipt.medicalOopAssumption !== "none");
     if (!paid.length) {
       if (!facts.meta.hasEmployerCoverage || !facts.levers.offer?.usedMarketplaceBecauseUnaffordable) return "";
-      const basic = facts.programs.some(p => p.programId === "bhp" && p.available);
+      const selected = facts.compared?.snapshot ?? facts.now;
+      const bhp = facts.programs.find(p => p.programId === "bhp");
+      const basic = !!bhp && (facts.compared
+        ? (bhp.fromAnnual === 0 ? selected.annualPay >= 0 : selected.annualPay > bhp.fromAnnual) &&
+          selected.annualPay < bhp.untilAnnual && !selected.jobPlan
+        : !!bhp.available);
       const plan = basic && basicHealthPlanName(facts.state, t);
       const price = planPrice(facts.levers.offer, facts.levers.employerPlanMonthly);
-      return plan ? t("receipt.rows.freeBasic", { ...price, plan }) : t("receipt.rows.freeMarketplace", price);
+      if (plan) return t("receipt.rows.freeBasic", { ...price, plan });
+      const aca = facts.programs.find(p => p.programId === "aca");
+      const hasAca = !!aca && (facts.compared
+        ? (aca.segments ?? [{ fromAnnual: aca.fromAnnual, untilAnnual: aca.untilAnnual }])
+          .some(s => selected.annualPay >= s.fromAnnual && selected.annualPay <= s.untilAnnual)
+        : aca.status === "on");
+      return hasAca ? t("receipt.rows.freeMarketplace", price) : "";
     }
     const jobs = paid.filter(c => c.snapshot.receipt.medicalOopAssumption === "employer_plan");
     if (jobs.length) {

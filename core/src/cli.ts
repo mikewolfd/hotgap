@@ -9,7 +9,7 @@ import { ENTITLEMENT_TAKE_UP, evaluateHousehold, evaluateOffline, modeledAnswers
 import { HOUSEHOLD_INPUT_FLAGS, rawAnswersFromFlags, type HouseholdFlags } from "./flags.js";
 import { PAY_UNITS } from "./income.js";
 import { MEDICARE_PART_B_ANNUAL } from "./policyYear.js";
-import type { Cliff } from "./analyze.js";
+import { pointAtOrBelow, type Cliff } from "./analyze.js";
 import { type HouseholdAnswers, type ProgramId } from "./types.js";
 import { validateAnswers } from "./validate.js";
 
@@ -265,7 +265,7 @@ function report(ev: HouseholdEvaluation): string {
         (ev.unclaimed === null ? " Whether you would qualify is not checked on the offline curve." : claims.length ? ` At ${money(analysis.currentEarnings)} you may qualify for ${claims.join(", ")}. The program office decides.` : ` At ${money(analysis.currentEarnings)} you would not qualify for ${off.length > 1 ? "them" : "it"} anyway.`),
     );
   }
-  if (a.ssdiMonthly > 0 && !a.hasEmployerCoverage) {
+  if (a.ssdiMonthly > 0 && (!a.hasEmployerCoverage || !pointAtOrBelow(ev.curve.points, analysis.currentEarnings).esiReplaced)) {
     out.push(
       "",
       `SSDI: this estimate assumes Medicare has started. Coverage starts 24 months after the first check and runs at least 93 months past a trial work period (42 U.S.C. 426(b)), so crossing substantial gainful activity costs the check, not the coverage. No marketplace premium is charged; the 2026 Part B premium of ${money(MEDICARE_PART_B_ANNUAL)}/yr is, except where you are on Medicaid, which stands in for a Medicare Savings Program paying it. We do not ask how long you have had SSDI. This leaves out any Marketplace premium during the first two years.`,

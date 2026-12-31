@@ -580,4 +580,17 @@ it("explains a zero premium and removes the basic plan from the card when a new 
   expect(renderVerdictBand(low)).not.toMatch(/behind|\$0\/mo gross pay/);
   base.evaluation.curve.points = base.evaluation.curve.points.map(p => ({ ...p, programs: { ...p.programs, aca: 3000 } }));
   expect(renderMoneyTable(compare(null))).toContain("Marketplace help lowers the benchmark premium to $0.");
+  const noAca = buildVerdictFacts({
+    ...base,
+    setup: { ...base.setup, state: "TX", hasEmployerCoverage: true, employerPlanMonthly: 600 },
+    evaluation: {
+      ...base.evaluation,
+      answers: { ...base.evaluation.answers, state: "TX", hasEmployerCoverage: true, employerPlanMonthly: 600 },
+      curve: {
+        ...base.evaluation.curve,
+        points: base.evaluation.curve.points.map(p => ({ ...p, medicalOOP: 0, programs: { ...p.programs, aca: 0 } })),
+      },
+    },
+  });
+  expect(renderMoneyTable(noAca)).not.toContain("Marketplace help lowers the benchmark premium to $0.");
 });

@@ -854,3 +854,29 @@ it("prices each unclaimed benefit at exact pay on the offer, program bar and han
     }
   }
 });
+
+it("keeps MinnesotaCare on MN single-3 when the first paid Marketplace step has a small credit", () => {
+  const f = buildVerdictFacts(example("MN", 50000, "single-3"));
+  const bhp = f.programs.find(p => p.programId === "bhp");
+  expect(bhp).toMatchObject({
+    displayName: "MinnesotaCare (Basic Health Program)",
+    status: "on",
+    available: true,
+    fromAnnual: 45000,
+    untilAnnual: 67000,
+  });
+  const profile = buildStateProfileViewModel({
+    curve: evaluatedStateCurve("MN", "single-3"),
+    familyId: "single-3",
+    rulesMeta: { date: "2026", version: null },
+    monthlyRent: 1500,
+    t: bmT,
+  });
+  expect(profile.hasBhp).toBe(true);
+  expect(profile.figure.coverageRanges).toContainEqual(expect.objectContaining({
+    label: "MinnesotaCare (Basic Health Program)", fromAnnual: 46000, toAnnual: 66000,
+  }));
+  expect(profile.questions[6].rows).toContainEqual(expect.objectContaining({
+    label: "MinnesotaCare (Basic Health Program)", amountText: "$67,000",
+  }));
+});

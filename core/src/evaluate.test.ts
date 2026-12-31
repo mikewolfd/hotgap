@@ -496,6 +496,27 @@ describe("employer coverage (finding 5)", () => {
     }
   });
 
+  it("closes a zero-premium Texas coverage gap with an unaffordable job plan and restores it when removed", () => {
+    for (const getsMedicaid of [true, false]) {
+      const a = answersWith({ state: "TX", getsMedicaid, annualEarnings: 10000 });
+      const points = [
+        pt(10000, 20000, { medicalOOP: 0, programs: { medicaid: 5000 }, childPrograms: { medicaid: 5000 } }),
+        pt(25000, 30000, { medicalOOP: 1200, programs: { medicaid: 5000, aca: 4000 }, childPrograms: { medicaid: 5000 } }),
+      ];
+      const base = evaluateOn(a, points, 10000);
+      expect(base.coverageGap).toEqual(getsMedicaid ? { fromEarnings: 10000, toEarnings: 10000 } : null);
+      // $250/mo ($3,000/yr) exceeds 9.96% at both $10k and $25k (threshold $30,121).
+      // At $10k there is no Marketplace alternative, so the job plan closes the gap;
+      // at $25k subsidized Marketplace ($1,200) is cheaper and remains active.
+      const on = applyEmployerCoverageToEvaluation(base, true, 250);
+      expect(on.coverageGap).toBeNull();
+      expect(on.esi).toMatchObject({ tier: "single", affordable: false, usedMarketplaceBecauseUnaffordable: false });
+      expect(on.curve.points[0]).toMatchObject({ coverageGap: false, medicalOOP: 3000, netIncome: 17000 });
+      expect(on.curve.points[1]).toMatchObject({ medicalOOP: 1200, programs: { aca: 4000 } });
+      expect(applyEmployerCoverageToEvaluation(on, false, null)).toStrictEqual(base);
+    }
+  });
+
   it("leaves a household without employer coverage alone", () => {
     const ev = evaluateOn(answersWith(), [pt(0, 20000), pt(30000, 40000, { medicalOOP: 5000 })]);
     expect(ev.curve.points[1]).toMatchObject({ medicalOOP: 5000, netIncome: 40000 });

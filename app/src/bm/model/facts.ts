@@ -581,9 +581,10 @@ function adultCoverage(ev: HouseholdEvaluation) {
       !unclaimedCurve?.some(p => p.adultMedicaid !== undefined))) return { medicaid, basic: null };
 
   const from = medicaid.at(-1)?.through ?? 0;
-  // Locate the underlying Marketplace boundary even when a job plan
-  // replaces every paid premium. Stop the free band if the family switches.
-  const marketplace = points.findIndex(p => p.earnings > from && (p.esiReplaced?.aca ?? p.programs.aca) > PROGRAM_END_MIN);
+  // Locate the underlying Marketplace boundary even when a job plan replaces
+  // every paid premium or the first paid Marketplace step has <= $100 in PTC.
+  const marketplace = points.findIndex(p => p.earnings > from &&
+    ((p.esiReplaced?.aca ?? p.programs.aca) > PROGRAM_END_MIN || (p.esiReplaced?.medicalOOP ?? p.medicalOOP) > PROGRAM_END_MIN));
   if (marketplace < 1) return { medicaid, basic: null };
   const job = points.findIndex(p => p.earnings > from && p.esiReplaced);
   const start = job < 0 ? marketplace : Math.min(job, marketplace);

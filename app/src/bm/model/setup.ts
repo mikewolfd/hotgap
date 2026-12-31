@@ -232,7 +232,7 @@ export function setupFromFlags(f: HouseholdFlags, resolveDefaults = defaultsFor)
     youYearsInUs: numberOrNull(f["years-in-us"]), spouseYearsInUs: numberOrNull(f["spouse-years-in-us"]),
     getsHeadStart: !!f["head-start"], getsEnergyAssistance: !!f["energy-assistance"],
     heatInRent: !!f["heat-in-rent"], hasEmployerCoverage: !!f["employer-coverage"],
-    employerPlanMonthly: numberOrNull(f["employer-plan-cost"]),
+    employerPlanMonthly: f["employer-coverage"] ? numberOrNull(f["employer-plan-cost"]) : null,
     userEnteredCounty: !!(f.county || (zip && zipToCounty(zip, state))), userEnteredRent: !!f.rent, userEnteredChildcare: !!f.childcare, userEnteredHours: !!f.hours,
     confirmedCurrentHelp: complete,
   };
