@@ -8,7 +8,7 @@ different incomes, and sometimes a raise leaves a family worse off. HotGap
 draws that curve for a real household, finds the steps where money is lost
 (the *cliffs*), and says how big a raise it takes to get clear of them.
 
-**Live site:** <https://hotgap.mdeeb.workers.dev>
+**Live site:** <https://benefitsmeter.org>
 
 Estimates only: the rules come from [PolicyEngine](https://policyengine.org)'s
 model of U.S. tax and benefit law, and a caseworker decides real benefits.
@@ -19,9 +19,9 @@ The site has three pages, each built for a different reader:
 
 | Page | For | What it shows |
 |---|---|---|
-| [`/`](https://hotgap.mdeeb.workers.dev/) | A household | Answer a few questions; get your own curve, the rough zones on it, and the raise that clears them. |
-| [`/places`](https://hotgap.mdeeb.workers.dev/places) | Journalists, researchers | A 50-state + DC map of what a raise costs a typical family, for 11 household shapes. |
-| [`/caseworker`](https://hotgap.mdeeb.workers.dev/caseworker) | Caseworkers | A client's full household, with what-if variations side by side. |
+| [`/`](https://benefitsmeter.org/) | A household | Answer a few questions; get your own curve, the rough zones on it, and the raise that clears them. |
+| [`/places`](https://benefitsmeter.org/places) | Journalists, researchers | A 50-state + DC map of what a raise costs a typical family, for 11 household shapes. |
+| [`/caseworker`](https://benefitsmeter.org/caseworker) | Caseworkers | A client's full household, with what-if variations side by side. |
 
 The figures behind the pages:
 

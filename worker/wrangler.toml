@@ -16,6 +16,10 @@ compatibility_date = "2026-12-29"
 # Web Crypto are what core needs; no Node builtin is imported statically.
 compatibility_flags = ["nodejs_compat"]
 
+[[routes]]
+pattern = "benefitsmeter.org"
+custom_domain = true
+
 [assets]
 directory = "../app/dist"
 binding = "ASSETS"
