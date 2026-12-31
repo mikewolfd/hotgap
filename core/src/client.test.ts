@@ -228,45 +228,65 @@ describe("Massachusetts TAFDC feedback loop", () => {
   const stretchTo = (v: unknown, count: number): unknown =>
     Array.isArray(v) && v.length === 11 ? Array.from({ length: count }, (_, i) => v[Math.min(i, 10)]) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as object).map(([a, b]) => [a, stretchTo(b, count)])) : v;
 
-  // A fake PolicyEngine: for a forced-grant point request, answer with the
-  // fixture's point at that earnings, the grant as forced, and SNAP raised by
-  // $1,000 so the test can see the engine's answer land in the curve.
-  function pointBody(payload: any): string {
-    const axis = payload.household.axes[0][0];
-    const forced = payload.household.spm_units.spm_unit.ma_tafdc[YEAR] as number;
-    const k = Math.round((axis.min - 24000) / 1000);
-    const pick = (v: unknown): unknown =>
-      Array.isArray(v) && v.length === 11 ? [v[k], v[k]] : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as object).map(([a, b]) => [a, pick(b)])) : v;
-    const body = pick(maFixture) as any;
-    body.result.axes = payload.household.axes;
-    const spm = Object.values(body.result.spm_units)[0] as any;
-    spm.ma_tafdc[YEAR] = [forced, forced];
-    spm.tanf[YEAR] = [forced, forced];
-    spm.snap[YEAR] = spm.snap[YEAR].map((x: number) => x + 1000);
-    (Object.values(body.result.households)[0] as any).household_state_benefits[YEAR] = [forced, forced];
-    return JSON.stringify(body);
+  // A fake PolicyEngine: for a batched multi-point forced-grant request, answer
+  // each p{k}_* household with the fixture's point at that earnings, the grant
+  // as forced, and SNAP raised by $1,000 so the test sees the engine's answer land.
+  function multiPointBody(payload: any): string {
+    const h = payload.household;
+    const result: Record<string, Record<string, unknown>> = {
+      people: {}, families: {}, marital_units: {}, tax_units: {}, spm_units: {}, households: {},
+    };
+    const pickIdx = (v: unknown, idx: number): unknown =>
+      Array.isArray(v) ? (v.length === 11 ? v[idx] : v)
+        : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as object).map(([a, b]) => [a, pickIdx(b, idx)]))
+        : v;
+    const count = Object.keys(h.households).length;
+    for (let i = 0; i < count; i++) {
+      const prefix = `p${i}_`;
+      const earnings = h.people[`${prefix}you`].employment_income[YEAR] as number;
+      const forced = h.spm_units[`${prefix}spm_unit`].ma_tafdc[YEAR] as number;
+      const k = Math.max(0, Math.min(10, Math.round((earnings - 24000) / 1000)));
+      const one = pickIdx(maFixture.result, k) as any;
+      const members = (Object.values(one.households)[0] as any).members as string[];
+      const renamedMembers = members.map((m) => prefix + m);
+      for (const [id, person] of Object.entries(one.people)) result.people[prefix + id] = person;
+      for (const [id, fam] of Object.entries(one.families)) result.families[prefix + id] = { ...(fam as object), members: renamedMembers };
+      for (const [id, mu] of Object.entries(one.marital_units)) result.marital_units[prefix + id] = { ...(mu as object), members: (mu as any).members.map((m: string) => prefix + m) };
+      for (const [id, tu] of Object.entries(one.tax_units)) result.tax_units[prefix + id] = { ...(tu as object), members: renamedMembers };
+      const spm = { ...(Object.values(one.spm_units)[0] as any), members: renamedMembers };
+      spm.ma_tafdc = { [YEAR]: forced };
+      spm.tanf = { [YEAR]: forced };
+      spm.snap = { [YEAR]: spm.snap[YEAR] + 1000 };
+      result.spm_units[`${prefix}spm_unit`] = spm;
+      const hh = { ...(Object.values(one.households)[0] as any), members: renamedMembers };
+      hh.household_state_benefits = { [YEAR]: forced };
+      result.households[`${prefix}household`] = hh;
+    }
+    return JSON.stringify({ status: "ok", message: null, result });
   }
 
-  it("re-requests only the points whose corrected grant differs, forcing that grant, and splices the engine's answer back", async () => {
+  it("batches only the points whose corrected grant differs into one multi-point request and splices the engine's answer back", async () => {
     const requests: any[] = [];
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       const payload = JSON.parse(init!.body as string);
       requests.push(payload);
-      return new Response(pointBody(payload), { status: 200 });
+      return new Response(multiPointBody(payload), { status: 200 });
     }) as unknown as typeof fetch;
 
     const expected = maTafdcResampleIndices(maAnswers, maPoints);
     expect(expected.length).toBeGreaterThan(0);
     const out = await resampleMaTafdc(maAnswers, maPoints, { fetchImpl });
 
-    expect(requests.map((r) => r.household.axes[0][0].min).sort((a, b) => a - b)).toEqual(expected.map((i) => maPoints[i].earnings));
-    for (const r of requests) {
-      const earnings = r.household.axes[0][0].min;
-      const i = maPoints.findIndex((p) => p.earnings === earnings);
-      expect(r.household.axes[0][0].count).toBe(2);
-      expect(r.household.people.you.employment_income).toBeUndefined(); // the axis carries earnings
-      expect(r.household.spm_units.spm_unit.ma_tafdc[YEAR]).toBe(maTafdcGrant(earnings, 0, maPoints[i].maTafdc!));
-    }
+    // All resample points fit in a single multi-point batch request instead of one request per point.
+    expect(requests).toHaveLength(1);
+    const req = requests[0];
+    expect(req.household.axes).toBeUndefined();
+    expect(Object.keys(req.household.households)).toHaveLength(expected.length);
+    expected.forEach((pointIdx, k) => {
+      const earnings = maPoints[pointIdx].earnings;
+      expect(req.household.people[`p${k}_you`].employment_income[YEAR]).toBe(earnings);
+      expect(req.household.spm_units[`p${k}_spm_unit`].ma_tafdc[YEAR]).toBe(maTafdcGrant(earnings, 0, maPoints[pointIdx].maTafdc!));
+    });
     for (const i of expected) {
       expect(out[i].earnings).toBe(maPoints[i].earnings);
       expect(out[i].programs.snap).toBe(maPoints[i].programs.snap + 1000);
@@ -279,6 +299,47 @@ describe("Massachusetts TAFDC feedback loop", () => {
     expect(maTafdcResampleIndices(maAnswers, out)).toEqual([]);
     expect(correctMaTafdc(maAnswers, maPoints).correction?.linkedBenefitsRecomputed).toBe(false);
     expect(correctMaTafdc(maAnswers, out).correction).toMatchObject({ status: "applied", linkedBenefitsRecomputed: true, message: expect.stringContaining("recomputed") });
+
+    // A household that opted out of TANF triggers zero resample requests.
+    const noTanfRequests: any[] = [];
+    const noTanfOut = await resampleMaTafdc({ ...maAnswers, getsTanf: false }, maPoints, {
+      fetchImpl: (async (_u: unknown, init?: RequestInit) => { noTanfRequests.push(init); return new Response("{}", { status: 200 }); }) as unknown as typeof fetch,
+    });
+    expect(noTanfRequests).toEqual([]);
+    expect(noTanfOut).toBe(maPoints);
+  });
+
+  it("splits SSDI resamples across SGA and chunks large resample sets into <=50-point batches", async () => {
+    const requests: any[] = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const payload = JSON.parse(init!.body as string);
+      requests.push(payload);
+      return new Response(multiPointBody(payload), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const ssdiMa = { ...maAnswers, ssdiMonthly: 1000, youDisabled: true };
+    const ssdiPts = [
+      { ...maPoints[0], earnings: 15000 },
+      { ...maPoints[3], earnings: 27000 },
+    ];
+    const ssdiOut = await resampleMaTafdc(ssdiMa, ssdiPts, { fetchImpl });
+    expect(requests).toHaveLength(2);
+    const below = requests.find((r) => r.household.people.p0_you.employment_income[YEAR] === 15000);
+    const above = requests.find((r) => r.household.people.p0_you.employment_income[YEAR] === 27000);
+    expect(below.household.people.p0_you.social_security_disability[YEAR]).toBe(12000);
+    expect(below.household.people.p0_you.is_ssi_disabled[YEAR]).toBe(true);
+    expect(above.household.people.p0_you.social_security_disability).toBeUndefined();
+    expect(above.household.people.p0_you.is_ssi_disabled).toBeUndefined();
+    expect(ssdiOut.every((p) => p.maTafdc?.engineUsedCorrectedGrant)).toBe(true);
+
+    // 55 resample points split into two chunks (50 + 5).
+    requests.length = 0;
+    const many = Array.from({ length: 55 }, (_, i) => ({
+      ...maPoints[3], earnings: i * 1000, programs: { ...maPoints[3].programs, tanf: 0 },
+    }));
+    const manyOut = await resampleMaTafdc(maAnswers, many, { fetchImpl });
+    expect(requests.map((r) => Object.keys(r.household.households).length).sort((a, b) => b - a)).toEqual([50, 5]);
+    expect(manyOut.filter((p) => p.maTafdc?.engineUsedCorrectedGrant)).toHaveLength(55);
   });
 
   it("does not feed back a point whose grant differs by $100 or less", () => {
@@ -288,15 +349,18 @@ describe("Massachusetts TAFDC feedback loop", () => {
     expect(maTafdcResampleIndices(maAnswers, big)).toHaveLength(maPoints.length);
   });
 
-  it("fetchCurve runs the loop for a Massachusetts household with children and stores the flag", async () => {
+  it("fetchCurve runs the batched resample for a Massachusetts household with children and stores the flag", async () => {
     const axis = axisSpec(maAnswers);
     const stretch = (v: unknown) => stretchTo(v, axis.count);
-    let pointRequests = 0;
+    let batchRequests = 0;
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       const payload = JSON.parse(init!.body as string);
-      if (!payload.household.axes) throw new Error("unexpected probe");
+      if (!payload.household.axes) {
+        expect(payload.household.tax_units.p0_tax_unit.assigned_ma_connector_care).toEqual({ "2026": null });
+        batchRequests++;
+        return new Response(multiPointBody(payload), { status: 200 });
+      }
       expect(payload.household.tax_units.tax_unit.assigned_ma_connector_care).toEqual({ "2026": null });
-      if (payload.household.axes[0][0].count === 2) { pointRequests++; return new Response(pointBody({ household: { ...payload.household, axes: [[{ ...payload.household.axes[0][0], min: 24000 + (payload.household.axes[0][0].min % 11000) }]] } }).replace(/"min":24000/, `"min":${payload.household.axes[0][0].min}`), { status: 200 }); }
       const body = stretch(maFixture) as any;
       body.result.axes = [[{ name: "employment_income", min: 0, max: axis.max, count: axis.count, period: YEAR }]];
       return new Response(JSON.stringify(body), { status: 200 });
@@ -305,7 +369,7 @@ describe("Massachusetts TAFDC feedback loop", () => {
     const curve = await fetchCurve(maAnswers, { fetchImpl });
     const swept = parsePEResponse(JSON.parse(JSON.stringify(stretch(maFixture))).result ? (() => { const b = stretch(maFixture) as any; b.result.axes = [[{ name: "employment_income", min: 0, max: axis.max, count: axis.count, period: YEAR }]]; return b; })() : null, axis.count);
     const expected = maTafdcResampleIndices(maAnswers, swept);
-    expect(pointRequests).toBe(expected.length);
+    expect(batchRequests).toBe(Math.ceil(expected.length / 50));
     expect(curve.points).toHaveLength(axis.count);
     for (const i of expected) expect(curve.points[i].maTafdc?.engineUsedCorrectedGrant).toBe(true);
     expect(curve.points.filter((p) => p.maTafdc?.engineUsedCorrectedGrant).length).toBe(expected.length);
@@ -461,30 +525,48 @@ describe("deriveHours splicing", () => {
     expect(await curveCacheKey(tx, {}, true)).not.toBe(await curveCacheKey(tx, {}, false));
   });
 
-  it("forwards derived hours and care fraction during Massachusetts TAFDC resampling", async () => {
+  it("forwards derived hours and care fraction during batched Massachusetts TAFDC resampling", async () => {
     const ma = answersWith({ state: "MA", childAges: [3, 7], childDisabled: [false, false], monthlyChildcare: 2000, getsChildcareSubsidy: true });
     const maFixture = JSON.parse(readFileSync(new URL("../../fixtures/pe-ma-married-3kids-11.json", import.meta.url), "utf8"));
     const pts = parsePEResponse(maFixture, 11);
     const seen: any[] = [];
+    const pickIdx = (v: unknown, idx: number): unknown =>
+      Array.isArray(v) ? (v.length === 11 ? v[idx] : v)
+        : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as object).map(([a, b]) => [a, pickIdx(b, idx)]))
+        : v;
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(init!.body as string);
       seen.push(body);
-      const axis = body.household.axes[0][0];
-      const two = JSON.parse(JSON.stringify(maFixture));
-      two.result.axes[0][0] = { ...axis, count: 2 };
-      const slice2 = (v: unknown): unknown => Array.isArray(v) ? v.slice(0, 2) : (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, val]) => [k, slice2(val)])) : v);
-      two.result = slice2(two.result);
-      two.result.axes = [[{ ...axis, count: 2 }]];
-      return new Response(JSON.stringify(two), { status: 200 });
+      const h = body.household;
+      const result: Record<string, Record<string, unknown>> = {
+        people: {}, families: {}, marital_units: {}, tax_units: {}, spm_units: {}, households: {},
+      };
+      const count = Object.keys(h.households).length;
+      for (let i = 0; i < count; i++) {
+        const prefix = `p${i}_`;
+        const one = pickIdx(maFixture.result, 0) as any;
+        const members = (Object.values(one.households)[0] as any).members as string[];
+        const renamed = members.map((m) => prefix + m);
+        for (const [id, p] of Object.entries(one.people)) result.people[prefix + id] = p;
+        for (const [id, f] of Object.entries(one.families)) result.families[prefix + id] = { ...(f as object), members: renamed };
+        for (const [id, m] of Object.entries(one.marital_units)) result.marital_units[prefix + id] = { ...(m as object), members: (m as any).members.map((x: string) => prefix + x) };
+        for (const [id, t] of Object.entries(one.tax_units)) result.tax_units[prefix + id] = { ...(t as object), members: renamed };
+        result.spm_units[`${prefix}spm_unit`] = { ...(Object.values(one.spm_units)[0] as any), members: renamed };
+        result.households[`${prefix}household`] = { ...(Object.values(one.households)[0] as any), members: renamed };
+      }
+      return new Response(JSON.stringify({ status: "ok", message: null, result }), { status: 200 });
     }) as unknown as typeof fetch;
 
     await resampleMaTafdc(ma, pts, { fetchImpl, deriveHours: true });
-    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).toHaveLength(1);
+    const batch = seen[0].household;
     // MA full-time min wage is $15 × 2,080 = $31,200; the fixture starts at $24,000.
-    const at24k = seen.find((b) => b.household.axes[0][0].min === 24000);
-    expect(at24k).toBeDefined();
-    expect(at24k.household.people.you.weekly_hours_worked_before_lsr["2026"]).toBeCloseTo(24000 / 15 / 52, 4);
-    expect(at24k.household.spm_units.spm_unit.spm_unit_pre_subsidy_childcare_expenses["2026"]).toBe(Math.round(24000 * (24000 / 31200)));
-    expect(at24k.household.spm_units.spm_unit.meets_ccdf_activity_test).toBeUndefined();
+    const idx24 = Object.keys(batch.households).findIndex((id) => batch.people[id.replace("household", "you")].employment_income["2026"] === 24000);
+    expect(idx24).toBeGreaterThanOrEqual(0);
+    const p = `p${idx24}_`;
+    expect(batch.people[`${p}you`].weekly_hours_worked_before_lsr["2026"]).toBeCloseTo(24000 / 15 / 52, 4);
+    expect(batch.spm_units[`${p}spm_unit`].spm_unit_pre_subsidy_childcare_expenses["2026"]).toBe(Math.round(24000 * (24000 / 31200)));
+    expect(batch.spm_units[`${p}spm_unit`].meets_ccdf_activity_test).toBeUndefined();
+    expect(batch.spm_units[`${p}spm_unit`].ma_tafdc["2026"]).toBe(maTafdcGrant(24000, 0, pts[0].maTafdc!));
   });
 });

@@ -450,6 +450,24 @@ describe("derived hours and multi-point part-time payloads", () => {
     expect(h.people.p1_child2.childcare_days_per_week).toEqual({ "2026": 2.5 });
     expect(h.people.p1_child2.childcare_attending_days_per_month).toEqual({ "2026": 10 });
   });
+
+  it("applies per-point forcedSpmVars in multi-point payloads and omits MA TAFDC inputs when TANF take-up is off", () => {
+    const maWithKids: HouseholdAnswers = { ...base, state: "MA", childAges: [3], childDisabled: [false], getsTanf: true };
+    const on = buildPEPayload(maWithKids).household as any;
+    expect(on.spm_units.spm_unit.ma_tafdc).toEqual({ "2026": null });
+    expect(on.people.child1.ma_tafdc_clothing_allowance).toEqual({ "2026": null });
+    const off = buildPEPayload({ ...maWithKids, getsTanf: false }).household as any;
+    expect(off.spm_units.spm_unit.takes_up_tanf_if_eligible).toEqual({ "2026": false });
+    expect(off.spm_units.spm_unit.ma_tafdc).toBeUndefined();
+    expect(off.spm_units.spm_unit.ma_tafdc_payment_standard).toBeUndefined();
+    expect(off.people.child1.ma_tafdc_clothing_allowance).toBeUndefined();
+    const multi = buildMultiPointPayload(maWithKids, [
+      { earnings: 12000, forcedSpmVars: { ma_tafdc: 6400 } },
+      { earnings: 25000, forcedSpmVars: { ma_tafdc: 1200 } },
+    ]).household;
+    expect(multi.spm_units.p0_spm_unit.ma_tafdc).toEqual({ "2026": 6400 });
+    expect(multi.spm_units.p1_spm_unit.ma_tafdc).toEqual({ "2026": 1200 });
+  });
 });
 
 describe("2.294.0 household inputs", () => {

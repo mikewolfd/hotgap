@@ -117,6 +117,8 @@ export interface PayloadOptions {
    * work-hours activity test rather than bypassing it at low hours.
    */
   childcareFraction?: number;
+  /** Scalar SPM-unit inputs forced for this household (e.g. `{ ma_tafdc: grant }`). */
+  forcedSpmVars?: Record<string, number>;
 }
 
 /** Per-point overrides for a non-axis multi-household request (buildMultiPointPayload). */
@@ -124,6 +126,7 @@ export interface PointOverride {
   earnings: number;
   youHoursPerWeek?: number;
   childcareFraction?: number;
+  forcedSpmVars?: Record<string, number>;
 }
 
 // `is_disabled: true` alone does not unlock SSI in PolicyEngine — only
@@ -422,7 +425,7 @@ function buildHouseholdEntities(
   if (!a.getsSnap) spmVars.takes_up_snap_if_eligible = y(false);
   if (!a.getsTanf) spmVars.takes_up_tanf_if_eligible = y(false);
   applyChildcareSubsidy(spmVars, people, a, adultKeys, opts.childcareFraction ?? 1);
-  if (a.state === "MA" && a.childAges.length > 0) {
+  if (a.state === "MA" && a.childAges.length > 0 && a.getsTanf) {
     for (const v of ["ma_tafdc", "ma_tafdc_payment_standard", "ma_tafdc_non_financial_eligible", "ma_tafdc_countable_unearned_income", "ma_tafdc_dependent_care_deduction"]) spmVars[v] = y(null);
     for (const member of Object.values(people)) {
       member.ma_tafdc_clothing_allowance = y(null);
@@ -430,6 +433,9 @@ function buildHouseholdEntities(
     }
   }
   for (const v of SPM_VARS) spmVars[v] = y(null);
+  if (opts.forcedSpmVars) {
+    for (const [name, value] of Object.entries(opts.forcedSpmVars)) spmVars[name] = y(value);
+  }
   // A household fact, sent when true and omitted otherwise (PolicyEngine's
   // default is false, and the payload stays canonical): it halves Michigan's
   // Home Heating Credit (verified on the droplet 2026-09-16, $180.38 → $90.19)
@@ -531,6 +537,7 @@ export function buildMultiPointPayload(
         ...opts,
         ...(pt.youHoursPerWeek !== undefined ? { youHoursPerWeek: pt.youHoursPerWeek } : {}),
         ...(pt.childcareFraction !== undefined ? { childcareFraction: pt.childcareFraction } : {}),
+        ...(pt.forcedSpmVars !== undefined ? { forcedSpmVars: pt.forcedSpmVars } : {}),
       },
       `p${i}_`,
       pt.earnings,

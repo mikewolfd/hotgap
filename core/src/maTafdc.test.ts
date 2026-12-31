@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { maTafdcGrant, correctMaTafdc, type MaTafdcInputs } from "./maTafdc.js";
+import { maTafdcGrant, maTafdcResampleIndices, correctMaTafdc, type MaTafdcInputs } from "./maTafdc.js";
 import { answersFor, archetypeById } from "./archetypes.js";
 import { evaluateCurve } from "./evaluate.js";
 import { point as pt } from "./testing.js";
@@ -88,12 +88,22 @@ describe("Massachusetts ongoing-recipient TAFDC", () => {
     expect(raw.maTafdc.duplicatedTanf).toBe(9880);
   });
 
-  it("flags old Massachusetts curves without guessing, and leaves other states and childless households alone", () => {
+  it("flags old Massachusetts curves without guessing, and leaves other states, childless, and no-TANF households alone", () => {
     const { maTafdc: _, ...old } = point(26000, 9880);
     const result = correctMaTafdc(answers, [old]);
     expect(result.points).toEqual([old]);
     expect(result.correction?.status).toBe("unavailable");
     expect(correctMaTafdc({ ...answers, state: "CA" }, [old]).correction).toBeNull();
     expect(correctMaTafdc({ ...answers, childAges: [] }, [old]).correction).toBeNull();
+    const noTanf = { ...answers, getsTanf: false };
+    const zeroPoint = point(10000, 0);
+    expect(maTafdcResampleIndices(noTanf, [zeroPoint])).toEqual([]);
+    const skipped = correctMaTafdc(noTanf, [zeroPoint]);
+    expect(skipped.correction).toBeNull();
+    expect(skipped.points).toEqual([zeroPoint]);
+    const liveSkipped = evaluateCurve(noTanf, { year: "2026", currentEarnings: 10000, points: [zeroPoint, point(20000, 0)] }, "live");
+    expect(liveSkipped.maTafdc).toBeNull();
+    expect(liveSkipped.curve.points[0].programs.tanf).toBe(0);
+    expect(liveSkipped.curve.points[0].netIncome).toBe(10000);
   });
 });

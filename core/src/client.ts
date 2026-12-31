@@ -14,7 +14,7 @@ import { parseMultiPointResponse, parsePEResponse, PEParseError } from "./parse.
 import { SGA_ANNUAL } from "./policyYear.js";
 import { statePremiumAssistanceFor } from "./statePremiumAssistance.js";
 import { policyOverridesFor, type PolicyOverrides } from "./policyOverrides.js";
-import { axisSpec, buildMultiPointPayload, buildPEPayload, earningsVariable, partTimePointsFor, type AxisSpec, type CalculateOptions, type PayloadOptions, type PointOverride } from "./translate.js";
+import { axisSpec, buildMultiPointPayload, buildPEPayload, partTimePointsFor, type AxisSpec, type CalculateOptions, type PayloadOptions, type PointOverride } from "./translate.js";
 import type { ModelRecord } from "./data.js";
 import { YEAR, type CurvePoint, type CurveResponse, type HouseholdAnswers } from "./types.js";
 
@@ -307,22 +307,10 @@ async function fetchSplicedForSSDI(answers: HouseholdAnswers, axis: AxisSpec, op
   };
 }
 
-/** In-flight limit for the Massachusetts feedback loop when the caller sets none (FetchCurveOptions.resampleConcurrency). */
+/** In-flight limit for batched Massachusetts TAFDC resampling when the caller sets none (FetchCurveOptions.resampleConcurrency). */
 const RESAMPLE_CONCURRENCY = 8;
-
-/**
- * One earnings point with a forced SPM-unit input. The public endpoint only
- * varies a person-level variable along an axis and rejects arrays for anything
- * else, but a scalar SPM input broadcasts across an axis — so ask for a
- * two-point axis starting at `earnings` and keep the first point.
- */
-function pointPayload(answers: HouseholdAnswers, earnings: number, forced: Record<string, number>, opts: PayloadOptions = {}) {
-  const payload = buildCurvePayload({ ...answers, annualEarnings: earnings }, opts);
-  const h = payload.household as { spm_units: Record<string, Record<string, unknown>>; axes: unknown };
-  h.axes = [[{ name: earningsVariable(answers), min: earnings, max: earnings + 1000, count: 2, period: YEAR }]];
-  for (const [name, value] of Object.entries(forced)) h.spm_units.spm_unit[name] = { [YEAR]: value };
-  return payload;
-}
+/** Maximum households packed into one multi-point MA TAFDC resample request (keeps each call ~10–15 s). */
+const MA_RESAMPLE_BATCH_SIZE = 50;
 
 /**
  * The policyengine-us release `peUrl()` serves, from the engine's /healthz
@@ -468,17 +456,16 @@ export async function modelRecord(opts: RequestOptions = {}): Promise<ModelRecor
 
 /**
  * WORKAROUND — remove when policyengine-us #9477 merges (then the corrected
- * grant equals the engine's own and this loop makes zero requests; delete
+ * grant equals the engine's own and this pass makes zero requests; delete
  * it, maTafdcResampleIndices, and MaTafdcInputs.engineUsedCorrectedGrant).
- * It leans on an undocumented behavior of the public endpoint: a scalar
- * SPM-unit input broadcasts across a person-level axis. Arrays and parallel
- * axes are rejected.
  *
  * Feed the corrected Massachusetts grant back to PolicyEngine so SNAP,
  * EAEDC, categorical eligibility and net income follow from it — no local
  * benefit math. Only the points whose grant differs from upstream's are
- * re-requested (about thirty for a household with children), one at a time.
- * A no-op once upstream's formula matches the state's rules.
+ * re-requested, packed into vectorized multi-point household batches
+ * (`buildMultiPointCurvePayload`) so 30–50 points finish in one request
+ * instead of timing out sequentially. A no-op once upstream's formula
+ * matches the state's rules or when TANF take-up is off.
  */
 async function fetchPartTimePoints(
   answers: HouseholdAnswers,
@@ -506,20 +493,41 @@ export async function resampleMaTafdc(answers: HouseholdAnswers, points: CurvePo
   const indices = maTafdcResampleIndices(answers, points);
   if (indices.length === 0) return points;
   const out = points.slice();
-  await runQueue(indices, opts.resampleConcurrency ?? RESAMPLE_CONCURRENCY, async (i) => {
+  const payloadOpts = payloadOptionsOf(opts);
+  const toOverride = (i: number): PointOverride => {
     const p = points[i];
-    // Above SGA the spliced curve came from the no-SSDI request; match it,
-    // SSI pathway and all, or the fed-back point contradicts its neighbours.
-    const aboveSga = answers.ssdiMonthly > 0 && p.earnings > SGA_ANNUAL;
-    const base = aboveSga ? { ...answers, ssdiMonthly: 0 } : answers;
     const grant = maTafdcGrant(p.earnings, answers.spouseAnnualEarnings, p.maTafdc!);
     const hours = opts.deriveHours ? derivedHoursPerWeek(answers.state, p.earnings) : null;
-    const partTimeOpts: PayloadOptions = hours !== null && hours < DEFAULT_HOURS
-      ? { youHoursPerWeek: hours, childcareFraction: hours / DEFAULT_HOURS }
-      : {};
-    const pointOpts: PayloadOptions = { ...payloadOptionsOf(opts), ...partTimeOpts, ...(aboveSga ? ABOVE_SGA : {}) };
-    const [point] = parseOrThrow(await requestPE(pointPayload(base, p.earnings, { ma_tafdc: grant }, pointOpts), opts), 2, opts);
-    out[i] = { ...point, earnings: p.earnings, maTafdc: { ...point.maTafdc!, engineUsedCorrectedGrant: true } };
+    return {
+      earnings: p.earnings,
+      forcedSpmVars: { ma_tafdc: grant },
+      ...(hours !== null && hours < DEFAULT_HOURS
+        ? { youHoursPerWeek: hours, childcareFraction: hours / DEFAULT_HOURS }
+        : {}),
+    };
+  };
+  const batches: { indices: number[]; answers: HouseholdAnswers; extraOpts: PayloadOptions }[] = [];
+  const pushChunks = (list: number[], batchAnswers: HouseholdAnswers, extraOpts: PayloadOptions = {}) => {
+    for (let start = 0; start < list.length; start += MA_RESAMPLE_BATCH_SIZE) {
+      batches.push({ indices: list.slice(start, start + MA_RESAMPLE_BATCH_SIZE), answers: batchAnswers, extraOpts });
+    }
+  };
+  // Above SGA the spliced curve came from the no-SSDI request; match it,
+  // SSI pathway and all, or the fed-back points contradict their neighbours.
+  if (answers.ssdiMonthly <= 0) {
+    pushChunks(indices, answers);
+  } else {
+    pushChunks(indices.filter((i) => points[i].earnings <= SGA_ANNUAL), answers);
+    pushChunks(indices.filter((i) => points[i].earnings > SGA_ANNUAL), { ...answers, ssdiMonthly: 0 }, ABOVE_SGA);
+  }
+  await runQueue(batches, opts.resampleConcurrency ?? RESAMPLE_CONCURRENCY, async ({ indices: batchIndices, answers: batchAnswers, extraOpts }) => {
+    const overrides = batchIndices.map(toOverride);
+    const body = await requestPE(buildMultiPointCurvePayload(batchAnswers, overrides, { ...payloadOpts, ...extraOpts }), opts);
+    const parsed = parseMultiPointOrThrow(body, overrides.map((o) => o.earnings), opts);
+    batchIndices.forEach((idx, k) => {
+      const point = parsed[k];
+      out[idx] = { ...point, earnings: points[idx].earnings, maTafdc: { ...point.maTafdc!, engineUsedCorrectedGrant: true } };
+    });
   });
   return out;
 }

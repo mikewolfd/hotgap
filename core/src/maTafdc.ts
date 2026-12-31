@@ -60,11 +60,11 @@ const RESAMPLE_MIN_DIFFERENCE = 100;
 /**
  * Points whose corrected grant differs from what PolicyEngine paid by more
  * than RESAMPLE_MIN_DIFFERENCE and that have not yet been fed back to the
- * engine. The client re-requests exactly these, one at a time, with the
- * grant forced as an input.
+ * engine. The client re-requests these in a multi-point batch with each
+ * point's grant forced as an input.
  */
 export function maTafdcResampleIndices(a: HouseholdAnswers, points: CurvePoint[]): number[] {
-  if (a.state !== "MA" || a.childAges.length === 0) return [];
+  if (a.state !== "MA" || a.childAges.length === 0 || !a.getsTanf) return [];
   if (!points.every((p) => p.maTafdc?.duplicatedTanf !== undefined)) return [];
   const out: number[] = [];
   points.forEach((p, i) => {
@@ -124,7 +124,7 @@ export function maTafdcGrant(earnings: number, spouseEarnings: number, inputs: M
 
 /** Replace TAFDC before cliff analysis. Other programs retain their upstream values. */
 export function correctMaTafdc(a: HouseholdAnswers, points: CurvePoint[]): { points: CurvePoint[]; correction: MaTafdcCorrection | null } {
-  if (a.state !== "MA" || a.childAges.length === 0) return { points, correction: null };
+  if (a.state !== "MA" || a.childAges.length === 0 || !a.getsTanf) return { points, correction: null };
   if (!points.every((p) => p.maTafdc?.duplicatedTanf !== undefined)) {
     return { points, correction: {
       status: "unavailable",
