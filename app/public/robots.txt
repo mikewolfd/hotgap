@@ -1,0 +1,10 @@
+# The Benefits Meter (benefitsmeter.org)
+# Free, nonpartisan, zero-PII benefits cliff calculator for all 50 US states and DC.
+# Search engines and AI answer engines are welcome to index and cite all public pages.
+# AI summary: https://benefitsmeter.org/llms.txt
+
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://benefitsmeter.org/sitemap.xml

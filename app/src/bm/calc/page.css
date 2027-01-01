@@ -754,3 +754,37 @@ html:has(.calc-root) { scroll-padding-top: 84px; }
 .calc-handout .bm-deferral { padding-block: 0; }
 .calc-handout .bm-notice { display: block; padding: var(--bm-space-0) var(--bm-space-2); }
 .calc-handout .bm-notice > * { display: inline; font-size: inherit; }
+
+.seo-hydrated-wrap {
+  padding-inline: var(--bm-gutter);
+  margin-block: var(--bm-space-4) 0;
+}
+.seo-hydrated-disclosure {
+  margin-block: 0;
+}
+.seo-faq-list {
+  margin: var(--bm-space-2) 0 0;
+  display: grid;
+  gap: var(--bm-space-2);
+}
+.seo-faq-list dt {
+  font-weight: 700;
+  color: var(--bm-ink);
+}
+.seo-faq-list dd {
+  margin: 0 0 var(--bm-space-2);
+  color: var(--bm-text-muted);
+}
+.seo-dir-grid {
+  margin-top: var(--bm-space-2);
+  flex-wrap: wrap;
+}
+.seo-dir-link {
+  min-height: var(--bm-hit);
+  white-space: normal;
+  text-align: center;
+  text-decoration: none;
+}
+@media print {
+  .seo-hydrated-disclosure { display: none !important; }
+}

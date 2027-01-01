@@ -12,8 +12,12 @@ test("the distribution contains only the local fonts, three shells and the publi
     "IBMPlexMono-500", "IBMPlexMono-600", "IBMPlexMono-700", "LibreFranklin",
   ]);
   const html = files(".").filter(f => f.endsWith(".html"));
-  expect(html).toEqual(["caseworker.html", "index.html", "places.html"]);
-  for (const file of [...html, ...assets.filter(f => /\.(js|css)$/.test(f)).map(f => "assets/" + f)]) {
+  expect(html).toEqual(["404.html", "caseworker.html", "index.html", "methodology.html", "places.html"]);
+  const placeHtml = files("places").filter(f => f.endsWith(".html")).map(f => "places/" + f);
+  const guideHtml = files("guides").filter(f => f.endsWith(".html")).map(f => "guides/" + f);
+  expect(placeHtml).toHaveLength(51);
+  expect(guideHtml).toHaveLength(5);
+  for (const file of [...html, ...placeHtml, ...guideHtml, ...assets.filter(f => /\.(js|css)$/.test(f)).map(f => "assets/" + f)]) {
     const text = readFileSync(resolve(dist, file), "utf8");
     expect(text.match(/fonts\.(googleapis|gstatic)\.com|tokens\.css|Archivo|\bhg-/i), file).toBeNull();
   }

@@ -4,9 +4,9 @@ import {
   archetypeById, ccdfContinuingSupport, STATE_CODES, YEAR, stateDefaults, stateEmpiricalFor, type StateFileJson, type SummaryJson,
 } from "@hotgap/core";
 import { hydrateCivicData } from "../../lib/civicData.js";
-import { bmT, withLang } from "../../lib/copy.js";
+import { bmT, locale, withLang } from "../../lib/copy.js";
 import { h } from "../../lib/dom.js";
-import { mountBmFooter } from "../../lib/footer.js";
+import { buildSeoFaqDisclosure, buildStateDirectoryDisclosure, mountBmFooter } from "../../lib/footer.js";
 import { money } from "../../lib/format.js";
 import { languageSwitch } from "../../lib/lang.js";
 import { countyWords, stateName } from "../../lib/names.js";
@@ -123,7 +123,7 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   const addedClasses = ["bm-root", "places-root"].filter(name => !body.classList.contains(name));
   body.classList.add("bm-root", "places-root");
   body.dataset.print = "view";
-  document.title = bmT("brand.name");
+  if (locale() !== "en") document.title = bmT("brand.name");
   const strip = h("section", { id: "states", class: "places-strip places-states", "aria-label": bmT("places.findStateTitle") });
   const main = h("main", { id: "main", tabindex: -1 });
   const announcer = h("p", { id: "announcer", class: "bm-sr-only", role: "status" });
@@ -131,7 +131,9 @@ export function mountPlacesApp(root: HTMLElement, opts: MountPlacesOptions = {})
   const nav = siteNav("places");
   nav.classList.add("places-views");
   const header = h("header", { class: "bm-page__header places-header" }, bmWordmark(), nav);
-  const page = h("div", { class: "bm-page" }, header, strip, main);
+  const seoFaq = buildSeoFaqDisclosure("places");
+  const stateDir = buildStateDirectoryDisclosure();
+  const page = h("div", { class: "bm-page" }, header, strip, main, seoFaq, stateDir);
   const footer = mountBmFooter(null, page, "places");
   root.replaceChildren(h("a", { class: "bm-skip-link", href: "#main" }, bmT("brand.skipToAnswer")), page, announcer, toast);
   watchScrollEdges();

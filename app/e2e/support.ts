@@ -61,7 +61,7 @@ export const test = base.extend({
     expect(external).toEqual([]);
     if (page.url() !== "about:blank") {
       await assertZeroHgResidue(page);
-      if (new URL(page.url()).pathname !== "/places") await assertZeroPlacesLinks(page);
+      if (!new URL(page.url()).pathname.startsWith("/places")) await assertZeroPlacesLinks(page);
     }
   },
 });

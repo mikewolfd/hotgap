@@ -806,4 +806,40 @@
   .places-profile .bm-card__footnote a {
     min-height: 0;
   }
+
+  .seo-hydrated-wrap,
+  .seo-hydrated-disclosure {
+    display: none !important;
+  }
+}
+
+.seo-hydrated-wrap {
+  padding-inline: var(--bm-gutter);
+  margin-block: var(--bm-space-3) 0;
+}
+.seo-hydrated-disclosure {
+  margin-block: 0;
+}
+.seo-faq-list {
+  margin: var(--bm-space-2) 0 0;
+  display: grid;
+  gap: var(--bm-space-2);
+}
+.seo-faq-list dt {
+  font-weight: 700;
+  color: var(--bm-ink);
+}
+.seo-faq-list dd {
+  margin: 0 0 var(--bm-space-2);
+  color: var(--bm-text-muted);
+}
+.seo-dir-grid {
+  margin-top: var(--bm-space-2);
+  flex-wrap: wrap;
+}
+.seo-dir-link {
+  min-height: var(--bm-hit);
+  white-space: normal;
+  text-align: center;
+  text-decoration: none;
 }

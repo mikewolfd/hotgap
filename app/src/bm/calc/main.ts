@@ -8,7 +8,7 @@ import { evaluate } from "../../editor/api.js";
 import { hydrateCivicData } from "../../lib/civicData.js";
 import { bmT as t, locale, withLang } from "../../lib/copy.js";
 import { h } from "../../lib/dom.js";
-import { mountBmFooter } from "../../lib/footer.js";
+import { buildSeoFaqDisclosure, mountBmFooter } from "../../lib/footer.js";
 import { money } from "../../lib/format.js";
 import { languageSwitch } from "../../lib/lang.js";
 import { stateName } from "../../lib/names.js";
@@ -208,7 +208,7 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   const prior = { print: body.dataset.print, title: document.title, bm: body.classList.contains("bm-root") };
   body.classList.add("bm-root", "calc-root");
   body.dataset.print = "view";
-  document.title = t("brand.name");
+  if (locale() !== "en") document.title = t("brand.name");
 
   const header = h("header", { class: "bm-page__header calc-header" });
   const content = h("div", { class: "calc-result" });
@@ -217,7 +217,8 @@ export function mountCalcApp(root: HTMLElement, opts: MountCalcOptions = {}): { 
   const toast = h("p", { class: "calc-toast", id: "toast", role: "status" });
   const announcer = h("p", { class: "bm-sr-only", id: "announcer", role: "status" });
   const handout = h("article", { id: "handout", class: "calc-handout" });
-  const page = h("div", { class: "bm-page calc-page" }, header, main);
+  const seoFaq = buildSeoFaqDisclosure(helper ? "caseworker" : "citizen");
+  const page = h("div", { class: "bm-page calc-page" }, header, main, seoFaq);
   root.replaceChildren(h("a", { class: "bm-skip-link", href: "#main" }, t("brand.skipToAnswer")), page, toast, announcer, handout);
   const byId = (id: string) => root.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   const summaryP = loadSummary();

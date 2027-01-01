@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import type { SummaryJson } from "@hotgap/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { bmFooterContent, ISSUES_URL, mountBmFooter, REPOSITORY_URL } from "./footer.js";
+import {
+  bmFooterContent,
+  buildSeoFaqDisclosure,
+  buildStateDirectoryDisclosure,
+  ISSUES_URL,
+  mountBmFooter,
+  REPOSITORY_URL,
+} from "./footer.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { license: string; repository: { url: string }; bugs: { url: string } };
 
@@ -74,5 +81,33 @@ describe("The Benefits Meter footer", () => {
     footer.setSummary(null);
     expect(rules).toMatchObject({ hidden: true, textContent: "" });
     expect(body.append).toHaveBeenCalledTimes(1);
+  });
+
+  test("buildSeoFaqDisclosure and buildStateDirectoryDisclosure use padded landmarks, design-system summaries, and hreflang on Spanish", () => {
+    const makeEl = (tag: string) => {
+      const el: Record<string, unknown> & { children: unknown[]; setAttribute: (k: string, v: string) => void; append: (...c: unknown[]) => void } = {
+        tag,
+        children: [],
+        setAttribute(key: string, value: string) { el[key] = value; },
+        append(...kids: unknown[]) { el.children.push(...kids); },
+      };
+      return el;
+    };
+    vi.stubGlobal("document", { createElement: makeEl, createTextNode: (t: string) => t });
+
+    const faqEn = buildSeoFaqDisclosure("citizen", "en") as unknown as Record<string, unknown> & { children: Array<Record<string, unknown>> };
+    expect(faqEn.tag).toBe("section");
+    expect(faqEn.class).toBe("seo-hydrated-wrap");
+    expect(faqEn["data-bm-no-print"]).toBe("");
+    const detailsEn = faqEn.children[0] as Record<string, unknown> & { children: Array<Record<string, unknown>> };
+    expect(detailsEn.id).toBe("common-questions");
+    expect(detailsEn.children[0]).toMatchObject({ tag: "summary", class: "bm-disclosure__summary" });
+    expect(detailsEn.children[1]).toMatchObject({ tag: "div", class: "bm-disclosure__body" });
+
+    const dirEs = buildStateDirectoryDisclosure("es-US") as unknown as Record<string, unknown> & { children: Array<Record<string, unknown>> };
+    const dirBody = (dirEs.children[0] as { children: Array<{ children: Array<{ children: Array<Record<string, unknown>> }> }> }).children[1]!;
+    const firstStateLink = dirBody.children[0]!.children[0]!;
+    expect(firstStateLink.hreflang).toBe("en");
+    expect(String(firstStateLink.href)).toMatch(/^\/places\//);
   });
 });
